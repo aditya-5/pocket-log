@@ -114,7 +114,7 @@ async function main() {
       db.close()
       completion(JSON.stringify(result))
     } catch (e) { completion(JSON.stringify({ error: String(e) })) }
-  })()`, true)
+  })(); true`, true)
 
   const r = JSON.parse(raw)
   const totalMs = Date.now() - started
