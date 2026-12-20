@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.44"
+const VERSION = "0.1.45"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -539,6 +539,11 @@ function runUI(s,cfg,makeFile,classic=false){
  function roundTo(x,dp){
    let scale=10**dp
    return (Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*scale)/scale).toFixed(dp)
+ }
+ // Show amounts the way Money Manager does: £23 -> 23.00
+ for(const r of rows){
+   const fix=(v,c)=>{const t=String(v==null?"":v).trim().replace(/,/g,"");return /^-?\d+(\.\d+)?$/.test(t)?roundTo(Number(t),digits(c)):v}
+   r.amount=fix(r.amount,r.currency);if(r.gbp)r.gbp=fix(r.gbp,BASE)
  }
  // Standard operator precedence. No code evaluation.
  function compute(expr){
@@ -1207,12 +1212,14 @@ function settingsUI(state) {
   let TAB = "settings"
   const TABS = ["settings", "prefs"]
   let CUR = null
+  show.chk = Date.now()
   function show(id) {
     const from = CUR; CUR = id
     const D = { settings: 0, prefs: 0, list: 2, item: 3 }, dp = x => D[x] ?? 1
     const anim = !from || from === id ? "" : dp(id) === dp(from) ? "a-fade" : dp(id) > dp(from) ? "a-push" : "a-pop"
     const el = $(id); el.classList.remove("a-fade", "a-push", "a-pop"); if (anim) { void el.offsetWidth; el.classList.add(anim) }
     if (TABS.includes(id)) TAB = id
+    if (id === "prefs" && from && from !== "prefs" && Date.now() - show.chk > 15000) { show.chk = Date.now(); send("checkUpdate") }
     document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
     $("tabbar").hidden = !TABS.includes(id)
     document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === id))
@@ -2301,6 +2308,9 @@ async function openSettings(pending) {
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
         S = null; L = emptyLearning()
         await reply({ fresh: true, toast: "Pocket Log was reset" })
+      } else if (action === "checkUpdate") {
+        update = await latestUpdate(); updateSent = true
+        await reply({ update: update ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] } : update === null ? "none" : "offline" })
       } else if (action === "installUpdate") {
         if (update) await reply({ toast: await installUpdate(update) })
       }

@@ -1,14 +1,14 @@
 {
-  "version": "0.1.44",
+  "version": "0.1.45",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Amounts show as 23.00, not 23",
+    "Checks for updates each time you open Settings",
     "Pop-up corners follow the screen's curve",
     "Title level with the top buttons",
     "Smooth transitions in reviews",
-    "Calmer ChatGPT options, with a Settings shortcut",
-    "Backup guide shows true iPhone-shaped screens",
-    "Money Manager-style tab bar with space above the home bar"
+    "Calmer ChatGPT options, with a Settings shortcut"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
