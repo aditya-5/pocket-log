@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.6"
+const VERSION = "0.1.7"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -34,7 +34,8 @@ function settingsFromBackup(x, previous) {
       Expense: x.tree.Expense.map(c => ({ name: c.name, verified: true, subs: c.subs.map(s => ({ name: s.name, verified: true })) })),
       Income: x.tree.Income.map(c => ({ name: c.name, verified: true, subs: c.subs.map(s => ({ name: s.name, verified: true })) }))
     },
-    ai: previous?.ai || { noteExamples: x.noteExamples || [] }
+    ai: previous?.ai || { noteExamples: x.noteExamples || [] },
+    ui: previous?.ui || {}
   }
   if (previous) {
     for (const a of previous.accounts) if (!a.verified && !s.accounts.some(b => same(b.name, a.name))) s.accounts.push(a)
@@ -801,10 +802,21 @@ function runUI(s,cfg,makeFile,classic=false){
    $("export").textContent="Share to Money Manager"
    $("shareHint").textContent=message||""
  }
- $("export").onclick=async()=>{
+ // A one-screen tip before iOS's share menu, until "Don't show again".
+ $("export").onclick=()=>{
    if(sharing||rows.some(pending)||!rows.some(approved))return
    const invalid=rows.findIndex(x=>approved(x)&&issue(x))
    if(invalid>=0){go(invalid);$("error").textContent=issue(rows[invalid]);return}
+   if(cfg.shareTip){$("tipWrap").hidden=false;return}
+   doShare()
+ }
+ $("tipGo").onclick=()=>{
+   $("tipWrap").hidden=true
+   if($("tipHide").checked){cfg.shareTip=false;window.hideShareTip="1"}
+   doShare()
+ }
+ $("tipWrap").onclick=e=>{if(e.target.id==="tipWrap")$("tipWrap").hidden=true}
+ async function doShare(){
    sharing=true
    window.exportName=exportName()
    $("summary").setAttribute("inert","")
@@ -832,7 +844,7 @@ function runUI(s,cfg,makeFile,classic=false){
  go(initial)
 }
 const REVIEW_HTML=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html{touch-action:manipulation}</style>
 <title>Expense Review</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed}
@@ -957,6 +969,46 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 #total{font-size:19px}
 #empty,#shareHint{margin:8px 0;color:var(--muted);font-size:14px;text-align:center}
 #shareHint:empty{display:none}
+#tipWrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:30;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+#tip{width:100%;max-width:520px;margin:0 auto;background:var(--bg,#fff);border-radius:20px;padding:18px 18px 12px;box-shadow:0 20px 40px -16px rgba(0,0,0,.4)}
+.tipTitle{display:block;font-size:18px;text-align:center;margin-bottom:12px}
+.mock{border-radius:14px;background:#f2f2f7;padding:10px;color:#111}
+.mockFile{display:flex;gap:10px;align-items:center;background:#fff;border-radius:10px;padding:8px 10px;font-size:14px}
+.mockFile small{display:block;color:#8e8e93;font-size:12px}
+.mockDoc{width:26px;height:32px;border-radius:4px;background:#e5e5ea;border:1px solid #d1d1d6}
+.mockApps{display:flex;justify-content:space-around;padding:12px 0 4px;font-size:11px;text-align:center}
+.mockApps span{display:flex;flex-direction:column;align-items:center;gap:5px;width:64px;color:#3c3c43}
+.mockApps i{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-style:normal;font-weight:700;color:#fff;font-size:13px}
+.a1{background:linear-gradient(#5ac8fa,#007aff)}.a2{background:linear-gradient(#5be36f,#28c840)}.a3{background:#ff573d}.a4{background:#d1d1d6;color:#555!important}
+.mockApps .hl{color:#ff573d;font-weight:600}
+.mockApps .hl i{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff573d;animation:tipPulse 1.4s ease-in-out infinite}
+#tip{max-height:calc(100vh - 20px);overflow:auto}
+.tipStep{display:flex;gap:10px;margin:10px 0}
+.tipN{flex:none;width:24px;height:24px;border-radius:50%;background:#ff573d;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.tipBody{flex:1;min-width:0;font-size:15px;line-height:1.4}
+.tipBody small{display:block;color:var(--muted,#888);font-size:13px}
+.tipBody .mock{margin-top:8px}
+.mock.mockApps{padding:10px 4px 6px}
+.mockSave{display:flex;align-items:center;gap:8px}
+.mockSave .ln{height:8px;flex:1}
+.ln{display:block;height:8px;border-radius:4px;background:#d1d1d6;width:70%}
+.ln.short{flex:.5!important}
+.mockBtn{padding:6px 14px;border-radius:8px;background:#ff573d;color:#fff;font-weight:600;font-size:13px}
+.mockBtn.hl{box-shadow:0 0 0 3px #fff,0 0 0 5px #ff573d}
+.mockList .row{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid #e5e5ea;font-size:13px}
+.mockList .row:last-child{border-bottom:0}
+.mockList .row.hl{background:rgba(255,87,61,.12);border-radius:8px;color:#ff573d;font-weight:600}
+.fileIc{width:14px;height:18px;border-radius:3px;background:#e5e5ea;border:1px solid #d1d1d6}
+.mockList .chev{margin-left:auto}
+@media(prefers-color-scheme:dark){.ln{background:#48484a}.mockList .row{border-color:#3a3a3c}}
+@keyframes tipPulse{50%{box-shadow:0 0 0 3px #fff,0 0 0 9px rgba(255,87,61,.35)}}
+.mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
+.tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
+.tipSteps small{color:var(--muted,#888)}
+.tipHide{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:var(--muted,#888);margin:6px 0 2px}
+.tipHide input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px}
+@media(prefers-color-scheme:dark){.mock{background:#2c2c2e;color:#fff}.mockFile{background:#3a3a3c}.mockApps span{color:#ddd}}
+
 #export{background:#d64630}
 #summary[inert]{pointer-events:none}
 @media(max-width:350px){#counts{font-size:12px}#total{font-size:17px}}
@@ -1005,6 +1057,17 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 <p id="empty" hidden>Tap a transaction to include it again.</p>
 <button class="primary" id="export">Share to Money Manager</button>
 <p id="shareHint" role="status"></p></div></div></main>
+<div id="tipWrap" hidden><div id="tip">
+  <b class="tipTitle">Getting it into Money Manager</b>
+  <div class="tipStep"><span class="tipN">1</span><div class="tipBody">In the share menu, tap <b>Money Manager</b>.<small>Not in the row? Swipe left and tap More.</small>
+    <div class="mock mockApps"><span><i class="a1"></i>AirDrop</span><span><i class="a2"></i>Messages</span><span class="hl"><i class="a3">MM</i>Money Manager</span><span><i class="a4">•••</i>More</span></div></div></div>
+  <div class="tipStep"><span class="tipN">2</span><div class="tipBody">Money Manager opens. Tap <b>Save</b>.
+    <div class="mock mockSave"><span class="ln"></span><span class="ln short"></span><span class="mockBtn hl">Save</span></div></div></div>
+  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">In Money Manager go to <b>Settings → Backup</b>. Your file is at the bottom: tap it, then tap <b>Save</b> again.
+    <div class="mock mockList"><div class="row"><span class="ln"></span></div><div class="row"><span class="ln"></span></div><div class="row hl"><span class="fileIc"></span>import-….tsv<span class="chev">›</span></div></div></div></div>
+  <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
+  <button class="primary" id="tipGo">Open share menu</button>
+</div></div>
 </body></html>`
 // ==REVIEW END==
 
@@ -1017,31 +1080,44 @@ function settingsUI(state) {
   window.req = ""
   const send = (action, data) => { window.req = JSON.stringify({ action, data, t: Date.now() }) }
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, 2600) }
-  function show(id) { document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id }); window.scrollTo(0, 0) }
+  function show(id) {
+    document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
+    document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
+    window.scrollTo(0, 0)
+  }
+  // iPhone-style confirmation sheet: action first, Cancel last.
+  function confirmSheet(title, msg, label, onYes) {
+    $("sheetTitle").textContent = title; $("sheetMsg").textContent = msg; $("sheetYes").textContent = label
+    $("sheetWrap").hidden = false
+    $("sheetYes").onclick = () => { $("sheetWrap").hidden = true; onYes() }
+  }
+  $("sheetNo").onclick = () => { $("sheetWrap").hidden = true }
+  $("sheetWrap").onclick = e => { if (e.target.id === "sheetWrap") $("sheetWrap").hidden = true }
   const countSubs = s => ["Expense", "Income"].reduce((n, k) => n + s.cats[k].reduce((m, c) => m + c.subs.length, 0), 0)
   const fmtDate = iso => { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) } catch (e) { return iso } }
 
+  const gRow = (main, sub, right) => '<div class="g-row"><div class="g-txt">' + main + (sub ? '<small>' + sub + '</small>' : "") + '</div>' + (right ? '<span class="g-val">' + right + '</span>' : "") + '</div>'
+  const gGroup = (label, rows) => '<div class="g-label">' + label + '</div><div class="g-list">' + rows + '</div>'
   function tree(s, used) {
-    return ["Expense", "Income"].map(k => '<h2>' + k + '</h2>' + s.cats[k].map(c => {
+    return ["Expense", "Income"].map(k => gGroup(k + " · " + s.cats[k].length, s.cats[k].map(c => {
       const subs = c.subs.map(x => esc(x.name) + (used && used[k + "|" + c.name + "|" + x.name] === 0 ? ' <span class="pill">never used</span>' : "")).join(" · ")
       const unused = used && used[k + "|" + c.name] === 0 && c.subs.every(x => used[k + "|" + c.name + "|" + x.name] === 0)
-      return '<div class="item"><div>' + esc(c.name) + (unused ? ' <span class="pill">never used</span>' : "") + (subs ? '<br><small>' + subs + '</small>' : "") + '</div></div>'
-    }).join("")).join("")
+      return gRow(esc(c.name) + (unused ? ' <span class="pill">never used</span>' : ""), subs)
+    }).join(""))).join("")
   }
 
   // ---- Check your setup (first run and refresh) ----
   function renderCheck(s, diff) {
     $("checkBody").innerHTML =
-      '<div class="item"><div>Base currency</div><span class="val">' + esc(s.base) + '</span></div>' +
-      (s.currencies.length > 1 ? '<div class="item"><div>Other currencies</div><span class="val">' + esc(s.currencies.filter(c => c !== s.base).join(", ")) + '</span></div>' : "") +
-      '<h2>Accounts · ' + s.accounts.length + '</h2>' + s.accounts.map(a => '<div class="item"><div>' + esc(a.name) + (a.group ? '<br><small>' + esc(a.group) + '</small>' : "") + '</div></div>').join("") +
+      gGroup("Currency", gRow("Base currency", "", esc(s.base)) + (s.currencies.length > 1 ? gRow("Other currencies", "", esc(s.currencies.filter(c => c !== s.base).join(", "))) : "")) +
+      gGroup("Accounts · " + s.accounts.length, s.accounts.map(a => gRow(esc(a.name), a.group ? esc(a.group) : "")).join("")) +
       tree(s, info.used) +
-      (info.learned ? '<div class="note">Learned from your past entries: <b>' + info.learned.entries + ' entries → ' + info.learned.rules + ' rules</b>. Only on this phone.</div>' : "")
+      (info.learned ? '<div class="g-note" style="margin-top:16px">Learned from your past entries: <b>' + info.learned.entries + ' entries → ' + info.learned.rules + ' rules</b>. Only on this phone.</div>' : "")
     $("checkDiff").innerHTML = diff ? (
-      (diff.baseChanged ? '<div class="warn">Base currency changed: ' + esc(diff.baseChanged) + '</div>' : "") +
-      (diff.added.length ? '<div class="note"><b>New</b><br>' + diff.added.map(esc).join("<br>") + '</div>' : "") +
-      (diff.removed.length ? '<div class="warn"><b>No longer in Money Manager</b><br>' + diff.removed.map(esc).join("<br>") + '</div>' : "") +
-      (!diff.added.length && !diff.removed.length && !diff.baseChanged ? '<div class="note">No changes since your last import.</div>' : "")) : ""
+      (diff.baseChanged ? '<div class="g-note warn">Base currency changed: ' + esc(diff.baseChanged) + '</div>' : "") +
+      (diff.added.length ? '<div class="g-note"><b>New</b><br>' + diff.added.map(esc).join("<br>") + '</div>' : "") +
+      (diff.removed.length ? '<div class="g-note warn"><b>No longer in Money Manager</b><br>' + diff.removed.map(esc).join("<br>") + '</div>' : "") +
+      (!diff.added.length && !diff.removed.length && !diff.baseChanged ? '<div class="g-note">No changes since your last import.</div>' : "")) : ""
     show("check")
   }
   $("looksRight").onclick = () => { send("acceptImport"); $("looksRight").disabled = true }
@@ -1049,9 +1125,10 @@ function settingsUI(state) {
   // ---- Settings home ----
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
-    $("lastUpdated").innerHTML = (S.source === "backup" ? fmtDate(S.updated) : "Set up manually") + ' · ' + esc(S.base) + ' · ' + S.accounts.length + ' accounts · ' + k + ' categories'
+    $("lastUpdated").innerHTML = (S.source === "backup" ? "Updated " + fmtDate(S.updated) : "Set up manually") + ' · ' + esc(S.base) + ' · ' + S.accounts.length + ' accounts · ' + k + ' categories'
     $("noteSummary").textContent = (S.ai.noteExamples || []).slice(0, 3).map(x => "“" + x + "”").join(", ") || "Not set"
     $("learnSummary").textContent = R.length + " working rules · " + W.length + " watching"
+    $("refresh").innerHTML = ICON.importFile; $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
   }
   $("refresh").onclick = () => send("refresh")
@@ -1061,11 +1138,19 @@ function settingsUI(state) {
   $("pasteBatch").onclick = () => send("paste")
   $("getShortcut").onclick = () => send("getShortcut")
   $("openAbout").onclick = () => show("about")
+  $("openIosSettings").onclick = () => send("openIosSettings")
+  $("resetAll").onclick = () => confirmSheet("Reset Pocket Log?", "Your settings, learned rules and unfinished reviews are deleted, and setup starts again. Money Manager isn't touched.", "Reset Everything", () => send("resetAll"))
+  $("freshPick").onclick = () => send("refresh")
+  let draftsOpen = false
   function renderDrafts(list) {
-    $("draftsBox").innerHTML = list && list.length ? '<details class="drafts"><summary>Unfinished reviews <small>(' + list.length + ')</small></summary>' + list.map(d => '<button class="item chev" data-draft="' + esc(d.file) + '"><div>' + esc(d.label) + '<br><small>' + esc(d.detail) + '</small></div></button>').join("") + '</details>' : ""
-    document.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
+    const box = $("draftsBox")
+    if (!list || !list.length) { box.innerHTML = ""; return }
+    box.innerHTML = '<details class="g-list g-drafts"' + (draftsOpen ? " open" : "") + '><summary class="g-row"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Unfinished reviews<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></summary>' +
+      list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete review">' + ICON.trash + '</button></div>').join("") + '</details>'
+    box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open }
+    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
+    box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this review?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Review", () => send("deleteDraft", b.dataset.deldraft)))
   }
-  renderDrafts(state.drafts)
   $("installUpdate").onclick = () => send("installUpdate")
   document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show("settings") })
 
@@ -1080,19 +1165,26 @@ function settingsUI(state) {
     const q = ($("ruleSearch").value || "").toLowerCase()
     const list = R.filter(r => !q || r.key.includes(q) || r.category.toLowerCase().includes(q))
     $("ruleCount").textContent = R.length
-    $("rules").innerHTML = list.slice(0, 80).map(r => '<div class="item"><div>' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
-      '<br><small>' + r.catCount + ' of ' + r.n + (r.account ? ' · ' + esc(r.account) : "") + '</small></div><button class="del" data-key="' + esc(r.key) + '">Delete</button></div>').join("") +
-      (list.length > 80 ? '<div class="item"><small>' + (list.length - 80) + ' more. Search to find one.</small></div>' : "") || '<div class="item"><small>No rules yet.</small></div>'
+    $("rules").innerHTML = list.slice(0, 80).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
+      '<small>' + r.catCount + ' of ' + r.n + (r.account ? ' · ' + esc(r.account) : "") + '</small></div><button class="g-icon-btn danger" data-key="' + esc(r.key) + '" aria-label="Delete rule">' + ICON.trash + '</button></div>').join("") +
+      (list.length > 80 ? '<div class="g-row"><small>' + (list.length - 80) + ' more. Search to find one.</small></div>' : "") || '<div class="g-row"><small>No rules yet.</small></div>'
     $("watchCount").textContent = W.length
-    $("watching").innerHTML = W.slice(0, 60).map(r => '<div class="item"><div>' + esc(r.key) + '<br><small>' + esc(r.mixed || ("seen " + r.n + " · needs 2 matching")) + '</small></div></div>').join("") || '<div class="item"><small>Nothing yet.</small></div>'
-    document.querySelectorAll(".del").forEach(b => b.onclick = () => { const key = b.dataset.key; R = R.filter(r => r.key !== key); send("deleteRule", key); renderLearned(); toast("Rule deleted") })
+    $("watching").innerHTML = W.slice(0, 60).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + '<small>' + esc(r.mixed || ("seen " + r.n + " · needs 2 matching")) + '</small></div></div>').join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
+    document.querySelectorAll("#rules [data-key]").forEach(b => b.onclick = () => { const key = b.dataset.key; R = R.filter(r => r.key !== key); send("deleteRule", key); renderLearned(); toast("Rule deleted") })
   }
   $("ruleSearch").oninput = renderLearned
-  $("resetLearning").onclick = () => { if (!$("resetLearning").dataset.armed) { $("resetLearning").dataset.armed = 1; $("resetLearning").textContent = "Tap again to reset everything learned"; return } R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") }
+  $("resetLearning").onclick = () => confirmSheet("Reset everything learned?", "All working rules and watched places are removed. Your Money Manager settings stay.", "Reset", () => { R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") })
 
   // ---- Edit (Money Manager style: saves as you go) ----
-  const ICON = {
+  var ICON = {
     minus: '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
+    importFile: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M12 18v-6" /> <path d="m9 15 3 3 3-3" /></svg>',
+    oldImport: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/></svg>',
+    trash: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>',
+    oldTrash: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
+    clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>',
+    oldClock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    gPencil: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg>',
     pencil: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19 4 20z"/><path d="M14.5 6l3.5 3.5"/></svg>'
   }
   const KIND_TITLE = { accounts: "Accounts", Expense: "Exp.", Income: "Income" }
@@ -1201,9 +1293,10 @@ function settingsUI(state) {
   window.reply = msg => {
     if (msg.toast) toast(msg.toast)
     if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.fresh) { R = []; W = []; renderDrafts([]); show("fresh") }
     if (msg.update) {
       const u = msg.update, btn = $("installUpdate")
-      if (u.version) { btn.hidden = false; btn.textContent = "Update to " + u.version; $("updateNote").textContent = "A new version is ready. Your data is kept." }
+      if (u.version) { btn.hidden = false; btn.textContent = "Update"; $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept." }
       else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
     }
     if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
@@ -1211,11 +1304,12 @@ function settingsUI(state) {
   }
 
   renderSettings()
+  renderDrafts(state.drafts)
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
 
 const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pocket Core</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed;--warnbg:#fff6e5;--warnink:#8a5a00}
@@ -1300,80 +1394,190 @@ details.drafts>summary small{color:var(--muted);margin-left:4px;flex:1}
 .mmbtn.small{flex:none;padding:7px 12px;font-size:14px;background:var(--accent);color:#fff;border-color:var(--accent)}
 h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
+
+/* ===== Pocket Log glass (home, setup, info), after TGC Access. Money Manager screens keep the styles above. ===== */
+html{touch-action:manipulation}
+body.glass{--g-ink:#1c1c1e;--g-muted:rgba(60,60,67,.62);--g-hair:rgba(0,0,0,.08);--g-fill:rgba(118,118,128,.12);--g-accent:#e8472c;
+  --g-surface:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.1) 32%,transparent 60%),linear-gradient(160deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.36) 100%);
+  --g-edge:rgba(255,255,255,.95);--g-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 26px -12px rgba(0,0,0,.2);
+  --g-btn:linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.45) 100%);
+  --g-chroma:inset 1px 0 0 0 rgba(0,150,255,.16),inset -1px 0 0 0 rgba(255,80,180,.15),inset 0 1px 0 0 rgba(40,210,140,.12),inset 0 -1px 0 0 rgba(255,180,30,.14);
+  --g-ambient:radial-gradient(60% 42% at 12% 2%,rgba(122,150,255,.34),transparent 70%),radial-gradient(52% 40% at 100% 18%,rgba(255,176,128,.30),transparent 70%),radial-gradient(70% 46% at 60% 104%,rgba(188,148,255,.26),transparent 72%),linear-gradient(180deg,#f4f5f9 0%,#e8eaf1 100%);
+  background:transparent;color:var(--g-ink);font-size:17px;max-width:600px}
+@media(prefers-color-scheme:dark){body.glass{--g-ink:#f5f5f7;--g-muted:rgba(235,235,245,.6);--g-hair:rgba(255,255,255,.1);--g-fill:rgba(118,118,128,.24);--g-accent:#ff7a5f;
+  --g-surface:linear-gradient(135deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 40%,transparent 60%),linear-gradient(160deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.04) 100%);
+  --g-edge:rgba(255,255,255,.14);--g-shadow:0 1px 2px rgba(0,0,0,.3),0 12px 30px -14px rgba(0,0,0,.7);--g-btn:linear-gradient(180deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.07) 100%);
+  --g-ambient:radial-gradient(60% 42% at 12% 2%,rgba(64,92,220,.38),transparent 70%),radial-gradient(52% 40% at 100% 18%,rgba(196,124,60,.24),transparent 70%),radial-gradient(70% 46% at 60% 104%,rgba(140,70,170,.26),transparent 72%),linear-gradient(180deg,#0a0b10 0%,#050609 100%)}}
+body.glass::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--g-ambient)}
+.g-wrap{padding:0 16px calc(28px + env(safe-area-inset-bottom))}
+.g-title{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0;padding:18px 4px 14px}
+.g-bar{display:grid;grid-template-columns:48px 1fr 64px;align-items:center;gap:6px;height:auto;padding:12px 16px 10px}
+.g-bar h1{font-size:20px;font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-bar>:last-child{justify-self:end}
+.g-back,.g-btn,.g-icon-btn,.g-step{position:relative;background:var(--g-btn);-webkit-backdrop-filter:blur(10px) saturate(1.7);backdrop-filter:blur(10px) saturate(1.7);
+  box-shadow:inset 0 0 0 .5px var(--g-edge),inset 0 1px 0 var(--g-edge),var(--g-chroma),0 1px 2px rgba(0,0,0,.05),0 8px 20px -10px rgba(0,0,0,.25);
+  transition:transform .45s cubic-bezier(.32,.72,0,1)}
+.g-back:active,.g-btn:active,.g-icon-btn:active,.g-step:active{opacity:1;transform:scale(1.06);transition-duration:.2s}
+.g-back{width:40px;height:40px;min-height:0;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;padding-bottom:4px;color:var(--g-ink)}
+.g-btn{height:44px;min-height:0;border-radius:999px;padding:0 18px;font-weight:600;font-size:16px;color:var(--g-accent)}
+.g-btn.small{height:34px;padding:0 14px;font-size:15px}
+.g-btn.wide{display:block;width:100%;height:50px;margin-top:14px}
+.g-btn.danger,.g-icon-btn.danger{color:#e5332a}
+.g-icon-btn{width:36px;height:36px;min-height:0;border-radius:50%;display:grid;place-items:center;color:var(--g-ink);flex:none}
+.g-tile,.g-list{position:relative;border-radius:22px;background:var(--g-surface);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);
+  box-shadow:inset 0 1px 0 var(--g-edge),inset 0 0 0 .5px var(--g-edge),0 0 0 .5px var(--g-hair),var(--g-shadow)}
+.g-list{overflow:hidden;border-radius:20px}
+.g-pad{padding:14px 16px;font-size:15px;line-height:1.45}
+.g-label{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--g-muted);margin:24px 4px 8px}
+.g-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:9px 14px;text-align:left;color:inherit;position:relative}
+.g-list .g-row+.g-row::before,.g-list .g-draft::before,.g-list summary+div .g-row::before{content:"";position:absolute;top:0;left:56px;right:0;border-top:1px solid var(--g-hair)}
+.g-fold .g-row::before,#checkBody .g-row::before{left:16px!important}
+.g-list #rules .g-row:first-child::before{display:none}
+button.g-row:active{opacity:1;background:var(--g-fill)}
+.g-txt{flex:1;min-width:0;font-size:17px;text-align:left;color:inherit;min-height:0;padding:0}
+.g-txt small{display:block;font-size:13px;color:var(--g-muted);margin-top:2px;line-height:1.3;white-space:normal}
+.g-val{color:var(--g-muted)}
+.g-chev::after{content:"›";font-size:22px;color:var(--g-muted);display:inline-block;transition:transform .35s cubic-bezier(.32,.72,0,1)}
+details[open]>summary .g-chev::after{transform:rotate(90deg)}
+.g-count{font-size:15px;color:var(--g-muted)}
+.g-ic{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.g-ic.big{width:42px;height:42px;border-radius:12px}
+.g-ic.coral{background:linear-gradient(180deg,#ff7d5e,#ee4a2f)}.g-ic.blue{background:linear-gradient(180deg,#5aa8ff,#2c7bf2)}
+.g-ic.purple{background:linear-gradient(180deg,#b47cff,#8a4ff0)}.g-ic.amber{background:linear-gradient(180deg,#ffc341,#f59e0b)}
+.g-ic.grey{background:linear-gradient(180deg,#a7a7ae,#7d7d85)}.g-ic.green{background:linear-gradient(180deg,#4cd775,#28b155)}.g-ic.red{background:linear-gradient(180deg,#ff6b63,#e5332a)}
+.g-cards{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
+.g-card{display:flex;flex-direction:column;gap:6px;padding:14px;min-width:0}
+.g-card b{font-size:17px;margin-top:6px}
+.g-card>small{font-size:13px;color:var(--g-muted);line-height:1.3;flex:1;margin-bottom:6px}
+.g-card .g-btn{width:100%;padding:0 8px}
+.g-link{color:var(--g-accent);font-size:13px;min-height:30px;text-align:center}
+.g-or{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--g-muted);
+  background:var(--g-btn);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 .5px var(--g-edge),0 4px 12px -6px rgba(0,0,0,.25);z-index:2}
+.g-step{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:14px;padding:6px 10px 6px 8px;font-size:14px;text-align:left;color:var(--g-ink)}
+.g-step svg{flex:none;color:var(--g-accent)}
+.g-steptxt{flex:1;line-height:1.2}
+.g-num{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g-fill);color:var(--g-accent);font-size:12px;font-weight:700;display:grid;place-items:center}
+#draftsBox:not(:empty){margin-top:18px}
+.g-drafts summary,.g-fold summary{list-style:none;cursor:pointer}
+.g-drafts summary::-webkit-details-marker,.g-fold summary::-webkit-details-marker{display:none}
+.g-draft{padding-left:56px}
+.g-open{background:none;box-shadow:none}
+.g-fold{margin-bottom:12px}
+.g-fold summary .g-txt{font-weight:600}
+.g-searchrow{padding:2px 14px 10px}
+.g-search{display:block;width:100%;height:38px;border-radius:12px;background:var(--g-fill);padding:0 12px;font-size:16px;margin:0}
+.g-hint{font-size:13px;color:var(--g-muted);line-height:1.4;margin:10px 6px 0}
+.g-note{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:var(--g-surface);box-shadow:inset 0 0 0 .5px var(--g-edge),0 0 0 .5px var(--g-hair);font-size:15px;line-height:1.45}
+.g-note.warn{color:#9a5b00}
+.g-small{display:block;text-align:center;margin-top:8px;font-size:12px;color:var(--g-muted)}
+body.glass textarea{width:100%;margin:0;border:0;padding:0;min-height:220px;font-size:16px;line-height:1.5;background:transparent}
+body.glass .pill{background:var(--g-fill);color:var(--g-muted)}
+.g-scrim{position:fixed;inset:0;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;z-index:20;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+.g-sheet{width:100%;max-width:560px;margin:0 auto;padding:16px;border-radius:26px;background:rgba(247,247,250,.94);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);box-shadow:0 24px 48px -18px rgba(0,0,0,.4);animation:g-up .45s cubic-bezier(.32,.72,0,1)}
+@media(prefers-color-scheme:dark){.g-sheet{background:rgba(26,26,29,.94);color:#f5f5f7}}
+.g-sheethead{text-align:center;padding:4px 8px 4px}
+.g-sheethead small{display:block;margin-top:4px;font-size:13px;color:#8e8e93}
+.g-sheet .g-btn{color:#e8472c;background:rgba(118,118,128,.14);box-shadow:none}
+.g-sheet .g-btn.danger{color:#e5332a}
+@keyframes g-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+section.g:not([hidden]){animation:g-in .5s cubic-bezier(.32,.72,0,1)}
+@keyframes g-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+details.g-list{border-bottom:0}
+details.g-list>summary{background:none;font-weight:inherit;padding:9px 14px;justify-content:flex-start}
+details.g-list>summary::after{display:none}
+body.glass #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background:rgba(30,30,32,.88);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 </style></head><body>
 
-<section id="check" hidden>
-  <header><span></span><h1>Check your setup</h1><span></span></header>
-  <div class="note">Found in your Money Manager backup. Nothing left your phone.</div>
-  <div id="checkDiff"></div>
-  <div id="checkBody"></div>
-  <button class="primary" id="looksRight">Looks right</button>
+<section id="check" class="g" hidden>
+  <div class="g-wrap">
+    <h1 class="g-title">Check your setup</h1>
+    <div class="g-note">Found in your Money Manager backup. Nothing left your phone.</div>
+    <div id="checkDiff"></div>
+    <div id="checkBody"></div>
+    <button class="g-btn wide" id="looksRight">Looks right</button>
+  </div>
 </section>
 
-<section id="settings" hidden>
-  <header><span></span><h1>Pocket Core</h1><span></span></header>
-  <div class="cards">
-    <div class="card">
-      <div class="cardTop"><span class="badge">🎙</span><b>Siri</b></div>
-      <p>Say <i>“Hey Siri, Pocket Log”</i> and tell it what you spent.</p>
-      <button class="cardBtn" id="getShortcut">Get shortcut</button>
-      <button class="cardLink" id="openAbout">ChatGPT &amp; permissions ›</button>
+<section id="settings" class="g" hidden>
+  <div class="g-wrap">
+    <h1 class="g-title">Pocket Log</h1>
+    <div class="g-cards">
+      <div class="g-tile g-card">
+        <span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span>
+        <b>Use Siri</b>
+        <small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small>
+        <button class="g-btn" id="getShortcut">Get shortcut</button>
+        <button class="g-link" id="openAbout">Permissions ›</button>
+      </div>
+      <span class="g-or">or</span>
+      <div class="g-tile g-card">
+        <span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span>
+        <b>Use your own AI</b>
+        <small>ChatGPT, Claude, Gemini, Muse…</small>
+        <button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
+        <button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button>
+      </div>
     </div>
-    <div class="card">
-      <div class="cardTop"><span class="badge">💬</span><b>Any AI chat</b></div>
-      <button class="step" id="copyPrompt"><span class="num">1</span><span>Copy instructions<small>Paste once into your chat</small></span></button>
-      <button class="step" id="pasteBatch"><span class="num">2</span><span>Paste reply<small>Copy the chat's answer, tap here</small></span></button>
+    <div id="draftsBox"></div>
+    <div class="g-label">Settings</div>
+    <div class="g-list">
+      <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Refresh from a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
+      <button class="g-row" id="openStyle"><span class="g-ic purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /> <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></svg></span><div class="g-txt">Note style<small id="noteSummary"></small></div><span class="g-chev"></span></button>
+      <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
+      <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
+    </div>
+    <p class="g-hint">The file icon reads a new Money Manager backup, the safest way to stay in sync. Names must match Money Manager exactly, or its import rejects them.</p>
+    <button class="g-btn wide danger" id="resetAll" style="margin-top:32px">Reset Pocket Log</button>
+    <p class="g-small">Deletes this app's settings, rules and reviews. Money Manager isn't touched.</p>
+  </div>
+</section>
+
+<section id="fresh" class="g" hidden>
+  <div class="g-wrap">
+    <h1 class="g-title">Set up Pocket Log</h1>
+    <div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.
+      <ol style="padding-left:20px;margin:10px 0 0;line-height:1.5"><li>In Money Manager: Settings → Backup → export the backup to your email.</li><li>Open that email, tap the attachment → Save to Files.</li><li>Tap below and choose that file.</li></ol>
+      <button class="g-btn wide" id="freshPick">Choose backup file</button>
     </div>
   </div>
-  <div id="draftsBox"></div>
-  <h2>Settings</h2>
-  <div class="item"><div>Money Manager · last updated<br><small id="lastUpdated"></small></div></div>
-  <div class="two"><button class="mmbtn" id="refresh">↻ Refresh</button><button class="mmbtn" id="edit">✎ Edit</button></div>
-  <p class="hint">Refresh reads a new Money Manager backup. Recommended: names must match Money Manager exactly, or the import will be rejected.</p>
-  <button class="item chev" id="openStyle"><div>Note style<br><small id="noteSummary"></small></div></button>
-  <button class="item chev" id="openLearned"><div>What I've learned<br><small id="learnSummary"></small></div></button>
-  <div class="item"><div><span id="version"></span><br><small id="updateNote">Checking for updates…</small></div><button class="mmbtn small" id="installUpdate" hidden>Update</button></div>
 </section>
 
-<section id="about" hidden>
-  <header><button class="back" data-back>‹ Home</button><h1>ChatGPT &amp; Siri</h1><span></span></header>
-  <h2>First time you run it</h2>
-  <p class="para">Your iPhone asks a few one-off questions. Tap <b>Always Allow</b> (or <b>Allow</b>) each time:</p>
-  <ol class="para">
-    <li><b>Run Pocket Core</b>: lets the shortcut use Scriptable quietly in the background.</li>
-    <li><b>Share text with ChatGPT</b>: sends what you said to ChatGPT.</li>
-    <li><b>Open Scriptable</b>: opens your review screen.</li>
-  </ol>
-  <p class="para">ChatGPT must be turned on: <b>Settings → Apple Intelligence &amp; Siri → ChatGPT</b> (called <b>Settings → Siri → ChatGPT</b> on newer iOS).</p>
-  <h2>Your ChatGPT allowance</h2>
-  <p class="para">The shortcut uses Apple's built-in ChatGPT, so it counts against the same allowance as asking Siri or Writing Tools. No API key and no cost from Pocket Log.</p>
-  <ul class="para">
-    <li><b>No account needed.</b> Free use has a daily limit on ChatGPT's advanced model. Apple doesn't publish the number. After it, requests use a basic version for a while.</li>
-    <li><b>Signed in with ChatGPT Plus or higher</b> gives you your plan's higher limits.</li>
-  </ul>
-  <h2>Signing in with ChatGPT</h2>
-  <ul class="para">
-    <li><b>Not signed in:</b> Apple says OpenAI may not store your requests or use them for training, and your IP address is hidden.</li>
-    <li><b>Signed in:</b> your ChatGPT account's settings apply. Requests can appear in your ChatGPT history and may be used to improve models, depending on your settings.</li>
-  </ul>
-  <p class="para">You can sign in or out under the same ChatGPT setting.</p>
-  <h2>What is sent</h2>
-  <p class="para">Only what you said, your account and category names, your note style, and rules for places you mentioned. Your backup and past transactions never leave the phone.</p>
+<section id="about" class="g" hidden>
+  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>Permissions &amp; privacy</h1><span></span></header>
+  <div class="g-wrap">
+    <div class="g-label">What is sent to ChatGPT</div>
+    <div class="g-list">
+      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">What you said<small>Your words for this entry</small></div></div>
+      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Account and category names<small>So it only picks ones Money Manager knows</small></div></div>
+      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Your note style and matching rules<small>Only rules for places you mentioned</small></div></div>
+      <div class="g-row"><span class="g-ic red"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><div class="g-txt">Never your backup or past transactions<small>They stay on this phone</small></div></div>
+    </div>
+    <div class="g-label">First time you use it</div>
+    <div class="g-tile g-pad">Your iPhone asks for permission a few times. Tap <b>Always Allow</b>. It's only the shortcut handing what you said to Apple's built-in ChatGPT, then opening this app.</div>
+    <div class="g-label">Your ChatGPT allowance</div>
+    <div class="g-tile g-pad">No account, key or cost: it uses Apple's built-in ChatGPT, like Siri does. Signed in with ChatGPT Plus? Your plan's higher limits apply, and requests show in your ChatGPT history. Not signed in, Apple says OpenAI may not store them.
+      <button class="g-btn wide" id="openIosSettings">Open iPhone Settings</button>
+      <small class="g-small">Then Apple Intelligence &amp; Siri → ChatGPT to turn it on or sign in.</small>
+    </div>
+  </div>
 </section>
 
-<section id="style" hidden>
-  <header><button class="back" data-back>‹ Home</button><h1>Note style</h1><button class="link" id="saveStyle">Save</button></header>
-  <h2>Note style</h2>
-  <p class="hint">Examples of how you write notes, one per line. The AI copies this style.</p>
-  <textarea id="examples"></textarea>
+<section id="style" class="g" hidden>
+  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>Note style</h1><button class="g-btn small" id="saveStyle">Save</button></header>
+  <div class="g-wrap">
+    <p class="g-hint" style="margin:0 6px 10px">Examples of how you write notes, one per line. Your AI copies this style.</p>
+    <div class="g-tile g-pad"><textarea id="examples"></textarea></div>
+  </div>
 </section>
 
-<section id="learned" hidden>
-  <header><button class="back" data-back>‹ Home</button><h1>What I've learned</h1><span></span></header>
-  <p class="hint">Learned from your entries and corrections. These are hints for your AI, and what you say always wins. Amounts and dates are never learned.</p>
-  <details open><summary>Working rules <small id="ruleCount"></small></summary><input class="search" id="ruleSearch" placeholder="Search"><div id="rules"></div></details>
-  <details><summary>Watching <small id="watchCount"></small></summary><div id="watching"></div></details>
-  <button class="primary" style="background:transparent;color:var(--link);border:1px solid var(--line)" id="resetLearning">Reset everything learned</button>
+<section id="learned" class="g" hidden>
+  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>What I've learned</h1><span></span></header>
+  <div class="g-wrap">
+    <p class="g-hint" style="margin:0 6px 12px">Learned from your entries and corrections. These are hints for your AI; what you say always wins.</p>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><input class="g-search" id="ruleSearch" placeholder="Search"></div><div id="rules"></div></details>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching"></div></details>
+    <button class="g-btn wide danger" id="resetLearning">Reset everything learned</button>
+  </div>
 </section>
 
 <section id="editor" hidden>
@@ -1402,6 +1606,7 @@ h2.sub{background:var(--bg);padding-top:12px}
   <div id="subBody"></div>
 </section>
 
+<div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div>
 <div id="toast" hidden></div>
 </body></html>`
 // ==SETTINGS END==
@@ -1480,13 +1685,13 @@ async function openSettings(pending) {
         writeJSON("settings.json", waiting.settings); writeJSON("learning.json", waiting.learning)
         S = waiting.settings; L = waiting.learning; waiting = null
         const l = learnedLists(L)
-        await reply({ settings: S, rules: l.rules, watching: l.watching, toast: "Saved. Say “Hey Siri, Spend Test”" })
+        await reply({ settings: S, rules: l.rules, watching: l.watching, toast: "Saved. Say “Hey Siri, Pocket Log”" })
       } else if (action === "refresh") {
         let x
         try { x = await readBackupFile() } catch (e) { await reply({ toast: String(e.message || e) }); continue }
         if (!x) { await reply({ toast: "No file chosen" }); continue }
         waiting = buildFromBackup(x, S)
-        await reply({ check: waiting.settings, diff: diffSettings(S, waiting.settings), info: waiting.info })
+        await reply({ check: waiting.settings, diff: S ? diffSettings(S, waiting.settings) : null, info: waiting.info })
       } else if (action === "saveSettings") {
         S = data; S.updated = S.updated || new Date().toISOString(); writeJSON("settings.json", S)
       } else if (action === "deleteRule") {
@@ -1506,7 +1711,18 @@ async function openSettings(pending) {
         if (fm.fileExists(f)) { await review(JSON.parse(fm.readString(f)), data, S); L = loadLearning() }
         await reply({ drafts: listDrafts() })
       } else if (action === "getShortcut") {
-        Safari.open(SHORTCUT_URL)
+        Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
+      } else if (action === "openIosSettings") {
+        Safari.open("App-prefs:SIRI")
+      } else if (action === "deleteDraft") {
+        const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
+        if (fm.fileExists(f)) fm.remove(f)
+        await reply({ drafts: listDrafts(), toast: "Review deleted" })
+      } else if (action === "resetAll") {
+        for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
+        for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
+        S = null; L = emptyLearning()
+        await reply({ fresh: true, toast: "Pocket Log was reset" })
       } else if (action === "installUpdate") {
         if (update) await reply({ toast: await installUpdate(update) })
       }
@@ -1538,11 +1754,12 @@ async function setup() {
 }
 
 // ---- Updates ----
+let LATEST = null
 // Newest published version, or null when up to date / offline.
 async function latestUpdate() {
   try {
     const r = new Request(UPDATE_URL + "?t=" + Date.now()); r.timeoutInterval = 10
-    const v = await r.loadJSON()
+    const v = await r.loadJSON(); LATEST = v
     const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
     return v && v.version && v.url && newer(v.version, VERSION) ? v : null
   } catch (e) { return undefined }
@@ -1577,7 +1794,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base) }
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: !(S.ui && S.ui.hideShareTip) }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = new WebView()
@@ -1588,7 +1805,8 @@ async function review(s, file, S) {
   const call = code => web.evaluateJavaScript(code + ";true")
   async function release(msg) { if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")") }
   async function sync() {
-    const [snapshot, request, filename] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName])'))
+    const [snapshot, request, filename, hideTip] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||""])'))
+    if (hideTip && !(S.ui && S.ui.hideShareTip)) { S.ui = Object.assign({}, S.ui, { hideShareTip: true }); writeJSON("settings.json", S) }
     if (snapshot && snapshot !== last) { fm.writeString(fm.joinPath(draftsDir, file), snapshot); last = snapshot }
     if (!request || handling) return
     handling = true

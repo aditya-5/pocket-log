@@ -1,5 +1,5 @@
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Updates are now checked automatically when you open Pocket Core. Tap Update when one is ready."
+  "notes": "New look for home and settings, Lucide icons, delete unfinished reviews, Reset Pocket Log, a 3-step guide before sharing to Money Manager, no double-tap zoom."
 }
