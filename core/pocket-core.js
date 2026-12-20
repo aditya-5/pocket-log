@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.63"
+const VERSION = "0.1.64"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1588,15 +1588,15 @@ function settingsUI(state) {
   $("freshPick").onclick = () => send("refresh")
   let draftsOpen = false
   function renderDrafts(list) {
-    const box = $("draftsBox")
-    if (!list || !list.length) { box.innerHTML = ""; return }
-    box.innerHTML = '<details class="g-list g-drafts"' + (draftsOpen ? " open" : "") + '><summary class="g-row"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></summary><div class="g-dscroll">' +
-      list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete draft">' + ICON.trash + '</button></div>').join("") + '</div></details>'
-    const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(64, room) + "px"; scrollTo(0, 0) }
-    box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open; if (draftsOpen) requestAnimationFrame(fitList) }
-    if (draftsOpen) requestAnimationFrame(fitList)
-    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 400) })
-    box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this draft?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Draft", () => send("deleteDraft", b.dataset.deldraft)))
+    const box = $("draftsBox"), page = $("draftsList")
+    list = list || []
+    box.innerHTML = list.length ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></button></div>' : ""
+    if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    page.innerHTML = list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete draft">' + ICON.trash + '</button></div>').join("")
+    $("draftsTitle").textContent = list.length === 1 ? "1 draft" : list.length + " drafts"
+    page.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", "page:" + b.dataset.draft), 400) })
+    page.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this draft?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Draft", () => send("deleteDraft", b.dataset.deldraft)))
+    if (!list.length && CUR === "draftsPage") show("settings")
   }
   let UPD = null
   $("installUpdate").onclick = () => {
@@ -1790,6 +1790,7 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
+  if (state.reopen && (state.drafts || []).length) show(state.reopen)
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
@@ -2537,6 +2538,14 @@ html,body{overflow:hidden!important}}
   <header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header>
   <div class="g-wrap" id="statsBody"></div>
 </section>
+<section id="draftsPage" class="g" hidden>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Drafts</h1><span></span></header>
+  <div class="g-wrap">
+    <div class="g-label" id="draftsTitle"></div>
+    <div class="g-list" id="draftsList"></div>
+    <p class="g-hint quiet" style="margin:12px 16px 24px">Drafts are reviews you haven't finished. Tap one to carry on.</p>
+  </div>
+</section>
 <section id="learned" class="g" hidden>
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
@@ -2673,14 +2682,14 @@ async function openSettings(pending) {
   const shown = web.present(true)
   const view = shown.then(() => { done = true })
   // Reviews open inside this same sheet; "‹ Home" brings you back here.
-  async function inSheet(run, pre) {
+  async function inSheet(run, pre, reopen) {
     let snap = ""
     try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
     const t0 = Date.now()
     const r = await run({ web, view: shown, snap, pre: !!pre })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
-    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
+    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, reopen: reopen || "", toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
@@ -2730,8 +2739,9 @@ async function openSettings(pending) {
       } else if (action === "dismissClip") {
         const t = Pasteboard.pasteString(); if (t) markClip(t)
       } else if (action === "resume") {
-        const f = fm.joinPath(draftsDir, data)
-        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), data, S, h), true); L = loadLearning() }
+        const fromPage = data.startsWith("page:"), name = fromPage ? data.slice(5) : data
+        const f = fm.joinPath(draftsDir, name)
+        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), name, S, h), true, fromPage ? "draftsPage" : ""); L = loadLearning() }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
       } else if (action === "openIosSettings") {
