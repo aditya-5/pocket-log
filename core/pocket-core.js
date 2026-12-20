@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.12"
+const VERSION = "0.1.13"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1048,6 +1048,14 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 .shBtn.hl{box-shadow:0 0 0 2px #ff573d,0 2px 6px -3px rgba(0,0,0,.25);color:#ff573d}
 .shBody{padding:12px 12px 28px;font-size:12px}
 @media(prefers-color-scheme:dark){.ssSheet{background:#1c1c1e}.shBar,.shBtn{background:#2c2c2e}}
+.mmBar{grid-template-columns:76px 1fr 64px!important}
+.mmBack{display:flex!important;align-items:center;gap:1px;font-size:12px;justify-content:flex-start!important}
+.mmSave{border:1px solid #c7c7cc;border-radius:6px;color:#111!important;font-weight:500!important;font-size:12px;padding:3px 0}
+.mmSave.hl{border-color:#ff573d;box-shadow:0 0 0 1.5px #ff573d}
+.mmStrip{background:#f6f6f8;color:#8e8e93;font-size:11px;padding:6px 10px;border-bottom:1px solid #eee}
+.mmFile.dim{color:#555}
+.mmLine{padding:8px 10px;font-size:10.5px;color:#555;border-bottom:1px solid #eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(prefers-color-scheme:dark){.mmStrip{background:#2c2c2e;border-color:#333}.mmLine{color:#bbb;border-color:#333}.mmSave{color:#eee!important}}
 @keyframes tipPulse{50%{box-shadow:0 0 0 3px #fff,0 0 0 9px rgba(255,87,61,.35)}}
 .mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
 .tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
@@ -1115,12 +1123,20 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
     </div></div></div>
   <div class="tipStep"><span class="tipN">2</span><div class="tipBody">A small window opens with your file name. Tap <b>Save</b>.
     <div class="ss ssSheet"><div class="shBar"><span class="shBtn">Close</span><span class="shBtn hl">Save</span></div><div class="shBody">import-2026-12-20_103346-885.tsv</div></div></div></div>
-  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Open Money Manager and go to <b>Settings → Backup</b>. Your file is at the bottom: tap it, then tap <b>Save</b> again.
+  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Open Money Manager: <b>More → Settings → Backup</b>. Under <b>Backup File</b>, tap your new file.<small>It's named import-date_time.tsv. The list isn't always in date order.</small>
     <div class="ss ssMM">
-      <div class="mmBar"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b>Backup</b><span></span></div>
-      <div class="mmFile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>MoneyManager_2026-12-14.mmbak</div>
-      <div class="mmFile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>MoneyManager_2026-12-18.mmbak</div>
-      <div class="mmFile hl"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff573d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>import-2026-12-20_103346-885.tsv<em>›</em></div>
+      <div class="mmBar"><span class="mmBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div>
+      <div class="mmStrip">Export/Import</div>
+      <div class="mmFile dim">Export backup files to e-mail</div>
+      <div class="mmStrip">Backup File</div>
+      <div class="mmFile dim">import-2026-12-18_091502-114.tsv</div>
+      <div class="mmFile hl">import-2026-12-20_103346-885.tsv<em>›</em></div>
+    </div></div></div>
+  <div class="tipStep"><span class="tipN">4</span><div class="tipBody">Check the entries and tap <b>Save</b>. Done.
+    <div class="ss ssMM">
+      <div class="mmBar"><span class="mmBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="mmSave hl">Save</span></div>
+      <div class="mmLine">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div>
+      <div class="mmLine">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div>
     </div></div></div>
   <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
   <button class="primary" id="tipGo">Open share menu</button>
