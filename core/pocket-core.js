@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.51"
+const VERSION = "0.1.52"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -843,7 +843,6 @@ function runUI(s,cfg,makeFile,classic=false){
  }
  $("tipGo").onclick=()=>{
    $("tipWrap").hidden=true
-   if($("tipHide").checked){cfg.shareTip=false;window.hideShareTip="1"}
    doShare()
  }
  $("tipWrap").onclick=e=>{if(e.target.id==="tipWrap")$("tipWrap").hidden=true}
@@ -1106,7 +1105,7 @@ details[open]>*:not(summary){animation:foldIn .28s ease-out}
 .tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
 .tipSteps small{color:var(--muted,#888)}
 .tipHide{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:var(--muted,#888);margin:14px 0 14px}
-#tipGo{margin-top:0}
+#tipGo{margin-top:12px}
 .tipHide input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px}
 @media(prefers-color-scheme:dark){.mock{background:#2c2c2e;color:#fff}.mockFile{background:#3a3a3c}.mockApps span{color:#ddd}}
 
@@ -1379,7 +1378,6 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 <div id="tipWrap" hidden><div id="tip">
   <b class="tipTitle">Getting it into Money Manager</b>
 <div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>newest file</b> (bottom)</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div>
-  <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
   <button class="primary" id="tipGo">Continue to Share</button>
 </div></div>
 </body></html>`
@@ -1524,6 +1522,8 @@ function settingsUI(state) {
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
+  $("clipGo").onclick = () => { $("clipBar").hidden = true; send("paste") }
+  $("clipX").onclick = () => { $("clipBar").hidden = true; send("dismissClip"); fitLock() }
   $("getShortcut").onclick = () => send("getShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
@@ -1718,6 +1718,7 @@ function settingsUI(state) {
   window.reply = msg => {
     if (msg.toast) toast(msg.toast)
     if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.clip) { $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " in your clipboard"; $("clipBar").hidden = false; fitLock() }
     if (msg.fresh) { R = []; W = []; renderDrafts([]); show("fresh") }
     if (msg.update) {
       const u = msg.update, btn = $("installUpdate")
@@ -2349,6 +2350,12 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .gRun.manual .gHint{opacity:0}
 .gApp .exPh{background:#fff}
 .gSeg{margin:18px auto 16px}
+.g-clip{display:flex;align-items:center;gap:12px;margin:0 16px 12px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--tint,#fff1ed);animation:clipIn .45s cubic-bezier(.2,1.2,.35,1)}
+.g-clipIc{color:var(--accent);display:grid}
+.g-clipT{flex:1;min-width:0}.g-clipT b{display:block;font-size:15px}.g-clipT small{color:var(--muted);font-size:13px}
+#clipGo{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;font-size:14px;height:34px;padding:0 14px;border-radius:6px}
+#clipX{border:0;background:none;color:var(--muted);font-size:15px;width:28px;height:34px;padding:0}
+@keyframes clipIn{from{opacity:0;transform:translateY(-8px)}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -2364,6 +2371,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 <section id="settings" class="g" hidden>
   <div class="g-wrap">
     <h1 class="g-title">Pocket Log</h1>
+    <div id="clipBar" class="g-clip" hidden><span class="g-clipIc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></svg></span><div class="g-clipT"><b>AI reply found</b><small id="clipN"></small></div><button id="clipGo">Review</button><button id="clipX" aria-label="Dismiss">✕</button></div>
     <div class="g-stack">
       <div class="g-card">
         <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small></div></div>
@@ -2488,6 +2496,10 @@ function writeJSON(n, v) {
   fm.move(P(n + ".tmp"), P(n))
 }
 const loadSettings = () => readJSON("settings.json", null)
+// Clipboard batches already offered or reviewed, so the same AI reply is never offered twice.
+const clipFp = t => { const s = String(t).replace(/\s+/g, " ").trim(); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + "-" + s.length }
+const seenClips = () => readJSON("clips.json", [])
+function markClip(t) { const a = seenClips(), f = clipFp(t); if (!a.includes(f)) { a.push(f); writeJSON("clips.json", a.slice(-100)) } }
 const loadLearning = () => { const L = readJSON("learning.json", null) || emptyLearning(); L.seen = L.seen || []; return L }
 const todayISO = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-") }
 
@@ -2538,11 +2550,15 @@ async function openSettings(pending) {
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
-  let lastReq = "", update = null, updateSent = false
+  let lastReq = "", update = null, updateSent = false, clipSent = !!pending || !S
   const updateCheck = pending ? null : latestUpdate().then(v => { update = v; return true })
   while (!done) {
     await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
     if (done) break
+    if (!clipSent) {
+      clipSent = true
+      try { const t = Pasteboard.pasteString(); if (t && !seenClips().includes(clipFp(t))) await reply({ clip: { n: parsePacket(t, S.base).length } }) } catch (e) {}
+    }
     if (updateCheck && !updateSent && (await Promise.race([updateCheck, Promise.resolve(false)]))) {
       updateSent = true
       await reply({ update: update ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] } : update === null ? "none" : "offline" })
@@ -2575,7 +2591,10 @@ async function openSettings(pending) {
         const t = Pasteboard.pasteString()
         if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste" } }); continue }
         try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "No transactions could be found" } }); continue }
+        markClip(t)
         await inSheet(h => startReview(t, "", S, h)); L = loadLearning()
+      } else if (action === "dismissClip") {
+        const t = Pasteboard.pasteString(); if (t) markClip(t)
       } else if (action === "resume") {
         const f = fm.joinPath(draftsDir, data)
         if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), data, S, h)); L = loadLearning() }
@@ -2666,7 +2685,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: !(S.ui && S.ui.hideShareTip), home: !!host }
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
