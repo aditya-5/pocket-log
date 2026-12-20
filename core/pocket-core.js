@@ -1165,18 +1165,23 @@ function settingsUI(state) {
     const c = S.cats[ctx.kind][ctx.i]
     $("itemTitle").textContent = c.name
     $("itemBack").textContent = "‹ " + KIND_TITLE[ctx.kind]
-    $("itemName").value = c.name
+    $("renameBox").hidden = true
     $("subAddBox").hidden = true
     $("subBody").innerHTML = c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
     wireRows($("subBody"), j => { c.subs.splice(j, 1); persist(); renderItem() }, j => renameInline($("subBody"), j, c.subs, renderItem))
   }
   $("itemBack").onclick = () => { renderList(); show("list") }
-  $("itemName").onchange = () => {
+  $("itemRename").innerHTML = ICON.pencil
+  $("itemRename").onclick = () => { $("renameBox").hidden = false; $("itemName").value = S.cats[ctx.kind][ctx.i].name; $("itemName").focus(); $("itemName").select() }
+  $("renameCancel").onclick = () => { $("renameBox").hidden = true }
+  $("renameOk").onclick = () => {
     const list = S.cats[ctx.kind], c = list[ctx.i], n = clean($("itemName").value)
-    if (!n || n === c.name) { $("itemName").value = c.name; return }
-    if (dup(list, n, ctx.i)) { $("itemName").value = c.name; return toast("Already there") }
+    $("renameBox").hidden = true
+    if (!n || n === c.name) return
+    if (dup(list, n, ctx.i)) return toast("Already there")
     c.name = n; c.verified = false; persist(); $("itemTitle").textContent = n; toast("Saved. Make sure Money Manager uses the same name")
   }
+  $("itemName").onkeydown = e => { if (e.key === "Enter") $("renameOk").onclick() }
   $("itemAdd").onclick = () => {
     $("subAddBox").hidden = false; $("subAddInput").value = ""; $("subAddInput").focus()
     const add = () => { const c = S.cats[ctx.kind][ctx.i], n = clean($("subAddInput").value); if (!n) return; if (dup(c.subs, n)) return toast("Already there"); c.subs.push({ name: n, verified: false }); persist(); renderItem(); toast("Added. Add it in Money Manager too") }
@@ -1244,6 +1249,8 @@ textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid 
 header .back,header [data-back]{justify-self:start;font-size:17px;color:var(--ink)}
 .item.chev .val{margin-left:auto}
 .item.chev{gap:8px}
+header .hbtns{justify-self:end;display:flex;align-items:center}
+.hpencil{width:44px;display:grid;place-items:center;color:var(--ink)}
 header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width:44px}
 .mmrow{display:flex;align-items:center;min-height:62px;border-bottom:1px solid var(--line);padding:6px 12px 6px 14px;gap:12px}
 .minus{min-height:0;width:30px;display:grid;place-items:center;flex:0 0 auto}
@@ -1320,10 +1327,9 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 </section>
 
 <section id="item" hidden>
-  <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></header>
+  <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header>
+  <div class="addbox" id="renameBox" hidden><input id="itemName"><button id="renameOk">Save</button><button id="renameCancel" class="muted">Cancel</button></div>
   <div class="gap"></div>
-  <label class="item"><div>Name</div><input id="itemName" class="right"></label>
-  <h2>Subcategories</h2>
   <div class="addbox" id="subAddBox" hidden><input id="subAddInput" placeholder="New subcategory"><button id="subAddOk">Add</button><button id="subAddCancel" class="muted">Cancel</button></div>
   <div id="subBody"></div>
 </section>
