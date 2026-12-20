@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.3"
+const VERSION = "0.1.4"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1060,6 +1060,7 @@ function settingsUI(state) {
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
   $("getShortcut").onclick = () => send("getShortcut")
+  $("openAbout").onclick = () => show("about")
   function renderDrafts(list) {
     $("draftsBox").innerHTML = list && list.length ? '<h2 class="sub">Unfinished reviews</h2>' + list.map(d => '<button class="item chev" data-draft="' + esc(d.file) + '"><div>' + esc(d.label) + '<br><small>' + esc(d.detail) + '</small></div></button>').join("") : ""
     document.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
@@ -1272,6 +1273,20 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 .addbox input{flex:1;border-bottom:1px solid var(--accent);height:36px}
 .addbox button{color:var(--accent);font-weight:600}
 .addbox .muted{color:var(--muted);font-weight:400}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 12px 6px;background:var(--strip)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cardTop{display:flex;align-items:center;gap:6px;font-size:15px}
+.badge{width:28px;height:28px;border-radius:8px;background:#fff1ee;display:grid;place-items:center;font-size:15px}
+.card p{margin:0;font-size:13px;line-height:1.35;color:var(--muted);flex:1}
+.cardBtn{background:var(--accent);color:#fff;border-radius:9px;padding:9px 6px;font-size:14px;font-weight:600}
+.cardLink{color:var(--link);font-size:12px;text-align:left;padding:0}
+.step{display:flex;gap:8px;align-items:flex-start;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px}
+.step small{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.3}
+.num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.step:active,.cardBtn:active{opacity:.6}
+.para{margin:10px 16px;font-size:14px;line-height:1.45}
+ol.para,ul.para{padding-left:20px}
+ol.para li,ul.para li{margin-bottom:6px}
 h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 </style></head><body>
@@ -1286,11 +1301,19 @@ h2.sub{background:var(--bg);padding-top:12px}
 
 <section id="settings" hidden>
   <header><span></span><h1>Pocket Core</h1><span></span></header>
-  <h2>Use with Siri</h2>
-  <button class="item chev" id="getShortcut"><div>Get the Pocket Log shortcut<br><small>Then say “Hey Siri, Pocket Log” and tell it what you spent</small></div></button>
-  <h2>Use with any AI chat</h2>
-  <button class="item" id="copyPrompt"><div>Copy instructions<br><small>Paste them once into your AI chat, then say “review expenses”</small></div><span class="link">Copy</span></button>
-  <button class="item chev" id="pasteBatch"><div>Paste batch<br><small>Copy the AI chat's reply, then tap here to review it</small></div></button>
+  <div class="cards">
+    <div class="card">
+      <div class="cardTop"><span class="badge">🎙</span><b>Siri</b></div>
+      <p>Say <i>“Hey Siri, Pocket Log”</i> and tell it what you spent.</p>
+      <button class="cardBtn" id="getShortcut">Get shortcut</button>
+      <button class="cardLink" id="openAbout">ChatGPT &amp; permissions ›</button>
+    </div>
+    <div class="card">
+      <div class="cardTop"><span class="badge">💬</span><b>Any AI chat</b></div>
+      <button class="step" id="copyPrompt"><span class="num">1</span><span>Copy instructions<small>Paste once into your chat</small></span></button>
+      <button class="step" id="pasteBatch"><span class="num">2</span><span>Paste reply<small>Copy the chat's answer, tap here</small></span></button>
+    </div>
+  </div>
   <div id="draftsBox"></div>
   <h2>Settings</h2>
   <div class="item"><div>Money Manager · last updated<br><small id="lastUpdated"></small></div></div>
@@ -1299,6 +1322,32 @@ h2.sub{background:var(--bg);padding-top:12px}
   <button class="item chev" id="openStyle"><div>Note style<br><small id="noteSummary"></small></div></button>
   <button class="item chev" id="openLearned"><div>What I've learned<br><small id="learnSummary"></small></div></button>
   <div class="item"><div><span id="version"></span><br><small>Your settings, rules and drafts are kept when updating</small></div><button class="link" id="checkUpdate">Check</button></div>
+</section>
+
+<section id="about" hidden>
+  <header><button class="back" data-back>‹ Home</button><h1>ChatGPT &amp; Siri</h1><span></span></header>
+  <h2>First time you run it</h2>
+  <p class="para">Your iPhone asks a few one-off questions. Tap <b>Always Allow</b> (or <b>Allow</b>) each time:</p>
+  <ol class="para">
+    <li><b>Run Pocket Core</b>: lets the shortcut use Scriptable quietly in the background.</li>
+    <li><b>Share text with ChatGPT</b>: sends what you said to ChatGPT.</li>
+    <li><b>Open Scriptable</b>: opens your review screen.</li>
+  </ol>
+  <p class="para">ChatGPT must be turned on: <b>Settings → Apple Intelligence &amp; Siri → ChatGPT</b> (called <b>Settings → Siri → ChatGPT</b> on newer iOS).</p>
+  <h2>Your ChatGPT allowance</h2>
+  <p class="para">The shortcut uses Apple's built-in ChatGPT, so it counts against the same allowance as asking Siri or Writing Tools. No API key and no cost from Pocket Log.</p>
+  <ul class="para">
+    <li><b>No account needed.</b> Free use has a daily limit on ChatGPT's advanced model. Apple doesn't publish the number. After it, requests use a basic version for a while.</li>
+    <li><b>Signed in with ChatGPT Plus or higher</b> gives you your plan's higher limits.</li>
+  </ul>
+  <h2>Signing in with ChatGPT</h2>
+  <ul class="para">
+    <li><b>Not signed in:</b> Apple says OpenAI may not store your requests or use them for training, and your IP address is hidden.</li>
+    <li><b>Signed in:</b> your ChatGPT account's settings apply. Requests can appear in your ChatGPT history and may be used to improve models, depending on your settings.</li>
+  </ul>
+  <p class="para">You can sign in or out under the same ChatGPT setting.</p>
+  <h2>What is sent</h2>
+  <p class="para">Only what you said, your account and category names, your note style, and rules for places you mentioned. Your backup and past transactions never leave the phone.</p>
 </section>
 
 <section id="style" hidden>

@@ -30,6 +30,22 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 3. **Text**: `PROMPT:receipt`, then a new line, then *Text from Image*
 4. Steps 5 to 9 from Spend Test, unchanged
 
+## First run: allow the permissions
+
+Turn on ChatGPT first: **Settings → Apple Intelligence & Siri → ChatGPT** (on newer iOS, **Settings → Siri → ChatGPT**). You don't need a ChatGPT account.
+
+The first time the shortcut runs, iOS asks a few one-off questions. Tap **Always Allow** (or **Allow**) on each:
+
+1. **Run Pocket Core**: lets the shortcut use Scriptable in the background
+2. **Share text with ChatGPT**: sends what you said to ChatGPT
+3. **Open Scriptable**: opens the review screen
+
+### ChatGPT allowance and signing in
+
+- The shortcut uses Apple's built-in ChatGPT, the same allowance as Siri and Writing Tools. No API key, no cost from Pocket Log.
+- Without an account, the free daily limit on the advanced model applies (Apple doesn't publish the number). Signing in with ChatGPT Plus gives your plan's limits.
+- Not signed in: Apple says OpenAI may not store requests or train on them, and your IP is hidden. Signed in: your ChatGPT account settings apply and requests can be saved to your history. See [Apple: ChatGPT extension & privacy](https://www.apple.com/legal/privacy/data/en/chatgpt-extension/).
+
 ## Sharing
 
 Once a shortcut works, share it as an iCloud link (long-press → Share → Copy iCloud Link). That link goes on the install page; other people can add it without signing. Compiled `.shortcut` files are not committed.

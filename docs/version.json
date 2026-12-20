@@ -1,5 +1,5 @@
 {
-  "version": "0.1.3",
+  "version": "0.1.4",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "New home page: Use with Siri, Use with any AI chat (copy instructions, paste batch, unfinished reviews), Settings."
+  "notes": "Home page: Siri and AI-chat cards side by side, plus a ChatGPT & permissions guide."
 }
