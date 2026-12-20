@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.76"
+const VERSION = "0.1.77"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -633,7 +633,7 @@ function runUI(s,cfg,makeFile,classic=false){
    const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
    const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
    const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
-   box.innerHTML='<div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div><div class="cl-list"></div>'
+   box.innerHTML='<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
    const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
    const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
    inp.oninput=draw;draw()
@@ -1411,6 +1411,9 @@ html.sheet #curPage{top:max(150px,calc(env(safe-area-inset-top) + 64px));border-
 .cl-bar h1{font-size:17px;margin:0;font-weight:600}
 .cl-back{justify-self:start;background:none;border:0;font:inherit;font-size:17px;color:var(--ink,#111);min-height:40px}
 .cl-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.cl-top{position:sticky;top:var(--clTop,0px);z-index:3;background:var(--bg,#fff);padding:8px 0 10px}
+.cl-top .cl-search{margin:0 16px}
+.cl-head{position:sticky;top:calc(var(--clTop,0px) + 58px);z-index:2}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <main id="main"><div id="form">
@@ -1747,7 +1750,7 @@ function settingsUI(state) {
     const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
     const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
     const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
-    box.innerHTML='<div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div><div class="cl-list"></div>'
+    box.innerHTML='<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
     const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
     const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
     inp.oninput=draw;draw()
@@ -2641,6 +2644,11 @@ html,body{overflow:hidden!important}}
 .renSel::after{content:"";position:absolute;right:8px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .renSel select:focus{border-bottom-color:var(--accent)}
 .renRow input::placeholder{color:var(--muted);opacity:.6}
+.cl-top{position:sticky;top:var(--clTop,0px);z-index:3;background:var(--bg,#fff);padding:8px 0 10px}
+.cl-top .cl-search{margin:0 16px}
+.cl-head{position:sticky;top:calc(var(--clTop,0px) + 58px);z-index:2}
+#curPage{--clTop:48px}
+#curPage>header{position:sticky;top:0;z-index:4;background:var(--bg)}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
