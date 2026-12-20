@@ -1,14 +1,14 @@
 {
-  "version": "0.1.54",
+  "version": "0.1.55",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Money Manager guide keeps its rounded bottom on screen",
     "Reviews slide up as a sheet; swipe or tap the handle to close",
     "Reviews open on the list",
     "Clipboard replies offered from a bar at the bottom",
     "Guide: tap anywhere to step through",
-    "Tap outside a pop-up to close it (no Cancel button)",
-    "Spots an AI reply in your clipboard and offers to review it"
+    "Tap outside a pop-up to close it (no Cancel button)"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.54"
+const VERSION = "0.1.55"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1342,6 +1342,8 @@ html.sheet body::before{background:#d6d6db;height:max(60px,env(safe-area-inset-t
 #sheetCap{position:fixed;left:0;right:0;top:max(60px,env(safe-area-inset-top));height:26px;margin:0 auto;max-width:560px;border:0;padding:0;background:var(--bg,#fff);border-radius:12px 12px 0 0;z-index:21;display:grid;place-items:center;-webkit-tap-highlight-color:transparent;touch-action:none}
 #sheetCap i{width:38px;height:5px;border-radius:3px;background:#c7c7cc}
 html.sheet{scroll-padding-top:calc(max(60px,env(safe-area-inset-top)) + 38px)}
+#tipWrap{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+#tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
 </style></head><body>
 
 <main id="main"><div id="form">
