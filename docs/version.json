@@ -1,14 +1,14 @@
 {
-  "version": "0.1.38",
+  "version": "0.1.39",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Cleaner What I've learned rows",
     "Bigger, life-size backup guide screens",
     "After import, points you to Get shortcut next",
     "Fixed the white strip under pop-ups",
     "Fixed: reviews closed straight away when opened from Home",
-    "Step-by-step screens for exporting your backup",
-    "Home and Settings no longer scroll when everything fits"
+    "Step-by-step screens for exporting your backup"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
