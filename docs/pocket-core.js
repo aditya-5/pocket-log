@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.26"
+const VERSION = "0.1.27"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1724,6 +1724,26 @@ body{overflow-x:hidden}
 .g-link:active{transform:none;opacity:.6}
 html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 @media(prefers-color-scheme:dark){html:has(.g-scrim:not([hidden])){background:#0b0b0b}}
+.flowCard{padding:18px 16px 14px;border-bottom:1px solid var(--line)}
+.flow{display:block;width:100%;max-width:420px;margin:0 auto;height:auto;font-family:inherit}
+.flow text{font-size:10.5px;fill:var(--ink)}
+.flow .cap{font-size:10px;fill:var(--muted);letter-spacing:.02em}
+.flow .phone{fill:var(--strip);stroke:var(--line);stroke-width:1.5}
+.flow .cOut{fill:#fff1ee;stroke:#ffc9bf}
+.flow .cIn{fill:var(--bg);stroke:var(--line)}
+.flow .lk{fill:#8e8e93}.flow .lkS{fill:none;stroke:#8e8e93;stroke-width:1.4}
+.flow .lane{fill:none;stroke:#ffb4a6;stroke-width:1.5;stroke-dasharray:3 4}
+.flow .pk{fill:var(--accent)}
+.flow .pkIn{fill:#b5b5bb}
+.flow .wall{stroke:#b5b5bb;stroke-width:2;stroke-linecap:round}
+.flow .ai{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.flow .aiIc path{fill:var(--accent)}
+.flow .aiT{font-size:11px;font-weight:600}
+.flowKey{display:flex;justify-content:center;gap:16px;margin-top:10px;font-size:12px;color:var(--muted)}
+.flowKey i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.kOut{background:var(--accent)}.kIn{background:#b5b5bb}
+@media(prefers-color-scheme:dark){.flow .cOut{fill:#3a1f1a;stroke:#6b3328}.flow .lane{stroke:#7a3a2e}}
+@media(prefers-reduced-motion:reduce){.flow animate,.flow animateMotion{display:none}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1778,10 +1798,20 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 <section id="about" class="g" hidden>
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Privacy</h1><span></span></header>
   <div class="g-wrap">
-    <div class="g-label">Sent to ChatGPT</div>
-    <div class="g-list"><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">What you said</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Account &amp; category names</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Rules for places you mention</div></div></div>
-    <div class="g-label">Stays on your phone</div>
-    <div class="g-list"><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span><div class="g-txt">Your backup</div></div><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span><div class="g-txt">Past transactions</div></div></div>
+    <div class="flowCard">
+      <svg class="flow" viewBox="0 0 340 200" role="img" aria-label="What you said, account and category names and matching rules go to ChatGPT. Your backup and past transactions stay on your phone.">
+  <rect x="10" y="10" width="124" height="182" rx="20" class="phone"/>
+  <text x="72" y="34" text-anchor="middle" class="cap">Your iPhone</text>
+  <g transform="translate(24 47)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">What you said</text></g><g transform="translate(24 73)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">Account names</text></g><g transform="translate(24 99)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">Matching rules</text></g>
+  <g transform="translate(24 132)"><rect width="100" height="22" rx="11" class="cIn"/><text x="56" y="15" text-anchor="middle">Backup</text><g transform="translate(13 11)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g><g transform="translate(24 158)"><rect width="100" height="22" rx="11" class="cIn"/><text x="56" y="15" text-anchor="middle">Past spending</text><g transform="translate(13 11)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g>
+  <line x1="134" y1="128" x2="134" y2="184" class="wall"/>
+  <path id="ln0" d="M126 58 C190 58 214 78 254 86" class="lane"/><path id="ln1" d="M126 84 C190 84 214 88 254 92" class="lane"/><path id="ln2" d="M126 110 C190 110 214 100 254 98" class="lane"/><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.5s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="1.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="1.0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="143"><animate attributeName="cx" values="114;128;114" keyTimes="0;.5;1" dur="2.2s" begin="0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="169"><animate attributeName="cx" values="114;128;114" keyTimes="0;.5;1" dur="2.2s" begin="0.6s" repeatCount="indefinite"/></circle>
+  <circle cx="290" cy="92" r="36" class="ai"/>
+  <g transform="translate(278 68) scale(1)" class="aiIc"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></g>
+  <text x="290" y="104" text-anchor="middle" class="aiT">ChatGPT</text>
+</svg>
+      <div class="flowKey"><span><i class="kOut"></i>Sent to ChatGPT</span><span><i class="kIn"></i>Never leaves your phone</span></div>
+    </div>
     <div class="g-label">First run</div>
     <div class="g-list"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span><div class="g-txt">Tap <b>Always Allow</b><small>Your iPhone asks once per shortcut.</small></div></div>
       <div class="pvMock"><div class="pvAlert"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><span>Allow Once</span><span class="hl">Always Allow</span><span>Don't Allow</span></div></div></div>

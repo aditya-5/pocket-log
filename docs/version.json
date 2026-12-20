@@ -1,14 +1,14 @@
 {
-  "version": "0.1.26",
+  "version": "0.1.27",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Smooth transitions, swipe back that follows your finger, plainer Permissions page.",
   "changes": [
+    "Privacy page shows what is sent, as an animation",
     "Fixes the review screen sitting under the close button",
     "Get shortcut opens the Shortcuts app directly",
     "Privacy is now a small link under Get shortcut",
     "Pop-ups now dim the whole screen",
-    "Home screen sized just right",
-    "Tidier Money Manager settings row"
+    "Home screen sized just right"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
