@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.28"
+const VERSION = "0.1.29"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1728,7 +1728,6 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .flow{display:block;width:100%;max-width:420px;margin:0 auto;height:auto;font-family:inherit}
 .flow text{font-size:10.5px;fill:var(--ink)}
 .flow .cap{font-size:10px;fill:var(--muted);letter-spacing:.02em}
-.flow .phone{fill:var(--strip);stroke:var(--line);stroke-width:1.5}
 .flow .cOut{fill:#fff1ee;stroke:#ffc9bf}
 .flow .cIn{fill:var(--bg);stroke:var(--line)}
 .flow .lk{fill:#8e8e93}.flow .lkS{fill:none;stroke:#8e8e93;stroke-width:1.4}
@@ -1744,6 +1743,15 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .kOut{background:var(--accent)}.kIn{background:#b5b5bb}
 @media(prefers-color-scheme:dark){.flow .cOut{fill:#3a1f1a;stroke:#6b3328}.flow .lane{stroke:#7a3a2e}}
 @media(prefers-reduced-motion:reduce){.flow animate,.flow animateMotion{display:none}}
+.flow .frame{fill:#1d1d1f}
+.flow .btn{fill:#3a3a3c}
+.flow .screen{fill:var(--bg)}
+.flow .island{fill:#000}
+.flow .sb{font-size:8px;font-weight:600;fill:var(--ink)}
+.flow .sbI rect{fill:var(--ink)}.flow .sbI .bat{fill:none;stroke:var(--ink);stroke-width:1}
+.flow .home{fill:var(--ink);opacity:.8}
+.flow .aiMark path{fill:#fff}.flow .aiMark .aiDot{fill:#1d1d1f}
+.flow .aiT{font-size:12px;font-weight:600}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1799,16 +1807,25 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Privacy</h1><span></span></header>
   <div class="g-wrap">
     <div class="flowCard">
-      <svg class="flow" viewBox="0 0 340 200" role="img" aria-label="What you said, account and category names and matching rules go to ChatGPT. Your backup and past transactions stay on your phone.">
-  <rect x="10" y="10" width="124" height="182" rx="20" class="phone"/>
-  <text x="72" y="34" text-anchor="middle" class="cap">Your iPhone</text>
-  <g transform="translate(24 47)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">What you said</text></g><g transform="translate(24 73)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">Account names</text></g><g transform="translate(24 99)"><rect width="100" height="22" rx="11" class="cOut"/><text x="50" y="15" text-anchor="middle">Matching rules</text></g>
-  <g transform="translate(24 132)"><rect width="100" height="22" rx="11" class="cIn"/><text x="56" y="15" text-anchor="middle">Backup</text><g transform="translate(13 11)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g><g transform="translate(24 158)"><rect width="100" height="22" rx="11" class="cIn"/><text x="56" y="15" text-anchor="middle">Past spending</text><g transform="translate(13 11)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g>
-  <line x1="134" y1="128" x2="134" y2="184" class="wall"/>
-  <path id="ln0" d="M126 58 C190 58 214 78 254 86" class="lane"/><path id="ln1" d="M126 84 C190 84 214 88 254 92" class="lane"/><path id="ln2" d="M126 110 C190 110 214 100 254 98" class="lane"/><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.5s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="1.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="1.0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="143"><animate attributeName="cx" values="114;128;114" keyTimes="0;.5;1" dur="2.2s" begin="0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="169"><animate attributeName="cx" values="114;128;114" keyTimes="0;.5;1" dur="2.2s" begin="0.6s" repeatCount="indefinite"/></circle>
-  <circle cx="290" cy="92" r="36" class="ai"/>
-  <g transform="translate(278 68) scale(1)" class="aiIc"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></g>
-  <text x="290" y="104" text-anchor="middle" class="aiT">ChatGPT</text>
+      <svg class="flow" viewBox="0 0 340 210" role="img" aria-label="What you said, account and category names and matching rules go to ChatGPT. Your backup and past transactions stay on your phone.">
+  <defs><linearGradient id="aiG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2b2e"/><stop offset="1" stop-color="#0d0d0f"/></linearGradient>
+  <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".18"/></filter></defs>
+  <rect x="6" y="38" width="3" height="14" rx="1.5" class="btn"/><rect x="6" y="60" width="3" height="22" rx="1.5" class="btn"/><rect x="6" y="86" width="3" height="22" rx="1.5" class="btn"/><rect x="139" y="66" width="3" height="32" rx="1.5" class="btn"/>
+  <rect x="8" y="4" width="132" height="202" rx="26" class="frame" filter="url(#sh)"/>
+  <rect x="13" y="9" width="122" height="192" rx="21.5" class="screen"/>
+  <rect x="55" y="15" width="38" height="11" rx="5.5" class="island"/>
+  <text x="28" y="24" class="sb">9:41</text>
+  <g class="sbI" transform="translate(110 17)"><rect x="0" y="4" width="2" height="3" rx=".5"/><rect x="3" y="3" width="2" height="4" rx=".5"/><rect x="6" y="1.5" width="2" height="5.5" rx=".5"/><rect x="11" y="1.5" width="10" height="5.5" rx="1.6" class="bat"/></g>
+  <text x="74" y="44" text-anchor="middle" class="cap">Pocket Log</text>
+  <g transform="translate(26 52)"><rect width="96" height="21" rx="10.5" class="cOut"/><text x="48" y="14.3" text-anchor="middle">What you said</text></g><g transform="translate(26 78)"><rect width="96" height="21" rx="10.5" class="cOut"/><text x="48" y="14.3" text-anchor="middle">Account names</text></g><g transform="translate(26 104)"><rect width="96" height="21" rx="10.5" class="cOut"/><text x="48" y="14.3" text-anchor="middle">Matching rules</text></g>
+  <g transform="translate(26 137)"><rect width="96" height="21" rx="10.5" class="cIn"/><text x="24" y="14.3">Backup</text><g transform="translate(13 10.5)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g><g transform="translate(26 163)"><rect width="96" height="21" rx="10.5" class="cIn"/><text x="24" y="14.3">Past spending</text><g transform="translate(13 10.5)"><path d="M-4 -1h8v6h-8z" class="lk"/><path d="M-2.5 -1v-2a2.5 2.5 0 0 1 5 0v2" class="lkS"/></g></g>
+  <rect x="55" y="194" width="38" height="3" rx="1.5" class="home"/>
+  <line x1="131" y1="134" x2="131" y2="188" class="wall"/>
+  <path id="ln0" d="M128 62 C190 62 214 84 250 92" class="lane"/><path id="ln1" d="M128 88 C190 88 214 96 250 98" class="lane"/><path id="ln2" d="M128 114 C190 114 214 108 250 104" class="lane"/><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.5s" repeatCount="indefinite"/></circle><circle r="3.5" class="pk"><animateMotion dur="2.4s" begin="1.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="1.0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="147"><animate attributeName="cx" values="112;126;112" keyTimes="0;.5;1" dur="2.2s" begin="0s" repeatCount="indefinite"/></circle><circle r="3" class="pkIn" cy="173"><animate attributeName="cx" values="112;126;112" keyTimes="0;.5;1" dur="2.2s" begin="0.6s" repeatCount="indefinite"/></circle>
+  <rect x="254" y="66" width="64" height="64" rx="16" fill="url(#aiG)" filter="url(#sh)"/>
+  <g transform="translate(286 98)" class="aiMark"><path d="M0 -15 L3.6 -3.6 L15 0 L3.6 3.6 L0 15 L-3.6 3.6 L-15 0 L-3.6 -3.6 Z"/><circle r="2.6" class="aiDot"/></g>
+  <text x="286" y="148" text-anchor="middle" class="aiT">ChatGPT</text>
+  <text x="286" y="161" text-anchor="middle" class="cap">via Apple</text>
 </svg>
       <div class="flowKey"><span><i class="kOut"></i>Sent to ChatGPT</span><span><i class="kIn"></i>Never leaves your phone</span></div>
     </div>

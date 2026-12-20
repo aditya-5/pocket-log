@@ -1,14 +1,14 @@
 {
-  "version": "0.1.28",
+  "version": "0.1.29",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Smooth transitions, swipe back that follows your finger, plainer Permissions page.",
   "changes": [
+    "A more realistic Privacy illustration",
     "Setup names the .mmbak backup file",
     "Privacy page shows what is sent, as an animation",
     "Fixes the review screen sitting under the close button",
     "Get shortcut opens the Shortcuts app directly",
-    "Privacy is now a small link under Get shortcut",
-    "Pop-ups now dim the whole screen"
+    "Privacy is now a small link under Get shortcut"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
