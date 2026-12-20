@@ -75,7 +75,7 @@ const report = [
 if (config.runsInApp) {
   const a = new Alert()
   a.title = "Pocket Probe"
-  a.message = report + "\n\nNow run the Probe Test shortcut and Siri tests."
+  a.message = report + "\n\nNow run the Money Probe shortcut and Siri tests."
   a.addAction("OK")
   await a.presentAlert()
 }

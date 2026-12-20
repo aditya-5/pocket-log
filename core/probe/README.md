@@ -16,7 +16,7 @@ The probe only uses its own folder (`Pocket Probe`). It does not touch Money Man
 
 ## 2. Build the test shortcut (2 min)
 
-In **Shortcuts** → **+** → name it **`Probe Test`**.
+In **Shortcuts** → **+** → name it **`Money Probe`**.
 
 Add these 2 actions:
 
@@ -32,20 +32,20 @@ Do them in order and note what you see.
 | Test | How | Write down |
 |---|---|---|
 | A | Open Scriptable, tap **Pocket Probe** once | The popup text (this is the baseline) |
-| B | In Shortcuts, tap **Probe Test** (phone unlocked) | Did Scriptable open? The result text |
-| C | Say **"Hey Siri, Probe Test"** (unlocked, on the Home Screen) | Did any app open? Did Siri show or read the result? |
-| D | Lock the phone, say **"Hey Siri, Probe Test"** | Did it run, or ask you to unlock? |
-| E | Open another app (e.g. Safari), then **"Hey Siri, Probe Test"** | Did it pull you out of Safari? |
+| B | In Shortcuts, tap **Money Probe** (phone unlocked) | Did Scriptable open? The result text |
+| C | Say **"Hey Siri, Money Probe"** (unlocked, on the Home Screen) | Did any app open? Did Siri show or read the result? |
+| D | Lock the phone, say **"Hey Siri, Money Probe"** | Did it run, or ask you to unlock? |
+| E | Open another app (e.g. Safari), then **"Hey Siri, Money Probe"** | Did it pull you out of Safari? |
 
 ## 4. Optional: the real voice flow (test F)
 
-Duplicate **Probe Test** as **`Probe Voice`** and put these actions **before** Run Script:
+Duplicate **Money Probe** as **`Money Voice`** and put these actions **before** Run Script:
 
 1. **Dismiss Siri**
 2. **Wait** 2 seconds
 3. **Dictate Text** (Stop Listening: **On Tap**)
 
-Then set Run Script's **Texts** to the **Dictated Text** variable. Say **"Hey Siri, Probe Voice"**, speak a sentence, tap to stop.
+Then set Run Script's **Texts** to the **Dictated Text** variable. Say **"Hey Siri, Money Voice"**, speak a sentence, tap to stop.
 Write down: did the result show your sentence?
 
 ## 5. What to send back
@@ -68,3 +68,14 @@ The lines that matter most:
 | Fails when locked (D) | Normal for many shortcuts; we'd note "unlock first" |
 
 Afterwards you can delete **Pocket Probe** and the two test shortcuts.
+
+## Results so far (iPhone, 20 Dec 2026)
+
+| Test | Result |
+|---|---|
+| A: in app | ✅ `Ran from: App`, local and iCloud files written |
+| B/C: from a shortcut | ✅ Ran in the background with **no app switch**. Read the file the app wrote (`app runs seen: 1`) in **both** local and iCloud storage. 9 ms. |
+| Siri voice trigger | ❌ "Probe Test" was misheard as "protest" or a song request. **Lesson: shortcut names must be distinct, easy-to-hear words.** Renamed to "Money Probe". |
+| D/E: locked / from another app | Not tested yet |
+
+Note: Scriptable reported `Ran from: Siri` even when started from the Shortcuts app, so that line can't tell Siri apart from a tapped shortcut.
