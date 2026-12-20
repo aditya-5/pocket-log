@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.23"
+const VERSION = "0.1.24"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -855,7 +855,7 @@ function runUI(s,cfg,makeFile,classic=false){
  go(initial)
 }
 const REVIEW_HTML=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html{touch-action:manipulation}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{touch-action:manipulation}</style>
 <title>Expense Review</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed}
@@ -1462,7 +1462,7 @@ function settingsUI(state) {
 }
 
 const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pocket Core</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed;--warnbg:#fff6e5;--warnink:#8a5a00}
@@ -1717,6 +1717,7 @@ section.a-pop{animation:popIn .34s cubic-bezier(.2,.8,.2,1)}
 #tabbar button svg{transition:transform .25s cubic-bezier(.3,.7,.4,1.4)}
 #tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
 body{overflow-x:hidden}
+body{padding-top:env(safe-area-inset-top)}
 </style></head><body>
 
 <section id="check" class="g" hidden>

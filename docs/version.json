@@ -1,13 +1,13 @@
 {
-  "version": "0.1.23",
+  "version": "0.1.24",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Smooth transitions, swipe back that follows your finger, plainer Permissions page.",
   "changes": [
+    "Pop-ups now dim the whole screen",
     "Home screen sized just right",
     "Tidier Money Manager settings row",
     "Smooth slide and fade transitions",
     "Swipe back follows your finger",
-    "Permissions page in the Money Manager style",
-    "Bigger, roomier Home screen"
+    "Permissions page in the Money Manager style"
   ]
 }
