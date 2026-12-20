@@ -1,13 +1,12 @@
 {
-  "version": "0.1.17",
+  "version": "0.1.18",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
-  "notes": "Easier steps for your own AI chat, clearer messages and a nicer update screen.",
+  "notes": "Home and Settings tabs, simpler permissions page, nicer messages.",
   "changes": [
-    "Note style now lives in What I've learned",
-    "Your own AI chat now walks you through each step",
-    "Clearer message when what you paste isn't a batch",
-    "Nicer pop-ups for copying and updating",
-    "Siri and own-AI options stacked, Reset moved into the list",
-    "Updates no longer reinstall an older version"
+    "Home and Settings tabs at the bottom",
+    "Swipe right from the left edge to go back",
+    "Simpler, more visual Permissions page",
+    "Clearer step before choosing your backup",
+    "Softer pop-up messages"
   ]
 }

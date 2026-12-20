@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.17"
+const VERSION = "0.1.18"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1169,10 +1169,18 @@ function settingsUI(state) {
     const t = $("toast"), m = typeof msg === "string" ? { title: msg } : msg
     t.className = m.kind || ""
     t.innerHTML = '<span class="tIc">' + (m.kind === "bad" ? "!" : "✓") + '</span><div><b>' + esc(m.title) + '</b>' + (m.sub ? '<small>' + esc(m.sub) + '</small>' : "") + '</div>'
-    t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, m.sub ? 5200 : 2600)
+    t.hidden = false; t.classList.remove("in"); void t.offsetWidth; t.classList.add("in")
+    t.onclick = () => { t.hidden = true }
+    clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, m.sub ? 5200 : 2600)
   }
+  let TAB = "settings"
+  const TABS = ["settings", "prefs"]
   function show(id) {
+    if (TABS.includes(id)) TAB = id
     document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
+    $("tabbar").hidden = !TABS.includes(id)
+    document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === id))
+    document.querySelectorAll("[data-back]").forEach(b => { b.textContent = "‹ " + (TAB === "prefs" ? "Settings" : "Home") })
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
     window.scrollTo(0, 0)
   }
@@ -1221,7 +1229,10 @@ function settingsUI(state) {
     $("refresh").innerHTML = ICON.importFile; $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
   }
-  $("refresh").onclick = () => send("refresh")
+  $("refresh").onclick = () => { $("pickWrap").hidden = false }
+  $("pickGo").onclick = () => { $("pickWrap").hidden = true; send("refresh") }
+  $("pickNo").onclick = () => { $("pickWrap").hidden = true }
+  $("pickWrap").onclick = e => { if (e.target.id === "pickWrap") $("pickWrap").hidden = true }
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
@@ -1250,7 +1261,18 @@ function settingsUI(state) {
   $("updYes").onclick = () => { $("updWrap").hidden = true; $("installUpdate").disabled = true; $("installUpdate").textContent = "Updating…"; send("installUpdate") }
   $("updNo").onclick = () => { $("updWrap").hidden = true }
   $("updWrap").onclick = e => { if (e.target.id === "updWrap") $("updWrap").hidden = true }
-  document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show("settings") })
+  document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show(TAB) })
+  document.querySelectorAll("#tabbar button").forEach(b => b.onclick = () => { renderSettings(); show(b.dataset.tab) })
+  // Swipe right from the left edge = back, on inner screens.
+  let sw = null
+  document.addEventListener("touchstart", e => { const t = e.touches[0]; sw = t.clientX < 28 && $("tabbar").hidden ? { x: t.clientX, y: t.clientY } : null }, { passive: true })
+  document.addEventListener("touchend", e => {
+    if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y); sw = null
+    if (dx < 70 || dy > 60) return
+    const sec = [...document.querySelectorAll("section")].find(x => !x.hidden)
+    const b = sec && sec.querySelector("header button")
+    if (b) b.click()
+  }, { passive: true })
 
   // ---- Your AI: note style ----
   $("saveStyle").onclick = () => {
@@ -1399,7 +1421,7 @@ function settingsUI(state) {
       else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
     }
     if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
-    if (msg.settings) { S = msg.settings; R = msg.rules || R; W = msg.watching || W; info = Object.assign(info, msg.info || {}); renderSettings(); show("settings") }
+    if (msg.settings) { S = msg.settings; R = msg.rules || R; W = msg.watching || W; info = Object.assign(info, msg.info || {}); renderSettings(); show(TAB) }
   }
 
   renderSettings()
@@ -1586,6 +1608,48 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 .updKeep{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 14px}
 .g-sheet.upd .g-btn{margin-top:8px}
 #examples{width:100%;min-height:130px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:15px;background:var(--bg);color:var(--ink)}
+#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+#tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#9a9aa0;font:inherit;font-size:11px;padding:4px 0}
+#tabbar button.on{color:var(--accent)}
+body:has(#tabbar:not([hidden])) .g-wrap{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.g-list.g-first{margin-top:4px;border-top:1px solid var(--line)}
+.g-sheet.pick{align-items:center;text-align:center;gap:6px;padding:24px 20px 14px}
+.pickIc{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:#fff1ee;color:var(--accent);margin-bottom:6px}
+.g-sheet.pick>b{font-size:18px}
+.g-sheet.pick p{margin:2px 0;color:var(--ink);font-size:15px;line-height:1.4}
+.g-sheet.pick p.pickHow{color:var(--muted);font-size:12.5px;background:var(--strip);border-radius:8px;padding:8px 10px;margin:8px 0 8px}
+.g-sheet.pick .g-btn{margin-top:6px}
+#toast{left:16px;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));background:#eef8f1;border:1px solid #cfe9d7;color:#14381f;border-radius:14px;box-shadow:0 8px 24px -10px rgba(20,56,31,.35);padding:12px 14px}
+#toast small{color:#3f6b4c}
+#toast.bad{background:#fdf0ee;border-color:#f5d0ca;color:#5a1a12;box-shadow:0 8px 24px -10px rgba(90,26,18,.35)}
+#toast.bad small{color:#8a4136}
+body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+#toast.in{animation:snackIn .28s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes snackIn{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-color-scheme:dark){#toast{background:#16301f;border-color:#24502f;color:#dff3e5}#toast small{color:#a9d3b5}#toast.bad{background:#3a1a16;border-color:#5c2a23;color:#fbe1dc}#toast.bad small{color:#e2a99f}.pickIc{background:#3a1f1a}}
+.pv{padding:8px 16px 30px}
+.pvHero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:14px 0 18px}
+.pvShield{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:#eaf6ee;color:#2a9d4b;margin-bottom:6px}
+.pvHero b{font-size:20px}
+.pvHero small{color:var(--muted);font-size:14px}
+.pvCard{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--bg)}
+.pvH{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;margin:2px 0 10px}
+.pvH:not(:first-child){margin-top:14px}
+.pvN{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;border-radius:20px;padding:5px 10px}
+.chip.ok{background:#eaf6ee;color:#1d6b35}
+.chip.no{background:var(--strip);color:#555}
+.pvAlert{width:230px;margin:2px auto 0;background:#f2f2f4;border-radius:14px;overflow:hidden;text-align:center;font-size:13px}
+.pvAlert b{display:block;padding:14px 14px 12px;font-size:13px;line-height:1.3}
+.pvAlert span{display:block;border-top:1px solid #d9d9de;padding:9px;color:#0a7aff}
+.pvAlert span.hl{font-weight:600;background:#e3efff;box-shadow:inset 0 0 0 2px #0a7aff}
+.pvTwo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.pvTwo div{background:var(--strip);border-radius:10px;padding:10px}
+.pvTwo b{display:block;font-size:14px;margin-bottom:3px}
+.pvTwo small{color:var(--muted);font-size:12px;line-height:1.35}
+.pvFoot{display:block;text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
+@media(prefers-color-scheme:dark){.pvShield,.chip.ok{background:#16301f;color:#7fd39a}.chip.no{color:#bbb}.pvAlert{background:#2c2c2e}.pvAlert span{border-color:#3a3a3c}.pvAlert span.hl{background:#10304f}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1613,8 +1677,12 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
       </div>
     </div>
     <div id="draftsBox"></div>
-    <div class="g-label">Settings</div>
-    <div class="g-list">
+  </div>
+</section>
+<section id="prefs" class="g" hidden>
+  <div class="g-wrap">
+    <h1 class="g-title">Settings</h1>
+    <div class="g-list g-first">
       <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
@@ -1634,21 +1702,30 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 </section>
 
 <section id="about" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Permissions &amp; privacy</h1><span></span></header>
-  <div class="g-wrap">
-    <div class="g-label">What is sent to ChatGPT</div>
-    <div class="g-list">
-      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">What you said<small>Your words for this entry</small></div></div>
-      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Account and category names<small>So it only picks ones Money Manager knows</small></div></div>
-      <div class="g-row"><span class="g-ic green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Your note style and matching rules<small>Only rules for places you mentioned</small></div></div>
-      <div class="g-row"><span class="g-ic red"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><div class="g-txt">Never your backup or past transactions<small>They stay on this phone</small></div></div>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Permissions</h1><span></span></header>
+  <div class="g-wrap pv">
+    <div class="pvHero"><span class="pvShield"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg></span><b>Private by design</b><small>Only what's needed goes to ChatGPT.</small></div>
+
+    <div class="pvCard">
+      <div class="pvH">Sent to ChatGPT</div>
+      <div class="chips"><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>What you said</span><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>Account &amp; category names</span><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>Rules for places you mention</span></div>
+      <div class="pvH">Stays on your phone</div>
+      <div class="chips"><span class="chip no"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>Your backup</span><span class="chip no"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>Past transactions</span></div>
     </div>
-    <div class="g-label">First time you use it</div>
-    <div class="g-tile g-pad">Your iPhone asks for permission a few times. Tap <b>Always Allow</b>. It's only the shortcut handing what you said to Apple's built-in ChatGPT, then opening this app.</div>
-    <div class="g-label">Your ChatGPT allowance</div>
-    <div class="g-tile g-pad">No account, key or cost: it uses Apple's built-in ChatGPT, like Siri does. Signed in with ChatGPT Plus? Your plan's higher limits apply, and requests show in your ChatGPT history. Not signed in, Apple says OpenAI may not store them.
-      <button class="g-btn wide" id="openIosSettings">Open iPhone Settings</button>
-      <small class="g-small">Then go to <b>Siri → ChatGPT</b> (under Extensions) to turn it on or sign in.</small>
+
+    <div class="pvCard">
+      <div class="pvH"><span class="pvN">1</span>First run: tap Always Allow</div>
+      <div class="pvAlert"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><span>Allow Once</span><span class="hl">Always Allow</span><span>Don't Allow</span></div>
+    </div>
+
+    <div class="pvCard">
+      <div class="pvH"><span class="pvN">2</span>Your ChatGPT limits</div>
+      <div class="pvTwo">
+        <div><b>No account</b><small>Free, built into iPhone. Not stored by OpenAI.</small></div>
+        <div><b>Signed in</b><small>Your plan's limits. Saved in your ChatGPT history.</small></div>
+      </div>
+      <button class="g-btn wide" id="openIosSettings">Open Settings</button>
+      <small class="pvFoot">Then <b>Siri → ChatGPT</b> to turn it on or sign in.</small>
     </div>
   </div>
 </section>
@@ -1697,6 +1774,14 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
   <ul id="updList"></ul>
   <p class="updKeep">Your settings, rules and reviews are kept.</p>
   <button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button>
+</div></div>
+<nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav>
+<div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick">
+  <span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span>
+  <b>Choose your Money Manager backup</b>
+  <p>Next, pick the <b>.mmbak</b> file you emailed yourself from Money Manager and saved to Files.</p>
+  <p class="pickHow">Money Manager → Settings → Backup → Export backup files to e-mail</p>
+  <button class="g-btn wide fill" id="pickGo">Choose backup file</button><button class="g-btn wide" id="pickNo">Cancel</button>
 </div></div>
 <div id="toast" hidden></div>
 </body></html>`
@@ -1794,7 +1879,7 @@ async function openSettings(pending) {
       } else if (action === "paste") {
         const t = Pasteboard.pasteString()
         if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste", sub: "Copy the block from your AI chat first." } }); continue }
-        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "Couldn't read that", sub: String(e.message || e) } }); continue }
+        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "Not a valid reply", sub: t.includes("POCKET LOG INSTRUCTIONS") ? "Paste those instructions into your AI chat first." : "Copy the whole block from your AI chat." } }); continue }
         await startReview(t, "", S); L = loadLearning()
         await reply({ drafts: listDrafts() })
       } else if (action === "resume") {
@@ -1804,7 +1889,7 @@ async function openSettings(pending) {
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
       } else if (action === "openIosSettings") {
-        Safari.open("App-prefs:SIRI")
+        Safari.open("App-prefs:")
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)
