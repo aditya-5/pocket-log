@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.52"
+const VERSION = "0.1.53"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1518,6 +1518,8 @@ function settingsUI(state) {
   $("refresh").onclick = () => { $("pickWrap").hidden = false }
   $("pickGo").onclick = () => { $("pickWrap").hidden = true; send("refresh") }
   $("pickNo").onclick = () => { $("pickWrap").hidden = true }
+  // Tap outside a sheet to close it.
+  for (const id of ["pickWrap", "sheetWrap"]) $(id).addEventListener("click", e => { if (e.target.id === id) $(id).hidden = true })
   $("pickWrap").onclick = e => { if (e.target.id === "pickWrap") $("pickWrap").hidden = true }
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
   $("copyPrompt").onclick = () => send("copyPrompt")
@@ -2356,6 +2358,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 #clipGo{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;font-size:14px;height:34px;padding:0 14px;border-radius:6px}
 #clipX{border:0;background:none;color:var(--muted);font-size:15px;width:28px;height:34px;padding:0}
 @keyframes clipIn{from{opacity:0;transform:translateY(-8px)}}
+#pickNo,#sheetNo{display:none}
 </style></head><body>
 
 <section id="check" class="g" hidden>
