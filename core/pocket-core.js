@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.14"
+const VERSION = "0.1.15"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1821,6 +1821,8 @@ async function installUpdate(v) {
   if (c !== 0) return "Update skipped"
   const code = await new Request(v.url + "?t=" + Date.now()).loadString()
   if (!code.includes("// Pocket Core") || !code.includes("==MAIN START==")) return "Update failed: download looked wrong"
+  const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
+  if (got !== v.version) return "The new version isn't ready yet. Try again in a few minutes."
   const self = module.filename, sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
   fm.writeString(P("previous-version.js"), sfm.readString(self))
   sfm.writeString(self, code)

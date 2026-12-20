@@ -1,5 +1,5 @@
 {
-  "version": "0.1.14",
-  "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Siri and own-AI options stacked, Reset as a row, clearer ChatGPT settings path, tidier share guide."
+  "version": "0.1.15",
+  "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
+  "notes": "Fixes updates reinstalling an older version. Also: Siri and own-AI options stacked, Reset as a row, clearer ChatGPT settings path, tidier share guide."
 }
