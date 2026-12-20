@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.64"
+const VERSION = "0.1.65"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1790,9 +1790,9 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
-  if (state.reopen && (state.drafts || []).length) show(state.reopen)
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
+  if (!state.check && state.reopen && (state.drafts || []).length) { show(state.reopen); $(state.reopen).classList.remove("a-fade", "a-push", "a-pop") }
 }
 
 const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -2659,6 +2659,8 @@ function snapHome() {
   d.querySelectorAll("section[hidden],script,#toast,#clipBar,#sheetWrap,#pickWrap,template").forEach(e => e.remove())
   d.classList.remove("toSheet", "noAnim", "lock")
   d.classList.add("pcSnap")
+  d.querySelectorAll(".a-fade,.a-push,.a-pop").forEach(e => e.classList.remove("a-fade", "a-push", "a-pop"))
+  const st = document.createElement("style"); st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"; d.querySelector("head").appendChild(st)
   return "<!DOCTYPE html>" + d.outerHTML
 }
 // Replace the page inside the open sheet without a blank frame: write the new page and start it in one go.

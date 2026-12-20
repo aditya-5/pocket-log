@@ -1,14 +1,14 @@
 {
-  "version": "0.1.64",
+  "version": "0.1.65",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Closing a draft returns you to the Drafts page",
+    "No flicker behind a draft as it opens",
     "Drafts have their own full page",
     "New Stats screen in Settings",
     "Drafts dim and slide up together",
-    "Bigger area to tap to close a draft",
-    "Round arrows in the Guide",
-    "Sideways phone shows a turn-upright screen"
+    "Bigger area to tap to close a draft"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
