@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.73"
+const VERSION = "0.1.74"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1487,7 +1487,7 @@ function settingsUI(state) {
   show.chk = Date.now()
   function show(id) {
     const from = CUR; CUR = id
-    const D = { settings: 0, prefs: 0, list: 2, item: 3 }, dp = x => D[x] ?? 1
+    const D = { settings: 0, prefs: 0, list: 2, item: 3, renPage: 4 }, dp = x => D[x] ?? 1
     const anim = !from || from === id ? "" : dp(id) === dp(from) ? "a-fade" : dp(id) > dp(from) ? "a-push" : "a-pop"
     const el = $(id); el.classList.remove("a-fade", "a-push", "a-pop"); if (anim) { void el.offsetWidth; el.classList.add(anim) }
     if (TABS.includes(id)) TAB = id
@@ -1760,32 +1760,62 @@ function settingsUI(state) {
     show("curPage")
   }
   document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { ctx = { kind: b.dataset.kind, i: -1 }; renderList(); show("list") })
-  $("listBack").onclick = () => { renderEditor(); show("editor") }
+  $("listBack").onclick = () => { if ($("list").classList.contains("editing")) { $("list").classList.remove("editing"); renderList() } else { renderEditor(); show("editor") } }
+  $("listPencil").innerHTML = ICON.pencil
+  $("listPencil").onclick = () => { $("list").classList.add("editing"); renderList() }
   $("curBack").onclick = () => { renderEditor(); show("editor") }
 
   function rowHTML(x, i, sub, pencilAction) {
     return '<div class="mmrow" data-i="' + i + '"><button class="minus" data-del="' + i + '" aria-label="Delete">' + ICON.minus + '</button>' +
       '<div class="mmtext"><div class="mmname">' + esc(x.name) + (sub && sub.length ? '(' + sub.length + ')' : "") + tag(x) + '</div>' +
       (sub && sub.length ? '<small class="mmsub">' + sub.map(s => esc(s.name)).join(", ") + '</small>' : (x.group ? '<small class="mmsub">' + esc(x.group) + '</small>' : "")) + '</div>' +
-      '<button class="pencil" data-edit="' + i + '" aria-label="Edit">' + ICON.pencil + '</button><button class="confirm" data-yes="' + i + '" hidden>Delete</button></div>'
+      '<button class="pencil" data-edit="' + i + '" aria-label="Edit">' + ICON.pencil + '</button><button class="confirm" data-yes="' + i + '" tabindex="-1">Delete</button></div>'
   }
-  function wireRows(box, onDelete, onEdit) {
-    box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-      const row = b.closest(".mmrow"), armed = row.classList.toggle("armed")
-      row.querySelector(".confirm").hidden = !armed; row.querySelector(".pencil").hidden = armed
-    })
-    box.querySelectorAll("[data-yes]").forEach(b => b.onclick = () => onDelete(+b.dataset.yes))
-    box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => onEdit(+b.dataset.edit))
+  // Money Manager rows: tap − and the row slides left to show Delete; tap anywhere else to put it back.
+  function wireRows(box, onDelete, onEdit, onOpen) {
+    const disarm = except => box.querySelectorAll(".mmrow.armed").forEach(r => { if (r !== except) r.classList.remove("armed") })
+    box.querySelectorAll("[data-del]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); disarm(row); row.classList.toggle("armed") })
+    box.querySelectorAll("[data-yes]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); row.classList.add("gone"); setTimeout(() => onDelete(+b.dataset.yes), 220) })
+    box.querySelectorAll("[data-edit]").forEach(b => b.onclick = e => { e.stopPropagation(); if (box.querySelector(".mmrow.armed")) return disarm(); onEdit(+b.dataset.edit) })
+    box.querySelectorAll(".mmrow").forEach(r => r.onclick = () => { if (box.querySelector(".mmrow.armed")) return disarm(); if (onOpen) onOpen(+r.dataset.i) })
   }
+  // Edit page (like Money Manager's): one name field, plus the parent category for a subcategory
+  let renCtx = null
+  function openRename(o) {
+    renCtx = o
+    $("renBack").textContent = "‹ " + o.backLabel
+    $("renLabel").textContent = o.label
+    $("renParentRow").hidden = !o.parent; $("renParent").textContent = o.parent || ""
+    $("renInput").value = o.value
+    show("renPage"); setTimeout(() => { const t = $("renInput"); t.focus(); t.setSelectionRange(t.value.length, t.value.length) }, 380)
+  }
+  $("renBack").onclick = () => { renCtx.done(); show(renCtx.back) }
+  $("renSave").onclick = () => {
+    const n = clean($("renInput").value)
+    if (!n) return toast("Enter a name")
+    if (n !== renCtx.value) {
+      if (dup(renCtx.list, n, renCtx.i)) return toast("Already there")
+      renCtx.list[renCtx.i].name = n; renCtx.list[renCtx.i].verified = false; persist(); toast("Saved. Make sure Money Manager uses the same name")
+    }
+    renCtx.done(); show(renCtx.back)
+  }
+  $("renInput").onkeydown = e => { if (e.key === "Enter") $("renSave").onclick() }
 
   // List: Accounts / Exp. / Income
   function renderList() {
-    $("listTitle").textContent = KIND_TITLE[ctx.kind]
+    const acc = ctx.kind === "accounts", L = $("list")
+    if (!acc) L.classList.remove("editing")
+    L.classList.toggle("acc", acc)
+    const editing = L.classList.contains("editing")
+    $("listTitle").textContent = editing ? "Edit" : KIND_TITLE[ctx.kind]
+    $("listBack").textContent = editing ? "✕" : "‹ Edit"
+    $("listPencil").hidden = !acc || editing
     $("addBox").hidden = true
     const list = items()
-    $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, ctx.kind === "accounts" ? null : x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
-    wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, i => {
-      if (ctx.kind === "accounts") return renameInline($("listBody"), i, list, renderList)
+    $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, acc ? null : x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    const rename = i => openRename({ back: "list", backLabel: KIND_TITLE[ctx.kind], label: acc ? "Account" : "Category", value: list[i].name, list, i, done: renderList })
+    wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, rename, i => {
+      if (acc) return rename(i)
       ctx.i = i; renderItem(); show("item")
     })
   }
@@ -1821,11 +1851,11 @@ function settingsUI(state) {
     $("renameBox").hidden = true
     $("subAddBox").hidden = true
     $("subBody").innerHTML = c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
-    wireRows($("subBody"), j => { c.subs.splice(j, 1); persist(); renderItem() }, j => renameInline($("subBody"), j, c.subs, renderItem))
+    wireRows($("subBody"), j => { c.subs.splice(j, 1); persist(); renderItem() }, j => openRename({ back: "item", backLabel: c.name, label: "Subcategory", parent: c.name, value: c.subs[j].name, list: c.subs, i: j, done: renderItem }))
   }
   $("itemBack").onclick = () => { renderList(); show("list") }
   $("itemRename").innerHTML = ICON.pencil
-  $("itemRename").onclick = () => { $("renameBox").hidden = false; $("itemName").value = S.cats[ctx.kind][ctx.i].name; $("itemName").focus(); $("itemName").select() }
+  $("itemRename").onclick = () => { const list = S.cats[ctx.kind]; openRename({ back: "item", backLabel: list[ctx.i].name, label: "Category", value: list[ctx.i].name, list, i: ctx.i, done: renderItem }) }
   $("renameCancel").onclick = () => { $("renameBox").hidden = true }
   $("renameOk").onclick = () => {
     const list = S.cats[ctx.kind], c = list[ctx.i], n = clean($("itemName").value)
@@ -2570,6 +2600,25 @@ html,body{overflow:hidden!important}}
 .cl-row.on{color:var(--accent,#ff573d);font-weight:600}
 .cl-empty{padding:24px 16px;color:#8e8e93}
 @media(prefers-color-scheme:dark){.cl-search{background:#2c2c2e}.cl-head{background:#1c1c1e;border-color:#38383a}.cl-row{border-color:#38383a}}
+.mmrow{position:relative;overflow:hidden;background:var(--bg);cursor:default}
+.mmrow>:not(.confirm){transition:transform .3s cubic-bezier(.2,.9,.2,1),margin .3s cubic-bezier(.2,.9,.2,1),opacity .3s}
+.mmrow.armed>:not(.confirm){transform:translateX(-80px)}
+.mmrow .confirm{position:absolute;top:0;right:0;bottom:0;width:80px;border-radius:0;min-height:0;padding:0;font-size:17px;font-weight:400;background:#ff3b30;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.9,.2,1)}
+.mmrow.armed .confirm{transform:none}
+.mmrow .minus svg{transition:transform .3s}
+.mmrow.armed .minus svg{transform:rotate(-90deg)}
+.mmrow.gone{transition:opacity .2s,transform .2s;opacity:0;transform:translateX(-30px)}
+#list.acc .pencil{display:none}
+#list.acc:not(.editing) .minus{margin-left:-42px;opacity:0;pointer-events:none}
+#list.acc:not(.editing) .mmrow{cursor:pointer}
+.renForm{padding:18px 18px 0}
+.renRow{display:grid;grid-template-columns:96px 1fr;align-items:center;min-height:58px}
+.renRow[hidden]{display:none}
+.renLab{color:var(--muted);font-size:16px}
+.renVal,.renRow input{font:inherit;font-size:18px;color:var(--ink);border:0;border-bottom:1px solid var(--line);height:56px;line-height:56px;padding:0 4px;background:transparent;outline:none;border-radius:0;width:100%;box-sizing:border-box}
+.renVal{color:var(--muted)}
+.renRow input:focus{border-bottom-color:var(--accent)}
+.renSave{display:block;width:100%;margin-top:30px;height:50px;border-radius:10px;background:var(--accent);color:#fff;font-size:17px;border:0}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2678,12 +2727,20 @@ html,body{overflow:hidden!important}}
 </section>
 
 <section id="list" hidden>
-  <header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><button class="plus" id="listAdd" aria-label="Add">＋</button></header>
+  <header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><span class="hbtns"><button class="hpencil" id="listPencil" aria-label="Edit list" hidden></button><button class="plus" id="listAdd" aria-label="Add">＋</button></span></header>
   <div class="addbox" id="addBox" hidden><input id="addInput"><button id="addOk">Add</button><button id="addCancel" class="muted">Cancel</button></div>
   <div class="gap"></div>
   <div id="listBody"></div>
 </section>
 
+<section id="renPage" hidden>
+  <header><button class="back" id="renBack">‹</button><h1>Edit</h1><span></span></header>
+  <div class="renForm">
+    <div class="renRow" id="renParentRow"><span class="renLab">Category</span><span class="renVal" id="renParent"></span></div>
+    <label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off"></label>
+    <button class="renSave" id="renSave">Save</button>
+  </div>
+</section>
 <section id="item" hidden>
   <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header>
   <div class="addbox" id="renameBox" hidden><input id="itemName"><button id="renameOk">Save</button><button id="renameCancel" class="muted">Cancel</button></div>
