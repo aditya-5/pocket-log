@@ -2,8 +2,9 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.2"
+const VERSION = "0.1.3"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
+const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
 // ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
 
@@ -1057,6 +1058,13 @@ function settingsUI(state) {
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
   $("openStyle").onclick = () => { $("examples").value = (S.ai.noteExamples || []).join("\n"); show("style") }
   $("copyPrompt").onclick = () => send("copyPrompt")
+  $("pasteBatch").onclick = () => send("paste")
+  $("getShortcut").onclick = () => send("getShortcut")
+  function renderDrafts(list) {
+    $("draftsBox").innerHTML = list && list.length ? '<h2 class="sub">Unfinished reviews</h2>' + list.map(d => '<button class="item chev" data-draft="' + esc(d.file) + '"><div>' + esc(d.label) + '<br><small>' + esc(d.detail) + '</small></div></button>').join("") : ""
+    document.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
+  }
+  renderDrafts(state.drafts)
   $("checkUpdate").onclick = () => send("checkUpdate")
   document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show("settings") })
 
@@ -1191,6 +1199,7 @@ function settingsUI(state) {
   // ---- Replies from the script ----
   window.reply = msg => {
     if (msg.toast) toast(msg.toast)
+    if (msg.drafts) renderDrafts(msg.drafts)
     if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
     if (msg.settings) { S = msg.settings; R = msg.rules || R; W = msg.watching || W; info = Object.assign(info, msg.info || {}); renderSettings(); show("settings") }
   }
@@ -1263,6 +1272,7 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 .addbox input{flex:1;border-bottom:1px solid var(--accent);height:36px}
 .addbox button{color:var(--accent);font-weight:600}
 .addbox .muted{color:var(--muted);font-weight:400}
+h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 </style></head><body>
 
@@ -1275,28 +1285,31 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 </section>
 
 <section id="settings" hidden>
-  <header><span></span><h1>Settings</h1><span></span></header>
-  <h2>Money Manager</h2>
-  <div class="item"><div>Last updated<br><small id="lastUpdated"></small></div></div>
+  <header><span></span><h1>Pocket Core</h1><span></span></header>
+  <h2>Use with Siri</h2>
+  <button class="item chev" id="getShortcut"><div>Get the Pocket Log shortcut<br><small>Then say “Hey Siri, Pocket Log” and tell it what you spent</small></div></button>
+  <h2>Use with any AI chat</h2>
+  <button class="item" id="copyPrompt"><div>Copy instructions<br><small>Paste them once into your AI chat, then say “review expenses”</small></div><span class="link">Copy</span></button>
+  <button class="item chev" id="pasteBatch"><div>Paste batch<br><small>Copy the AI chat's reply, then tap here to review it</small></div></button>
+  <div id="draftsBox"></div>
+  <h2>Settings</h2>
+  <div class="item"><div>Money Manager · last updated<br><small id="lastUpdated"></small></div></div>
   <div class="two"><button class="mmbtn" id="refresh">↻ Refresh</button><button class="mmbtn" id="edit">✎ Edit</button></div>
   <p class="hint">Refresh reads a new Money Manager backup. Recommended: names must match Money Manager exactly, or the import will be rejected.</p>
-  <h2>Your AI</h2>
   <button class="item chev" id="openStyle"><div>Note style<br><small id="noteSummary"></small></div></button>
   <button class="item chev" id="openLearned"><div>What I've learned<br><small id="learnSummary"></small></div></button>
-  <button class="item" id="copyPrompt"><div>Copy prompt for ChatGPT / Muse<br><small>Built from your settings and rules</small></div><span class="link">Copy</span></button>
-  <h2>App</h2>
   <div class="item"><div><span id="version"></span><br><small>Your settings, rules and drafts are kept when updating</small></div><button class="link" id="checkUpdate">Check</button></div>
 </section>
 
 <section id="style" hidden>
-  <header><button class="back" data-back>‹ Settings</button><h1>Note style</h1><button class="link" id="saveStyle">Save</button></header>
+  <header><button class="back" data-back>‹ Home</button><h1>Note style</h1><button class="link" id="saveStyle">Save</button></header>
   <h2>Note style</h2>
   <p class="hint">Examples of how you write notes, one per line. The AI copies this style.</p>
   <textarea id="examples"></textarea>
 </section>
 
 <section id="learned" hidden>
-  <header><button class="back" data-back>‹ Settings</button><h1>What I've learned</h1><span></span></header>
+  <header><button class="back" data-back>‹ Home</button><h1>What I've learned</h1><span></span></header>
   <p class="hint">Learned from your entries and corrections. These are hints for your AI, and what you say always wins. Amounts and dates are never learned.</p>
   <details open><summary>Working rules <small id="ruleCount"></small></summary><input class="search" id="ruleSearch" placeholder="Search"><div id="rules"></div></details>
   <details><summary>Watching <small id="watchCount"></small></summary><div id="watching"></div></details>
@@ -1304,7 +1317,7 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 </section>
 
 <section id="editor" hidden>
-  <header><button class="back" data-back>‹ Settings</button><h1>Edit</h1><span></span></header>
+  <header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header>
   <div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div>
   <div class="gap"></div>
   <label class="item"><div>Base currency</div><input id="baseInput" class="right" maxlength="3" autocapitalize="characters"></label>
@@ -1382,7 +1395,7 @@ async function openSettings(pending) {
   let L = pending ? pending.learning : loadLearning()
   const previous = pending ? loadSettings() : null
   const lists = learnedLists(L)
-  const state = { settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
+  const state = { drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
   const web = new WebView()
   await web.loadHTML(SETTINGS_HTML)
   await web.evaluateJavaScript("(" + settingsUI.toString() + ")(" + JSON.stringify(state) + ");true")
@@ -1416,7 +1429,19 @@ async function openSettings(pending) {
       } else if (action === "resetLearning") {
         L = emptyLearning(); writeJSON("learning.json", L)
       } else if (action === "copyPrompt") {
-        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: "Copied. Paste it into ChatGPT or Muse" })
+        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: "Copied. Paste it into your AI chat" })
+      } else if (action === "paste") {
+        const t = Pasteboard.pasteString()
+        if (!t) { await reply({ toast: "Copy the reply from your AI chat first" }); continue }
+        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: String(e.message || e) }); continue }
+        await startReview(t, "", S); L = loadLearning()
+        await reply({ drafts: listDrafts() })
+      } else if (action === "resume") {
+        const f = fm.joinPath(draftsDir, data)
+        if (fm.fileExists(f)) { await review(JSON.parse(fm.readString(f)), data, S); L = loadLearning() }
+        await reply({ drafts: listDrafts() })
+      } else if (action === "getShortcut") {
+        Safari.open(SHORTCUT_URL)
       } else if (action === "checkUpdate") {
         await reply({ toast: await checkForUpdate(true) })
       }
@@ -1528,6 +1553,19 @@ async function review(s, file, S) {
   if (learnApproved(L, file, JSON.parse(last).rows)) writeJSON("learning.json", L)
 }
 
+// Reviews with entries still waiting, newest first.
+function listDrafts() {
+  const out = []
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json")).sort().reverse()) {
+    try {
+      const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
+      const left = rows.filter(r => r.status === "Pending").length
+      if (left) out.push({ file: f, label: draftLabel(f), detail: rows.length + " entries · " + left + " to review" })
+    } catch (e) {}
+    if (out.length >= 8) break
+  }
+  return out
+}
 function draftLabel(f) {
   const n = f.split(".")[0]
   return n.length === 17 ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12) : new Date(Number(n)).toLocaleString()
@@ -1566,13 +1604,8 @@ async function main() {
   if (bm) return await startReview(bm[2], bm[1], S)
   if (/^\s*\d{4}-\d\d-\d\d\|/.test(input)) return await startReview(input, "", S)
 
-  // 3. Opened by hand.
-  const drafts = fm.listContents(draftsDir).filter(x => x.endsWith(".json")).sort().reverse()
-  const choices = ["Settings", "Paste batch from ChatGPT / Muse", ...(drafts.length ? ["Resume a review"] : [])]
-  const c = await ask("Pocket Core", choices, "Say “Hey Siri, Spend Test” to log by voice.")
-  if (c === 0) await openSettings()
-  else if (c === 1) { const t = Pasteboard.pasteString(); if (!t) return await tell("Pocket Core", "Copy the batch from ChatGPT first."); await startReview(t, "", S) }
-  else if (c === 2) { const i = await ask("Resume a review", drafts.slice(0, 15).map(draftLabel)); if (i >= 0) await review(JSON.parse(fm.readString(fm.joinPath(draftsDir, drafts[i]))), drafts[i], S) }
+  // 3. Opened by hand: the home page.
+  await openSettings()
 }
 
 try { await main() } catch (e) {
