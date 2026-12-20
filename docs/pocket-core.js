@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.74"
+const VERSION = "0.1.75"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1785,11 +1785,14 @@ function settingsUI(state) {
     renCtx = o
     $("renBack").textContent = "‹ " + o.backLabel
     $("renLabel").textContent = o.label
-    $("renParentRow").hidden = !o.parent; $("renParent").textContent = o.parent || ""
+    $("renParentRow").hidden = !o.parent; $("renParent").textContent = o.parent || ""; $("renParentLab").textContent = o.parentLabel || "Category"
+    $("renDel").hidden = !o.del
     $("renInput").value = o.value
     show("renPage"); setTimeout(() => { const t = $("renInput"); t.focus(); t.setSelectionRange(t.value.length, t.value.length) }, 380)
   }
   $("renBack").onclick = () => { renCtx.done(); show(renCtx.back) }
+  $("renDel").innerHTML = ICON.trash
+  $("renDel").onclick = () => confirmSheet("Delete " + renCtx.value + "?", "It's removed from Pocket Log only. Money Manager is not changed.", "Delete", () => { renCtx.list.splice(renCtx.i, 1); persist(); renCtx.done(); show(renCtx.back); toast("Deleted") })
   $("renSave").onclick = () => {
     const n = clean($("renInput").value)
     if (!n) return toast("Enter a name")
@@ -1813,7 +1816,7 @@ function settingsUI(state) {
     $("addBox").hidden = true
     const list = items()
     $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, acc ? null : x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
-    const rename = i => openRename({ back: "list", backLabel: KIND_TITLE[ctx.kind], label: acc ? "Account" : "Category", value: list[i].name, list, i, done: renderList })
+    const rename = i => openRename(acc ? { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", parent: list[i].group || "—", parentLabel: "Group", value: list[i].name, list, i, del: true, done: renderList } : { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", value: list[i].name, list, i, done: renderList })
     wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, rename, i => {
       if (acc) return rename(i)
       ctx.i = i; renderItem(); show("item")
@@ -2619,6 +2622,12 @@ html,body{overflow:hidden!important}}
 .renVal{color:var(--muted)}
 .renRow input:focus{border-bottom-color:var(--accent)}
 .renSave{display:block;width:100%;margin-top:30px;height:50px;border-radius:10px;background:var(--accent);color:#fff;font-size:17px;border:0}
+#renPage{background:var(--strip);min-height:100vh}
+#renPage header{background:var(--bg)}
+#renPage .renForm{background:var(--bg);padding:8px 18px 14px;border-bottom:1px solid var(--line)}
+#renPage .renSave{width:calc(100% - 36px);margin:16px 18px 0}
+#renPage .renVal{color:var(--ink)}
+#renDel{color:var(--ink)}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2734,12 +2743,12 @@ html,body{overflow:hidden!important}}
 </section>
 
 <section id="renPage" hidden>
-  <header><button class="back" id="renBack">‹</button><h1>Edit</h1><span></span></header>
+  <header><button class="back" id="renBack">‹</button><h1>Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header>
   <div class="renForm">
-    <div class="renRow" id="renParentRow"><span class="renLab">Category</span><span class="renVal" id="renParent"></span></div>
+    <div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div>
     <label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off"></label>
-    <button class="renSave" id="renSave">Save</button>
-  </div>
+    </div>
+  <button class="renSave" id="renSave">Save</button>
 </section>
 <section id="item" hidden>
   <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header>
