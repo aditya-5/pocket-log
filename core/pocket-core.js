@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.7"
+const VERSION = "0.1.8"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1001,6 +1001,20 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 .fileIc{width:14px;height:18px;border-radius:3px;background:#e5e5ea;border:1px solid #d1d1d6}
 .mockList .chev{margin-left:auto}
 @media(prefers-color-scheme:dark){.ln{background:#48484a}.mockList .row{border-color:#3a3a3c}}
+.mock.share{padding:10px 10px 6px}
+.mFile{display:flex;gap:10px;align-items:center;font-size:13px;padding:2px 2px 8px;border-bottom:1px solid rgba(0,0,0,.08)}
+.mFile small{display:block;color:#8e8e93;font-size:11px}
+.mDoc{width:22px;height:28px;border-radius:4px;background:#fff;border:1px solid #d1d1d6}
+.mPeople{display:flex;justify-content:space-around;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.08)}
+.mPeople i{width:34px;height:34px;border-radius:50%;background:#d1d1d6}
+.mock.share .mockApps{padding:8px 0 6px;border-bottom:1px solid rgba(0,0,0,.08)}
+.a3 svg{display:block}
+.a3{background:linear-gradient(#ef6a55,#d9432c)!important}
+.a5{background:#e5e5ea}
+.mActs{display:flex;justify-content:space-around;padding:8px 0 2px;font-size:10px;color:#3c3c43;text-align:center}
+.mActs span{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px}
+.mActs i{width:34px;height:34px;border-radius:50%;background:#e5e5ea;display:grid;place-items:center}
+@media(prefers-color-scheme:dark){.mPeople i,.mActs i,.a5{background:#48484a}.mActs{color:#ddd}.mFile,.mPeople,.mock.share .mockApps{border-color:rgba(255,255,255,.1)}}
 @keyframes tipPulse{50%{box-shadow:0 0 0 3px #fff,0 0 0 9px rgba(255,87,61,.35)}}
 .mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
 .tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
@@ -1059,8 +1073,13 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 <p id="shareHint" role="status"></p></div></div></main>
 <div id="tipWrap" hidden><div id="tip">
   <b class="tipTitle">Getting it into Money Manager</b>
-  <div class="tipStep"><span class="tipN">1</span><div class="tipBody">In the share menu, tap <b>Money Manager</b>.<small>Not in the row? Swipe left and tap More.</small>
-    <div class="mock mockApps"><span><i class="a1"></i>AirDrop</span><span><i class="a2"></i>Messages</span><span class="hl"><i class="a3">MM</i>Money Manager</span><span><i class="a4">•••</i>More</span></div></div></div>
+  <div class="tipStep"><span class="tipN">1</span><div class="tipBody">In the share menu, tap <b>Money Mgr.</b><small>Not in the row? Swipe the app row left, or tap View More.</small>
+    <div class="mock share">
+      <div class="mFile"><span class="mDoc"></span><div><b>import-….tsv</b><small>Text Document</small></div></div>
+      <div class="mPeople"><i></i><i></i><i></i><i></i></div>
+      <div class="mockApps"><span><i class="a1"></i>AirDrop</span><span class="hl"><i class="a3"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></svg></i>Money Mgr.</span><span><i class="a5"></i>&nbsp;</span><span><i class="a5"></i>&nbsp;</span></div>
+      <div class="mActs"><span><i></i>Copy</span><span><i></i>Save to Files</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></i>View More</span></div>
+    </div></div></div>
   <div class="tipStep"><span class="tipN">2</span><div class="tipBody">Money Manager opens. Tap <b>Save</b>.
     <div class="mock mockSave"><span class="ln"></span><span class="ln short"></span><span class="mockBtn hl">Save</span></div></div></div>
   <div class="tipStep"><span class="tipN">3</span><div class="tipBody">In Money Manager go to <b>Settings → Backup</b>. Your file is at the bottom: tap it, then tap <b>Save</b> again.
