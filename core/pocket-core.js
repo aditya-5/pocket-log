@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.4"
+const VERSION = "0.1.5"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1062,7 +1062,7 @@ function settingsUI(state) {
   $("getShortcut").onclick = () => send("getShortcut")
   $("openAbout").onclick = () => show("about")
   function renderDrafts(list) {
-    $("draftsBox").innerHTML = list && list.length ? '<h2 class="sub">Unfinished reviews</h2>' + list.map(d => '<button class="item chev" data-draft="' + esc(d.file) + '"><div>' + esc(d.label) + '<br><small>' + esc(d.detail) + '</small></div></button>').join("") : ""
+    $("draftsBox").innerHTML = list && list.length ? '<details class="drafts"><summary>Unfinished reviews <small>(' + list.length + ')</small></summary>' + list.map(d => '<button class="item chev" data-draft="' + esc(d.file) + '"><div>' + esc(d.label) + '<br><small>' + esc(d.detail) + '</small></div></button>').join("") + '</details>' : ""
     document.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
   }
   renderDrafts(state.drafts)
@@ -1287,6 +1287,11 @@ header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width
 .para{margin:10px 16px;font-size:14px;line-height:1.45}
 ol.para,ul.para{padding-left:20px}
 ol.para li,ul.para li{margin-bottom:6px}
+details.drafts{border-bottom:1px solid var(--line)}
+details.drafts>summary{padding:14px 16px;font-size:15px;list-style:none;cursor:pointer;display:flex;justify-content:space-between}
+details.drafts>summary::after{content:'›';color:var(--muted);transition:transform .2s}
+details.drafts[open]>summary::after{transform:rotate(90deg)}
+details.drafts>summary small{color:var(--muted);margin-left:4px;flex:1}
 h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 </style></head><body>
