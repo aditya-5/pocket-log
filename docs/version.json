@@ -1,5 +1,12 @@
 {
-  "version": "0.1.15",
+  "version": "0.1.16",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
-  "notes": "Fixes updates reinstalling an older version. Also: Siri and own-AI options stacked, Reset as a row, clearer ChatGPT settings path, tidier share guide."
+  "notes": "Easier steps for your own AI chat, clearer messages and a nicer update screen.",
+  "changes": [
+    "Your own AI chat now walks you through each step",
+    "Clearer message when what you paste isn't a batch",
+    "Nicer pop-ups for copying and updating",
+    "Siri and own-AI options stacked, Reset moved into the list",
+    "Updates no longer reinstall an older version"
+  ]
 }

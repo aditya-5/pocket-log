@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.15"
+const VERSION = "0.1.16"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -199,17 +199,29 @@ function receiptPrompt(settings, L, text, today) {
   ].join("\n")
 }
 
-// Copy-paste prompt for ChatGPT / Muse conversations.
+// Copy-paste prompt for any AI chat (ChatGPT, Claude, Gemini, Muse...).
+const PROMPT_MARK = "POCKET LOG INSTRUCTIONS"
 function chatPrompt(settings, L) {
   const strong = allRules(L).filter(r => r.strong).slice(0, 30)
   return [
-    "You help me log spending for Realbyte Money Manager. Chat with me normally. When I say \"Review expenses\", reply with ONLY the batch below, nothing else.",
-    `Default currency ${settings.base}. Default date: the day I mention, else today. Never invent amounts, dates or accounts.`,
+    `${PROMPT_MARK} (for my AI chat)`,
+    "You help me log my spending into the Realbyte Money Manager app, through an app called Pocket Log.",
+    "",
+    "FIRST, reply with only this short welcome, then wait:",
+    "\"Ready to log your spending.",
+    "1. Tell me what you spent: type it, speak it, or send photos or screenshots of receipts and bank apps. Add as much as you like, over several messages.",
+    "2. When you're done, say \"batch\".",
+    "3. Copy the block I send back, return to Pocket Log and tap Paste reply.\"",
+    "",
+    "While I add spending: confirm each item in one short line (amount, place, category), and ask only when something important is missing or unclear, like the amount. Never invent amounts, dates or accounts.",
+    "",
+    "When I say \"batch\" (or \"done\", \"review expenses\"): send every transaction from this chat as ONE code block, in exactly the format below, and after the block write: \"Copy this, go back to Pocket Log and tap Paste reply.\"",
+    `Default currency ${settings.base}. Default date: the day I mention, else today.`,
     FORMAT,
-    "Last line: END|<number of lines>.",
+    "Last line of the block: END|<number of lines>.",
+    "Put those lines inside one code block so I can copy them in one tap.",
     settingsBlock(settings, null, ""),
-    ...(strong.length ? ["My usual choices:", ...strong.map(r => `- ${r.key} = ${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.account ? ", account " + r.account : ""}`)] : []),
-    "I will copy your batch and paste it into Pocket Core."
+    ...(strong.length ? ["My usual choices:", ...strong.map(r => `- ${r.key} = ${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.account ? ", account " + r.account : ""}`)] : [])
   ].join("\n")
 }
 
@@ -222,8 +234,8 @@ function parsePacket(packet, base) {
   // Keep only lines that look like transactions; ignore END, chatter and headers.
   const rows = lines.filter(l => !/^END\s*\|/i.test(l) && (l.match(/\|/g) || []).length >= 4 && /^\s*(\d{4}-\d\d-\d\d|-)\s*\|/.test(l))
   if (!rows.length) {
-    const said = text.trim().slice(0, 160)
-    throw Error(said ? "The AI didn't send any transactions. It replied: “" + said + (text.trim().length > 160 ? "…" : "") + "”" : "The AI sent back nothing. Try again.")
+    if (text.includes("POCKET LOG INSTRUCTIONS")) throw Error("That's the instructions you copied. Paste them into your AI chat first, then copy the block it sends back.")
+    throw Error(text.trim() ? "No transactions found in what you copied. In your AI chat, say “batch”, then copy the whole block it sends." : "Nothing was copied. Copy the block from your AI chat first.")
   }
   return rows.map(line => {
     const f = line.split("|").map(x => x.trim()).map(x => x === "-" ? "" : x)
@@ -1153,7 +1165,12 @@ function settingsUI(state) {
   let S = state.settings, R = state.rules, W = state.watching, info = state.info || {}
   window.req = ""
   const send = (action, data) => { window.req = JSON.stringify({ action, data, t: Date.now() }) }
-  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, 2600) }
+  function toast(msg) {
+    const t = $("toast"), m = typeof msg === "string" ? { title: msg } : msg
+    t.className = m.kind || ""
+    t.innerHTML = '<span class="tIc">' + (m.kind === "bad" ? "!" : "✓") + '</span><div><b>' + esc(m.title) + '</b>' + (m.sub ? '<small>' + esc(m.sub) + '</small>' : "") + '</div>'
+    t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, m.sub ? 5200 : 2600)
+  }
   function show(id) {
     document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
@@ -1225,7 +1242,16 @@ function settingsUI(state) {
     box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
     box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this review?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Review", () => send("deleteDraft", b.dataset.deldraft)))
   }
-  $("installUpdate").onclick = () => send("installUpdate")
+  let UPD = null
+  $("installUpdate").onclick = () => {
+    const ch = (UPD && UPD.changes) || []
+    $("updTitle").textContent = "Version " + (UPD ? UPD.version : "")
+    $("updList").innerHTML = ch.length ? ch.map(c => "<li>" + esc(c) + "</li>").join("") : "<li>Improvements and fixes</li>"
+    $("updWrap").hidden = false
+  }
+  $("updYes").onclick = () => { $("updWrap").hidden = true; $("installUpdate").disabled = true; $("installUpdate").textContent = "Updating…"; send("installUpdate") }
+  $("updNo").onclick = () => { $("updWrap").hidden = true }
+  $("updWrap").onclick = e => { if (e.target.id === "updWrap") $("updWrap").hidden = true }
   document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show("settings") })
 
   // ---- Your AI: note style ----
@@ -1370,7 +1396,7 @@ function settingsUI(state) {
     if (msg.fresh) { R = []; W = []; renderDrafts([]); show("fresh") }
     if (msg.update) {
       const u = msg.update, btn = $("installUpdate")
-      if (u.version) { btn.hidden = false; btn.textContent = "Update"; $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept." }
+      if (u.version) { UPD = u; btn.hidden = false; btn.disabled = false; btn.textContent = "Update"; $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept." }
       else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
     }
     if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
@@ -1546,6 +1572,20 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 .g-two .g-step{min-height:44px}
 .g-txt.danger{color:#f23d3d}
 .g-ic.red svg{stroke:#f23d3d}
+#toast{left:12px;right:12px;transform:none;max-width:520px;margin:0 auto;display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 10px 30px -12px rgba(0,0,0,.35);font-size:15px}
+#toast .tIc{flex:none;width:22px;height:22px;border-radius:50%;background:#2a9d4b;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+#toast.bad .tIc{background:#f23d3d}
+#toast small{display:block;color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35}
+.g-sheet.upd{gap:0;padding:22px 20px 14px}
+.updHead{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:14px}
+.updHead b{font-size:20px}
+.updHead small{color:var(--muted);font-size:13px}
+.updBadge{background:var(--accent);color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;border-radius:20px;padding:3px 9px;margin-bottom:4px}
+#updList{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--line)}
+#updList li{position:relative;padding:11px 0 11px 28px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35}
+#updList li::before{content:"";position:absolute;left:4px;top:15px;width:12px;height:7px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg)}
+.updKeep{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 14px}
+.g-sheet.upd .g-btn{margin-top:8px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1659,6 +1699,12 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 </section>
 
 <div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div>
+<div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd">
+  <div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div>
+  <ul id="updList"></ul>
+  <p class="updKeep">Your settings, rules and reviews are kept.</p>
+  <button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button>
+</div></div>
 <div id="toast" hidden></div>
 </body></html>`
 // ==SETTINGS END==
@@ -1726,7 +1772,7 @@ async function openSettings(pending) {
     if (done) break
     if (updateCheck && !updateSent && (await Promise.race([updateCheck, Promise.resolve(false)]))) {
       updateSent = true
-      await reply({ update: update ? { version: update.version } : update === null ? "none" : "offline" })
+      await reply({ update: update ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] } : update === null ? "none" : "offline" })
     }
     const raw = await web.evaluateJavaScript("window.req||''")
     if (!raw || raw === lastReq) continue
@@ -1751,11 +1797,11 @@ async function openSettings(pending) {
       } else if (action === "resetLearning") {
         L = emptyLearning(); writeJSON("learning.json", L)
       } else if (action === "copyPrompt") {
-        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: "Copied. Paste it into your AI chat" })
+        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: { title: "Instructions copied", sub: "Paste them into ChatGPT, Claude or any AI chat. It will walk you through the rest." } })
       } else if (action === "paste") {
         const t = Pasteboard.pasteString()
-        if (!t) { await reply({ toast: "Copy the reply from your AI chat first" }); continue }
-        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: String(e.message || e) }); continue }
+        if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste", sub: "Copy the block from your AI chat first." } }); continue }
+        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "Couldn't read that", sub: String(e.message || e) } }); continue }
         await startReview(t, "", S); L = loadLearning()
         await reply({ drafts: listDrafts() })
       } else if (action === "resume") {
@@ -1817,16 +1863,14 @@ async function latestUpdate() {
   } catch (e) { return undefined }
 }
 async function installUpdate(v) {
-  const c = await ask("Update to " + v.version + "?", ["Update"], (v.notes || "") + "\n\nYour settings, rules and drafts are kept. The current version is saved as a backup.")
-  if (c !== 0) return "Update skipped"
   const code = await new Request(v.url + "?t=" + Date.now()).loadString()
-  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START==")) return "Update failed: download looked wrong"
+  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START==")) return { kind: "bad", title: "Update failed", sub: "The download looked wrong. Try again later." }
   const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
-  if (got !== v.version) return "The new version isn't ready yet. Try again in a few minutes."
+  if (got !== v.version) return { kind: "bad", title: "Not ready yet", sub: "The new version is still publishing. Try again in a few minutes." }
   const self = module.filename, sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
   fm.writeString(P("previous-version.js"), sfm.readString(self))
   sfm.writeString(self, code)
-  return "Updated to " + v.version + ". Close and reopen Pocket Core."
+  return { title: "Updated to " + v.version, sub: "Close Pocket Core and open it again to use it." }
 }
 
 // ---- Review ----
