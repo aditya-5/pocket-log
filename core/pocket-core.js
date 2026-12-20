@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.75"
+const VERSION = "0.1.76"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1760,7 +1760,7 @@ function settingsUI(state) {
     show("curPage")
   }
   document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { ctx = { kind: b.dataset.kind, i: -1 }; renderList(); show("list") })
-  $("listBack").onclick = () => { if ($("list").classList.contains("editing")) { $("list").classList.remove("editing"); renderList() } else { renderEditor(); show("editor") } }
+  $("listBack").onclick = () => { renderEditor(); show("editor") }
   $("listPencil").innerHTML = ICON.pencil
   $("listPencil").onclick = () => { $("list").classList.add("editing"); renderList() }
   $("curBack").onclick = () => { renderEditor(); show("editor") }
@@ -1787,7 +1787,10 @@ function settingsUI(state) {
     $("renLabel").textContent = o.label
     $("renParentRow").hidden = !o.parent; $("renParent").textContent = o.parent || ""; $("renParentLab").textContent = o.parentLabel || "Category"
     $("renDel").hidden = !o.del
-    $("renInput").value = o.value
+    $("renInput").value = o.value || ""; $("renInput").placeholder = o.add ? "Name as in Money Manager" : ""
+    $("renTitle").textContent = o.add ? "Add" : "Edit"
+    $("renGroupRow").hidden = !o.groups
+    if (o.groups) $("renGroup").innerHTML = o.groups.map(g => '<option' + (g === o.group ? " selected" : "") + '>' + esc(g) + '</option>').join("")
     show("renPage"); setTimeout(() => { const t = $("renInput"); t.focus(); t.setSelectionRange(t.value.length, t.value.length) }, 380)
   }
   $("renBack").onclick = () => { renCtx.done(); show(renCtx.back) }
@@ -1796,27 +1799,34 @@ function settingsUI(state) {
   $("renSave").onclick = () => {
     const n = clean($("renInput").value)
     if (!n) return toast("Enter a name")
-    if (n !== renCtx.value) {
-      if (dup(renCtx.list, n, renCtx.i)) return toast("Already there")
-      renCtx.list[renCtx.i].name = n; renCtx.list[renCtx.i].verified = false; persist(); toast("Saved. Make sure Money Manager uses the same name")
+    const g = renCtx.groups ? $("renGroup").value : null
+    if (renCtx.add) {
+      if (dup(renCtx.list, n)) return toast("Already there")
+      renCtx.list.push(renCtx.make(n, g)); persist(); toast("Added. Add it in Money Manager too")
+    } else if (n !== renCtx.value || (g !== null && g !== renCtx.group)) {
+      if (n !== renCtx.value && dup(renCtx.list, n, renCtx.i)) return toast("Already there")
+      const x = renCtx.list[renCtx.i]
+      if (n !== renCtx.value) { x.name = n; x.verified = false }
+      if (g !== null) x.group = g === "Others" && !renCtx.hadOthers ? "" : g
+      persist(); toast(n !== renCtx.value ? "Saved. Make sure Money Manager uses the same name" : "Saved")
     }
     renCtx.done(); show(renCtx.back)
   }
   $("renInput").onkeydown = e => { if (e.key === "Enter") $("renSave").onclick() }
 
   // List: Accounts / Exp. / Income
+  const accGroups = () => { const g = [...new Set(S.accounts.map(x => x.group || "Others"))]; ["Cash", "Accounts", "Card", "Savings", "Others"].forEach(d => { if (!g.includes(d)) g.push(d) }); return g }
   function renderList() {
-    const acc = ctx.kind === "accounts", L = $("list")
-    if (!acc) L.classList.remove("editing")
-    L.classList.toggle("acc", acc)
-    const editing = L.classList.contains("editing")
-    $("listTitle").textContent = editing ? "Edit" : KIND_TITLE[ctx.kind]
-    $("listBack").textContent = editing ? "✕" : "‹ Edit"
-    $("listPencil").hidden = !acc || editing
+    const acc = ctx.kind === "accounts"
+    $("listTitle").textContent = KIND_TITLE[ctx.kind]
+    $("listPencil").hidden = true
     $("addBox").hidden = true
     const list = items()
-    $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, acc ? null : x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
-    const rename = i => openRename(acc ? { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", parent: list[i].group || "—", parentLabel: "Group", value: list[i].name, list, i, del: true, done: renderList } : { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", value: list[i].name, list, i, done: renderList })
+    if (acc) {
+      const gs = accGroups().filter(g => list.some(x => (x.group || "Others") === g))
+      $("listBody").innerHTML = gs.map(g => '<div class="mmhead">' + esc(g) + '</div>' + list.map((x, i) => [x, i]).filter(([x]) => (x.group || "Others") === g).map(([x, i]) => rowHTML(Object.assign({}, x, { group: "" }), i, null)).join("")).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    } else $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    const rename = i => openRename(acc ? { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", groups: accGroups(), group: list[i].group || "Others", hadOthers: list.some(x => x.group === "Others"), value: list[i].name, list, i, del: true, done: renderList } : { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", value: list[i].name, list, i, del: true, done: renderList })
     wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, rename, i => {
       if (acc) return rename(i)
       ctx.i = i; renderItem(); show("item")
@@ -1839,12 +1849,12 @@ function settingsUI(state) {
     $("addInput").onkeydown = e => { if (e.key === "Enter") $("addOk").onclick() }
   }
   $("addCancel").onclick = () => { $("addBox").hidden = true }
-  $("listAdd").onclick = () => openAdd(ctx.kind === "accounts" ? "New account" : "New category", n => {
-    const list = items()
-    if (dup(list, n)) { toast("Already there"); return false }
-    list.push(ctx.kind === "accounts" ? { name: n, group: "", verified: false } : { name: n, verified: false, subs: [] })
-    persist(); renderList(); toast("Added. Add it in Money Manager too")
-  })
+  $("listAdd").onclick = () => {
+    const list = items(), acc = ctx.kind === "accounts"
+    openRename(acc ? { add: true, back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", groups: accGroups(), group: accGroups()[0], list, make: (n, g) => ({ name: n, group: g === "Others" ? "" : g, verified: false }), done: renderList }
+      : { add: true, back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", list, make: n => ({ name: n, verified: false, subs: [] }), done: renderList })
+  }
+
 
   // One category: name + subcategories
   function renderItem() {
@@ -1868,11 +1878,8 @@ function settingsUI(state) {
     c.name = n; c.verified = false; persist(); $("itemTitle").textContent = n; toast("Saved. Make sure Money Manager uses the same name")
   }
   $("itemName").onkeydown = e => { if (e.key === "Enter") $("renameOk").onclick() }
-  $("itemAdd").onclick = () => {
-    $("subAddBox").hidden = false; $("subAddInput").value = ""; $("subAddInput").focus()
-    const add = () => { const c = S.cats[ctx.kind][ctx.i], n = clean($("subAddInput").value); if (!n) return; if (dup(c.subs, n)) return toast("Already there"); c.subs.push({ name: n, verified: false }); persist(); renderItem(); toast("Added. Add it in Money Manager too") }
-    $("subAddOk").onclick = add; $("subAddInput").onkeydown = e => { if (e.key === "Enter") add() }
-  }
+  $("itemAdd").onclick = () => { const c = S.cats[ctx.kind][ctx.i]; openRename({ add: true, back: "item", backLabel: c.name, label: "Subcategory", parent: c.name, list: c.subs, make: n => ({ name: n, verified: false }), done: renderItem }) }
+
   $("subAddCancel").onclick = () => { $("subAddBox").hidden = true }
 
   // ---- Replies from the script ----
@@ -2628,6 +2635,12 @@ html,body{overflow:hidden!important}}
 #renPage .renSave{width:calc(100% - 36px);margin:16px 18px 0}
 #renPage .renVal{color:var(--ink)}
 #renDel{color:var(--ink)}
+.mmhead{background:var(--strip);color:var(--muted);font-size:15px;padding:18px 16px 8px;border-bottom:1px solid var(--line)}
+.renSel{position:relative;display:block}
+.renSel select{appearance:none;-webkit-appearance:none;width:100%;height:56px;font:inherit;font-size:18px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 28px 0 4px;outline:none}
+.renSel::after{content:"";position:absolute;right:8px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.renSel select:focus{border-bottom-color:var(--accent)}
+.renRow input::placeholder{color:var(--muted);opacity:.6}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2743,10 +2756,11 @@ html,body{overflow:hidden!important}}
 </section>
 
 <section id="renPage" hidden>
-  <header><button class="back" id="renBack">‹</button><h1>Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header>
+  <header><button class="back" id="renBack">‹</button><h1 id="renTitle">Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header>
   <div class="renForm">
     <div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div>
-    <label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off"></label>
+    <label class="renRow" id="renGroupRow"><span class="renLab">Group</span><span class="renSel"><select id="renGroup"></select></span></label>
+    <label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off" autocapitalize="words"></label>
     </div>
   <button class="renSave" id="renSave">Save</button>
 </section>
