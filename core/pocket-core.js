@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.9"
+const VERSION = "0.1.10"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1015,6 +1015,33 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 .mActs span{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px}
 .mActs i{width:34px;height:34px;border-radius:50%;background:#e5e5ea;display:grid;place-items:center}
 @media(prefers-color-scheme:dark){.mPeople i,.mActs i,.a5{background:#48484a}.mActs{color:#ddd}.mFile,.mPeople,.mock.share .mockApps{border-color:rgba(255,255,255,.1)}}
+.ss{margin-top:8px;border-radius:14px;background:#f5f2f0;padding:10px;color:#111;font-size:12px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+.ssFile{display:flex;gap:10px;align-items:center;padding:2px 2px 9px;border-bottom:1px solid rgba(0,0,0,.08)}
+.ssFile b{font-size:12px;word-break:break-all}.ssFile small{display:block;color:#8e8e93;font-size:11px}
+.ssDoc{flex:none;width:26px;height:32px;border-radius:5px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6;padding:5px 4px;display:flex;flex-direction:column;gap:3px}
+.ssDoc i{display:block;height:2px;background:#c7c7cc;border-radius:1px}
+.ssRow{display:flex;justify-content:space-around;padding:9px 0 7px;border-bottom:1px solid rgba(0,0,0,.08);text-align:center}
+.ssRow:last-child{border-bottom:0}
+.ssRow span{display:flex;flex-direction:column;align-items:center;gap:4px;width:25%;font-size:10.5px;line-height:1.2;color:#1c1c1e}
+.ssPeople i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:600;font-size:13px}
+.ssApps .ic{width:44px;height:44px;border-radius:11px;display:grid;place-items:center}
+.ic.air{background:linear-gradient(#4aa8ff,#1a73e8)}.ic.mm{background:linear-gradient(#ef6a55,#d9432c)}.ic.msg{background:linear-gradient(#5be36f,#28c840)}.ic.mail{background:linear-gradient(#5ac8fa,#1e88f0)}
+.ssApps .hl{color:#ff573d;font-weight:600}
+.ssApps .hl .ic{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d}
+.ssActs i{width:36px;height:36px;border-radius:50%;background:#e9e6e4;display:grid;place-items:center}
+.ssMM{background:#fff;padding:0;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6}
+.mmBar{display:grid;grid-template-columns:40px 1fr 56px;align-items:center;height:36px;padding:0 8px;font-size:13px;text-align:center;border-bottom:1px solid #eee}
+.mmBar>span:first-child{display:grid;place-items:center}
+.mmSave{color:#ff573d;font-weight:600;border-radius:6px;padding:3px 0}
+.mmSave.hl{box-shadow:0 0 0 2px #ff573d}
+.mmDay{padding:7px 10px;border-bottom:1px solid #eee;font-size:12px;color:#888}.mmDay b{font-size:16px;color:#111}.mmDay em{font-style:normal;background:#4a90e2;color:#fff;border-radius:3px;padding:0 4px;font-size:11px}
+.mmTx{display:flex;align-items:center;padding:7px 10px;gap:8px;border-bottom:1px solid #f2f2f2}
+.mmTx .c{width:62px;color:#888}.mmTx .n{flex:1}.mmTx .n small{display:block;color:#888;font-size:11px}.mmTx .a{color:#ff573d}
+.mmFile{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #f2f2f2;font-size:12px}
+.mmFile span{display:grid;place-items:center}
+.mmFile.hl{background:rgba(255,87,61,.1);color:#ff573d;font-weight:600}
+.mmFile em{margin-left:auto;font-style:normal}
+@media(prefers-color-scheme:dark){.ss{background:#2c2c2e;color:#fff}.ssRow span{color:#eee}.ssActs i{background:#3a3a3c}.ssMM{background:#1c1c1e}.mmBar,.mmDay,.mmTx,.mmFile{border-color:#333}.mmDay b{color:#fff}}
 @keyframes tipPulse{50%{box-shadow:0 0 0 3px #fff,0 0 0 9px rgba(255,87,61,.35)}}
 .mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
 .tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
@@ -1074,16 +1101,26 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 <div id="tipWrap" hidden><div id="tip">
   <b class="tipTitle">Getting it into Money Manager</b>
   <div class="tipStep"><span class="tipN">1</span><div class="tipBody">In the share menu, tap <b>Money Mgr.</b><small>Not in the row? Swipe the app row left, or tap View More.</small>
-    <div class="mock share">
-      <div class="mFile"><span class="mDoc"></span><div><b>import-….tsv</b><small>Text Document</small></div></div>
-      <div class="mPeople"><i></i><i></i><i></i><i></i></div>
-      <div class="mockApps"><span><i class="a1"></i>AirDrop</span><span class="hl"><i class="a3"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></svg></i>Money Mgr.</span><span><i class="a5"></i>&nbsp;</span><span><i class="a5"></i>&nbsp;</span></div>
-      <div class="mActs"><span><i></i>Copy</span><span><i></i>Save to Files</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></i>View More</span></div>
+    <div class="ss">
+      <div class="ssFile"><span class="ssDoc"><i></i><i></i><i></i><i></i></span><div><b>import-2026-12-20_103346-885</b><small>Text Document · 387 bytes</small></div></div>
+      <div class="ssRow ssPeople"><span><i style="background:#8e9bd8">AK</i>Alex<br>Kim</span><span><i style="background:#d89a8e">SL</i>Sam<br>Lee</span><span><i style="background:#8ec7a2">PR</i>Priya<br>Rao</span><span><i style="background:#c9a3d8">JM</i>Jamie<br>M.</span></div>
+      <div class="ssRow ssApps"><span><i class="ic air"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" /> <path d="M19.075 4.933a10 10 0 0 1 0 14.134" /> <path d="M4.925 19.067a10 10 0 0 1 0-14.134" /> <path d="M7.753 16.239a6 6 0 0 1 0-8.478" /> <circle cx="12" cy="12" r="2" /></svg></i>AirDrop</span><span class="hl"><i class="ic mm"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></svg></i>Money Mgr.</span><span><i class="ic msg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i>Messages</span><span><i class="ic mail"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i>Mail</span></div>
+      <div class="ssRow ssActs"><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></i>New Quick Note</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></i>View More</span></div>
     </div></div></div>
   <div class="tipStep"><span class="tipN">2</span><div class="tipBody">Money Manager opens. Tap <b>Save</b>.
-    <div class="mock mockSave"><span class="ln"></span><span class="ln short"></span><span class="mockBtn hl">Save</span></div></div></div>
-  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">In Money Manager go to <b>Settings → Backup</b>. Your file is at the bottom: tap it, then tap <b>Save</b> again.
-    <div class="mock mockList"><div class="row"><span class="ln"></span></div><div class="row"><span class="ln"></span></div><div class="row hl"><span class="fileIc"></span>import-….tsv<span class="chev">›</span></div></div></div></div>
+    <div class="ss ssMM">
+      <div class="mmBar"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b>Import</b><span class="mmSave hl">Save</span></div>
+      <div class="mmDay"><b>20</b> <em>Sun</em> Dec 2026</div>
+      <div class="mmTx"><span class="c">Groceries</span><span class="n">Groceries @ Lidl<small>Cash</small></span><span class="a">£23.50</span></div>
+      <div class="mmTx"><span class="c">Food</span><span class="n">Coffee @ Corner Cafe<small>Card</small></span><span class="a">£3.40</span></div>
+    </div></div></div>
+  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Then in Money Manager go to <b>Settings → Backup</b>. Your file is at the bottom: tap it, then tap <b>Save</b> again.
+    <div class="ss ssMM">
+      <div class="mmBar"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b>Backup</b><span></span></div>
+      <div class="mmFile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>MoneyManager_2026-12-14.mmbak</div>
+      <div class="mmFile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>MoneyManager_2026-12-18.mmbak</div>
+      <div class="mmFile hl"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff573d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></span>import-2026-12-20_103346-885.tsv<em>›</em></div>
+    </div></div></div>
   <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
   <button class="primary" id="tipGo">Open share menu</button>
 </div></div>

@@ -1,5 +1,5 @@
 {
-  "version": "0.1.9",
+  "version": "0.1.10",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Home and settings back in Money Manager style, keeping the new layout, share guide, reset and review deleting."
+  "notes": "Money Manager look is back. The share guide now shows realistic example screens."
 }
