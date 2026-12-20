@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.0"
+const VERSION = "0.1.1"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 
 // ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
@@ -214,20 +214,22 @@ function chatPrompt(settings, L) {
 // ---- The batch format coming back from the AI ----
 // Lenient: a bad row stays in the batch for the user to fix instead of failing everything.
 function parsePacket(packet, base) {
-  const lines = String(packet || "").replace(/\r\n?/g, "\n").trim()
-    .replace(/^`{3}\w*\n|\n`{3}$/g, "").split("\n").map(x => x.trim()).filter(Boolean)
-  const endLine = lines.length ? lines[lines.length - 1] : ""
-  const end = /^END\s*\|\s*(\d+)$/i.exec(endLine)
-  if (!end) throw Error("The batch is unfinished (no END line). Try again.")
-  lines.pop()
-  if (/^CHECK$/i.test(lines.join(""))) throw Error("The AI couldn't read this clearly. Check the receipt text and try again.")
-  if (!lines.length || Number(end[1]) !== lines.length) throw Error("The batch has the wrong number of rows. Try again.")
-  return lines.map(line => {
+  const text = String(packet || "").replace(/\r\n?/g, "\n").replace(/`{3}\w*/g, "")
+  const lines = text.split("\n").map(x => x.trim()).filter(Boolean)
+  if (lines.length && /^CHECK$/i.test(lines[0]) && lines.length <= 2) throw Error("The AI couldn't read this clearly. Check the receipt and try again.")
+  // Keep only lines that look like transactions; ignore END, chatter and headers.
+  const rows = lines.filter(l => !/^END\s*\|/i.test(l) && (l.match(/\|/g) || []).length >= 4 && /^\s*(\d{4}-\d\d-\d\d|-)\s*\|/.test(l))
+  if (!rows.length) {
+    const said = text.trim().slice(0, 160)
+    throw Error(said ? "The AI didn't send any transactions. It replied: “" + said + (text.trim().length > 160 ? "…" : "") + "”" : "The AI sent back nothing. Try again.")
+  }
+  return rows.map(line => {
     const f = line.split("|").map(x => x.trim()).map(x => x === "-" ? "" : x)
     while (f.length < 9) f.push("")
     let [date, type, amount, currency, account, category, subcategory, note, description] = f
-    if (f.length > 9) description = f.slice(8).join(" ")
+    if (f.length > 9) description = f.slice(8).filter(Boolean).join(" ")
     const okDate = /^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(Date.parse(date))
+    amount = amount.replace(/[^\d.]/g, "")
     return {
       date: okDate ? date : "",
       type: /^income$/i.test(type) ? "Income" : /^expenses?$/i.test(type) ? "Expense" : "Unknown",

@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "First test version."
+  "notes": "A messy ChatGPT reply (missing END line, extra text) now opens instead of failing. Money Manager-style Edit screens."
 }
