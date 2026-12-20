@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.59"
+const VERSION = "0.1.60"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -370,10 +370,11 @@ async function readBackupFile() {
 function runUI(s,cfg,makeFile,classic=false){
  if(cfg.home){
   const de=document.documentElement,b=document.body;de.classList.add("sheet")
-  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;f.srcdoc=cfg.snap;de.insertBefore(f,b);de.classList.add("hasBack")}
+  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;de.classList.add("hasBack","waiting");const go=()=>de.classList.remove("waiting");f.onload=go;setTimeout(go,450);f.srcdoc=cfg.snap;de.insertBefore(f,b)}
   const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.insertBefore(cap,b.firstChild)
   let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";setTimeout(()=>{window.pcHome="1"},280)}
   cap.onclick=close
+  de.addEventListener("click",e=>{if(e.target===de)close()})
   let y0=null,dy=0,pulling=false
   b.addEventListener("touchstart",e=>{if(closing)return;y0=e.touches[0].clientY;dy=0;pulling=false},{passive:true})
   b.addEventListener("touchmove",e=>{if(y0===null)return;const d=e.touches[0].clientY-y0;if(!pulling){if(d>6&&b.scrollTop<=0){pulling=true;b.style.transition="none"}else if(Math.abs(d)>6){y0=null;return}}if(pulling){dy=Math.max(0,d);b.style.transform="translateY("+dy+"px)";e.preventDefault()}},{passive:false})
@@ -1336,10 +1337,11 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exEntN{padding:14px 16px;font-size:17px;border-bottom:1px solid #eee}
 .exLn{padding:14px 16px;font-size:15px;line-height:1.35;border-bottom:1px solid #eee;color:#111}
 html.sheet{background:#7d7d82;height:100%;overflow:hidden}
-#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;transform-origin:50% 0;transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);border-radius:18px;background:#fff;z-index:0;animation:backIn .5s cubic-bezier(.2,.9,.2,1)}
+#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;transform-origin:50% 0;transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);border-radius:18px;background:#fff;z-index:0}
 @keyframes backIn{from{transform:none;border-radius:0}}
 html.hasBack::before{display:none}
-html.hasBack::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;pointer-events:none;animation:dimIn .5s ease}
+html.hasBack::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;pointer-events:none}
+html.sheet.waiting body{animation:none;transform:translateY(100vh)}
 @keyframes dimIn{from{opacity:0}}
 html.hasBack{background:#9a9a9f}
 html.hasBack body{z-index:2}
@@ -1565,7 +1567,7 @@ function settingsUI(state) {
     const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(64, room) + "px"; scrollTo(0, 0) }
     box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open; if (draftsOpen) requestAnimationFrame(fitList) }
     if (draftsOpen) requestAnimationFrame(fitList)
-    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.body.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 200) })
+    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 320) })
     box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this review?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Review", () => send("deleteDraft", b.dataset.deldraft)))
   }
   let UPD = null
@@ -1760,7 +1762,7 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
-  if (state.fromSheet) { document.body.classList.add("toSheet", "noAnim"); setTimeout(() => { document.body.classList.remove("noAnim"); void document.body.offsetWidth; document.body.classList.remove("toSheet") }, 30) }
+  if (state.fromSheet) { const de = document.documentElement; de.classList.add("toSheet", "noAnim"); setTimeout(() => { de.classList.remove("noAnim"); void document.body.offsetWidth; de.classList.remove("toSheet") }, 30) }
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
 
@@ -2406,12 +2408,13 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 body:not(:has(#settings:not([hidden]))) #clipBar{display:none}
 .g-clipGo{color:var(--accent);font-size:24px;line-height:1;padding:0 4px}
 .g-dscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-body::after{content:"";position:fixed;inset:0;background:#7d7d82;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:100}
-@media(prefers-color-scheme:dark){body::after{background:#000}}
-body.toSheet::after{opacity:1}
-#settings{transition:transform .22s ease,border-radius .22s ease}
-body.toSheet #settings{transform:scale(.94);border-radius:16px;overflow:hidden}
-body.noAnim #settings{transition:none}body.noAnim::after{transition:none}
+html.toSheet{background:#9a9a9f}
+@media(prefers-color-scheme:dark){html.toSheet{background:#000}}
+body{transition:transform .32s cubic-bezier(.2,.9,.2,1),border-radius .32s}
+html.toSheet body{transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);transform-origin:50% 0;border-radius:18px;overflow:hidden;height:100vh}
+html::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .32s ease;z-index:100}
+html.toSheet::after{opacity:1}
+html.noAnim body,html.noAnim::after{transition:none}
 .gRk{fill:#34c759;opacity:0;transition:opacity .3s}
 .gRun.back .gRk{opacity:1}.gRun.back .gLanes{opacity:1}
 .gRun.back .gBadge span{animation:gPulse 1.2s ease-in-out infinite}
@@ -2601,10 +2604,13 @@ function learnedLists(L) {
 function snapHome() {
   const d = document.documentElement.cloneNode(true)
   d.querySelectorAll("section[hidden],script,#toast,#clipBar,#sheetWrap,#pickWrap,template").forEach(e => e.remove())
-  const b = d.querySelector("body"); if (b) b.classList.remove("toSheet", "noAnim")
+  d.classList.remove("toSheet", "noAnim", "lock")
   d.classList.add("pcSnap")
   return "<!DOCTYPE html>" + d.outerHTML
 }
+// Replace the page inside the open sheet without a blank frame: write the new page and start it in one go.
+const SWAP_CLEAR = "(function(){var i=setTimeout(function(){},0);while(i>0){clearTimeout(i);clearInterval(i);i--}['pcHome','snapshot','requestExport','exportName','hideShareTip','req','pcSnap','reply'].forEach(function(k){try{delete window[k]}catch(e){window[k]=undefined}})})();"
+const swapScript = (html, start) => SWAP_CLEAR + "document.open();document.write(" + JSON.stringify(html) + ");document.close();" + start + ";true"
 // ---- Settings screen ----
 async function openSettings(pending) {
   let S = pending ? pending.settings : loadSettings()
@@ -2613,7 +2619,11 @@ async function openSettings(pending) {
   const lists = learnedLists(L)
   const state = { drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
   const web = new WebView()
-  const boot = async st => { await web.loadHTML(SETTINGS_HTML); await web.evaluateJavaScript("(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ");true") }
+  const boot = async (st, swap) => {
+    const start = "(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ")"
+    if (swap) return web.evaluateJavaScript(swapScript(SETTINGS_HTML, start))
+    await web.loadHTML(SETTINGS_HTML); await web.evaluateJavaScript(start + ";true")
+  }
   await boot(state)
   let done = false, waiting = pending
   const shown = web.present(true)
@@ -2625,7 +2635,7 @@ async function openSettings(pending) {
     const r = await run({ web, view: shown, snap })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
-    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true })
+    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true }, true)
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
@@ -2768,8 +2778,9 @@ async function review(s, file, S, host) {
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
-  await web.loadHTML(REVIEW_HTML)
-  await web.evaluateJavaScript("(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false);true")
+  const startUI = "(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false)"
+  if (host) await web.evaluateJavaScript(swapScript(REVIEW_HTML, startUI))
+  else { await web.loadHTML(REVIEW_HTML); await web.evaluateJavaScript(startUI + ";true") }
   let done = false, home = false, afterClose = "", handling = false
   const view = (host ? host.view : web.present(false)).then(() => { done = true })
   const call = code => web.evaluateJavaScript(code + ";true")
