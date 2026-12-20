@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.20"
+const VERSION = "0.1.21"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -994,6 +994,18 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 .mockApps .hl{color:#ff573d;font-weight:600}
 .mockApps .hl i{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff573d;animation:tipPulse 1.4s ease-in-out infinite}
 #tip{max-height:calc(100vh - 20px);overflow:auto}
+.g-scrim:not([hidden]),#tipWrap:not([hidden]){animation:scrimIn .25s ease-out}
+.g-scrim:not([hidden])>.g-sheet,#tipWrap:not([hidden])>#tip{animation:sheetUp .38s cubic-bezier(.22,1.12,.36,1)}
+@keyframes scrimIn{from{background:rgba(0,0,0,0)}}
+@keyframes sheetUp{from{transform:translateY(110%)}to{transform:none}}
+button{transition:transform .18s cubic-bezier(.3,.7,.4,1.3),background-color .2s,opacity .2s}
+button:active{transform:scale(.97)}
+.g-row:active,button.g-row:active{transform:none;background:var(--strip)}
+details>summary{transition:background-color .2s}
+details[open]>*:not(summary){animation:foldIn .28s ease-out}
+@keyframes foldIn{from{opacity:0;transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 .tipStep{display:flex;gap:10px;margin:10px 0}
 .tipN{flex:none;width:24px;height:24px;border-radius:50%;background:#ff573d;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
 .tipBody{flex:1;min-width:0;font-size:15px;line-height:1.4}
@@ -1174,7 +1186,12 @@ function settingsUI(state) {
   }
   let TAB = "settings"
   const TABS = ["settings", "prefs"]
+  let CUR = null
   function show(id) {
+    const from = CUR; CUR = id
+    const D = { settings: 0, prefs: 0, list: 2, item: 3 }, dp = x => D[x] ?? 1
+    const anim = !from || from === id ? "" : dp(id) === dp(from) ? "a-fade" : dp(id) > dp(from) ? "a-push" : "a-pop"
+    const el = $(id); el.classList.remove("a-fade", "a-push", "a-pop"); if (anim) { void el.offsetWidth; el.classList.add(anim) }
     if (TABS.includes(id)) TAB = id
     document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
     $("tabbar").hidden = !TABS.includes(id)
@@ -1262,15 +1279,31 @@ function settingsUI(state) {
   $("updWrap").onclick = e => { if (e.target.id === "updWrap") $("updWrap").hidden = true }
   document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show(TAB) })
   document.querySelectorAll("#tabbar button").forEach(b => b.onclick = () => { renderSettings(); show(b.dataset.tab) })
-  // Swipe right from the left edge = back, on inner screens.
+  // Swipe right from the left edge = back. The screen follows your finger.
   let sw = null
-  document.addEventListener("touchstart", e => { const t = e.touches[0]; sw = t.clientX < 28 && $("tabbar").hidden ? { x: t.clientX, y: t.clientY } : null }, { passive: true })
-  document.addEventListener("touchend", e => {
-    if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y); sw = null
-    if (dx < 70 || dy > 60) return
-    const sec = [...document.querySelectorAll("section")].find(x => !x.hidden)
-    const b = sec && sec.querySelector("header button")
-    if (b) b.click()
+  const curSec = () => [...document.querySelectorAll("section")].find(x => !x.hidden)
+  document.addEventListener("touchstart", e => {
+    const t = e.touches[0], sec = curSec(), b = sec && sec.querySelector("header button")
+    sw = t.clientX < 28 && $("tabbar").hidden && b ? { x: t.clientX, y: t.clientY, sec, b, dx: 0, lock: null } : null
+  }, { passive: true })
+  document.addEventListener("touchmove", e => {
+    if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y
+    if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy)
+    if (!sw.lock) return
+    sw.dx = Math.max(0, dx); sw.sec.style.transition = "none"; sw.sec.style.transform = "translateX(" + sw.dx + "px)"
+    sw.sec.style.boxShadow = "-8px 0 24px -12px rgba(0,0,0,.3)"
+  }, { passive: true })
+  document.addEventListener("touchend", () => {
+    if (!sw) return; const { sec, b, dx, lock } = sw; sw = null
+    if (!lock) return
+    const done = () => { sec.style.transition = sec.style.transform = sec.style.boxShadow = "" }
+    if (dx > Math.min(110, innerWidth * 0.3)) {
+      sec.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)"; sec.style.transform = "translateX(100%)"
+      setTimeout(() => { done(); b.click() }, 230)
+    } else {
+      sec.style.transition = "transform .3s cubic-bezier(.2,1.1,.3,1)"; sec.style.transform = "translateX(0)"
+      setTimeout(done, 310)
+    }
   }, { passive: true })
 
   // ---- Your AI: note style ----
@@ -1639,7 +1672,8 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;border-radius:20px;padding:5px 10px}
 .chip.ok{background:#eaf6ee;color:#1d6b35}
 .chip.no{background:var(--strip);color:#555}
-.pvAlert{width:230px;margin:2px auto 0;background:#f2f2f4;border-radius:14px;overflow:hidden;text-align:center;font-size:13px}
+.pvMock{padding:4px 16px 16px;border-bottom:1px solid var(--line)}
+.pvAlert{width:230px;margin:0 auto;background:#f2f2f4;border-radius:14px;overflow:hidden;text-align:center;font-size:13px}
 .pvAlert b{display:block;padding:14px 14px 12px;font-size:13px;line-height:1.3}
 .pvAlert span{display:block;border-top:1px solid #d9d9de;padding:9px;color:#0a7aff}
 .pvAlert span.hl{font-weight:600;background:#e3efff;box-shadow:inset 0 0 0 2px #0a7aff}
@@ -1664,6 +1698,26 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 #settings .g-cardHead .g-ic.big.coral{background:#fff1ee}
 #settings .g-cardHead .g-ic.big.blue{background:#eaf2ff;color:#2f6fdb}
 @media(prefers-color-scheme:dark){#settings .g-cardHead .g-ic.big.coral{background:#3a1f1a}#settings .g-cardHead .g-ic.big.blue{background:#16263f}}
+.g-scrim:not([hidden]),#tipWrap:not([hidden]){animation:scrimIn .25s ease-out}
+.g-scrim:not([hidden])>.g-sheet,#tipWrap:not([hidden])>#tip{animation:sheetUp .38s cubic-bezier(.22,1.12,.36,1)}
+@keyframes scrimIn{from{background:rgba(0,0,0,0)}}
+@keyframes sheetUp{from{transform:translateY(110%)}to{transform:none}}
+button{transition:transform .18s cubic-bezier(.3,.7,.4,1.3),background-color .2s,opacity .2s}
+button:active{transform:scale(.97)}
+.g-row:active,button.g-row:active{transform:none;background:var(--strip)}
+details>summary{transition:background-color .2s}
+details[open]>*:not(summary){animation:foldIn .28s ease-out}
+@keyframes foldIn{from{opacity:0;transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+section.a-fade{animation:tabFade .3s ease-out}
+section.a-push{animation:pushIn .34s cubic-bezier(.2,.8,.2,1)}
+section.a-pop{animation:popIn .34s cubic-bezier(.2,.8,.2,1)}
+@keyframes tabFade{from{opacity:0;transform:translateY(6px)}}
+@keyframes pushIn{from{transform:translateX(40%);opacity:0}}
+@keyframes popIn{from{transform:translateX(-25%);opacity:0}}
+#tabbar button svg{transition:transform .25s cubic-bezier(.3,.7,.4,1.4)}
+#tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
+body{overflow-x:hidden}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1717,30 +1771,17 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 
 <section id="about" class="g" hidden>
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Permissions</h1><span></span></header>
-  <div class="g-wrap pv">
-    <div class="pvHero"><span class="pvShield"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></svg></span><b>Private by design</b><small>Only what's needed goes to ChatGPT.</small></div>
-
-    <div class="pvCard">
-      <div class="pvH">Sent to ChatGPT</div>
-      <div class="chips"><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>What you said</span><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>Account &amp; category names</span><span class="chip ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>Rules for places you mention</span></div>
-      <div class="pvH">Stays on your phone</div>
-      <div class="chips"><span class="chip no"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>Your backup</span><span class="chip no"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>Past transactions</span></div>
-    </div>
-
-    <div class="pvCard">
-      <div class="pvH"><span class="pvN">1</span>First run: tap Always Allow</div>
-      <div class="pvAlert"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><span>Allow Once</span><span class="hl">Always Allow</span><span>Don't Allow</span></div>
-    </div>
-
-    <div class="pvCard">
-      <div class="pvH"><span class="pvN">2</span>Your ChatGPT limits</div>
-      <div class="pvTwo">
-        <div><b>No account</b><small>Free, built into iPhone. Not stored by OpenAI.</small></div>
-        <div><b>Signed in</b><small>Your plan's limits. Saved in your ChatGPT history.</small></div>
-      </div>
-      <button class="g-btn wide" id="openIosSettings">Open Settings</button>
-      <small class="pvFoot">Then <b>Siri → ChatGPT</b> to turn it on or sign in.</small>
-    </div>
+  <div class="g-wrap">
+    <div class="g-label">Sent to ChatGPT</div>
+    <div class="g-list"><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">What you said</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Account &amp; category names</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Rules for places you mention</div></div></div>
+    <div class="g-label">Stays on your phone</div>
+    <div class="g-list"><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span><div class="g-txt">Your backup</div></div><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span><div class="g-txt">Past transactions</div></div></div>
+    <div class="g-label">First run</div>
+    <div class="g-list"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span><div class="g-txt">Tap <b>Always Allow</b><small>Your iPhone asks once per shortcut.</small></div></div>
+      <div class="pvMock"><div class="pvAlert"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><span>Allow Once</span><span class="hl">Always Allow</span><span>Don't Allow</span></div></div></div>
+    <div class="g-label">Your ChatGPT limits</div>
+    <div class="g-list"><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /> <path d="M12 18h.01" /></svg></span><div class="g-txt">No account<small>Free, built into iPhone. Not stored by OpenAI.</small></div></div><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></svg></span><div class="g-txt">Signed in<small>Your plan's limits. Saved in your ChatGPT history.</small></div></div>
+      <button class="g-row" id="openIosSettings"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></span><div class="g-txt">Open Settings<small>Then Siri → ChatGPT</small></div><span class="g-chev"></span></button></div>
   </div>
 </section>
 

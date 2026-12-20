@@ -1,13 +1,14 @@
 {
-  "version": "0.1.20",
+  "version": "0.1.21",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
-  "notes": "Home and Settings tabs, simpler permissions page, nicer messages.",
+  "notes": "Smooth transitions, swipe back that follows your finger, plainer Permissions page.",
   "changes": [
+    "Smooth slide and fade transitions",
+    "Swipe back follows your finger",
+    "Permissions page in the Money Manager style",
     "Bigger, roomier Home screen",
     "Shorter, friendlier messages",
     "Home and Settings tabs at the bottom",
-    "Swipe right from the left edge to go back",
-    "Simpler, more visual Permissions page",
-    "Clearer step before choosing your backup"
+    "Swipe right from the left edge to go back"
   ]
 }
