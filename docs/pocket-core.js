@@ -2,9 +2,9 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.24"
+const VERSION = "0.1.25"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
-const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
+const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
 // ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
 
@@ -1718,6 +1718,9 @@ section.a-pop{animation:popIn .34s cubic-bezier(.2,.8,.2,1)}
 #tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
 body{overflow-x:hidden}
 body{padding-top:env(safe-area-inset-top)}
+#settings .g-main{height:46px;font-size:16px;border-radius:10px;margin:0}
+.g-link{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:2px 0 0;align-self:center}
+.g-link:active{transform:none;opacity:.6}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1736,7 +1739,7 @@ body{padding-top:env(safe-area-inset-top)}
     <div class="g-stack">
       <div class="g-card">
         <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small></div></div>
-        <div class="g-two"><button class="g-btn fill" id="getShortcut">Get shortcut</button><button class="g-btn" id="openAbout">Permissions</button></div>
+        <button class="g-btn wide fill g-main" id="getShortcut">Get shortcut</button><button class="g-link" id="openAbout">Privacy ›</button>
       </div>
       <div class="g-orline"><span>or</span></div>
       <div class="g-card">
@@ -1770,7 +1773,7 @@ body{padding-top:env(safe-area-inset-top)}
 </section>
 
 <section id="about" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Permissions</h1><span></span></header>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Privacy</h1><span></span></header>
   <div class="g-wrap">
     <div class="g-label">Sent to ChatGPT</div>
     <div class="g-list"><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">What you said</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Account &amp; category names</div></div><div class="g-row"><span class="g-ic green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span><div class="g-txt">Rules for places you mention</div></div></div>
