@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.45"
+const VERSION = "0.1.46"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -536,6 +536,22 @@ function runUI(s,cfg,makeFile,classic=false){
    $("amount").classList.toggle("empty",!r.amount)
    if(r.currency!==BASE)$("amount").textContent+="   ·   "+(r.gbp?money(cents(r)):"Set "+BASE+" value")
  }
+  function initEx(root) {
+   const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
+   let cur = 0, held = false
+   const cap = root.querySelector(".exCap")
+   const mark = i => { cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML }
+   const go = i => { const f = figs[i]; tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" }) }
+   tr.addEventListener("scroll", () => { const mid = tr.scrollLeft + tr.clientWidth / 2; let b = 0, bd = 1e9; figs.forEach((f, j) => { const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid); if (d < bd) { bd = d; b = j } }); if (b !== cur) mark(b) }, { passive: true })
+   tr.addEventListener("touchstart", () => { held = true }, { passive: true })
+   dots.forEach((d, j) => d.onclick = () => { held = true; go(j) })
+   figs.forEach((f, j) => f.onclick = () => { held = true; go(j) })
+   const fit = () => root.querySelectorAll(".exScr").forEach(x => { if (x.clientWidth) x.style.setProperty("--k", x.clientWidth / 390) })
+   if (window.ResizeObserver) new ResizeObserver(fit).observe(tr); fit()
+   mark(0)
+   setInterval(() => { if (!held && root.offsetParent) go((cur + 1) % figs.length) }, 3000)
+ }
+ setTimeout(()=>document.querySelectorAll(".ex").forEach(initEx),0)
  function roundTo(x,dp){
    let scale=10**dp
    return (Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*scale)/scale).toFixed(dp)
@@ -859,7 +875,7 @@ function runUI(s,cfg,makeFile,classic=false){
  go(initial)
 }
 const REVIEW_HTML=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html{touch-action:manipulation}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{touch-action:manipulation}</style>
 <title>Expense Review</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed}
@@ -1116,6 +1132,196 @@ body{overflow-x:hidden}
 .a-pop{animation:rvPop .34s cubic-bezier(.2,.8,.2,1)}
 .a-next{animation:rvNext .28s cubic-bezier(.2,.8,.2,1)}
 @media(prefers-reduced-motion:reduce){.a-push,.a-pop,.a-next{animation:none}}
+body{padding-top:max(60px,env(safe-area-inset-top))}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:max(60px,env(safe-area-inset-top));background:var(--bg);z-index:20}
+html{scroll-padding-top:calc(max(60px,env(safe-area-inset-top)) + 12px)}
+#countsLine{text-align:left;margin:2px 0 14px;padding:0 16px}
+@keyframes exPulse{50%{background:rgba(255,87,61,.22)}}
+@keyframes exRing{50%{box-shadow:0 0 0 6px rgba(255,87,61,.18)}}
+const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
+    let cur = 0, held = false
+    const cap = root.querySelector(".exCap")
+    const mark = i =>{ cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML }
+.flow.exp{max-width:420px}
+.g-sheet.pick .flow.exp{margin:4px 0 6px}
+.exTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 18% 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.exTrack::-webkit-scrollbar{display:none}
+.exS{flex:none;width:64%;margin:0;scroll-snap-align:center;transition:opacity .3s,transform .3s}
+.exS:not(.on){opacity:.45;transform:scale(.94)}
+.exScr{height:232px;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6,0 6px 16px -8px rgba(0,0,0,.25);color:#111;font-size:10px;text-align:left;position:relative}
+.exS figcaption{display:flex;gap:6px;align-items:flex-start;justify-content:center;font-size:12.5px;line-height:1.3;margin-top:9px;color:var(--ink);text-align:left}
+.exN{flex:none;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.exDots{display:flex;justify-content:center;gap:5px;margin-top:2px}
+.exDots i{width:5px;height:5px;border-radius:3px;background:#d1d1d6;transition:all .3s}
+.exDots i.on{width:14px;background:var(--accent)}
+.exSb{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 2px;font-size:9px}
+.exSb span{display:flex;gap:3px;align-items:center}
+.exBat{width:14px;height:7px;border-radius:2px;background:#111}
+.exNav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;font-size:11px}
+.exNav>span:last-child{justify-self:end}
+.exG{color:#8e8e93;font-size:9px}
+.exBack{display:flex;align-items:center;font-size:9.5px}
+.exStrip{background:#f6f6f8;color:#8e8e93;font-size:9px;padding:5px 10px;border-bottom:1px solid #eee}
+.exRow{display:flex;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #f2f2f2;color:#111}
+.exRow svg{color:#8e8e93;flex:none}
+.exRow small{display:block;color:#8e8e93;font-size:8.5px}
+.exRow em{font-style:normal;color:#ff573d;font-size:8.5px}
+.hl.exRow,.exRow.hl{background:rgba(255,87,61,.12);color:#ff573d;font-weight:600;animation:exPulse 1.6s ease-in-out infinite}
+.exTabs{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:5px 0 8px;border-top:1px solid #eee;background:#fafafa;font-size:7.5px;color:#8e8e93}
+.exTabs span{display:flex;flex-direction:column;align-items:center;gap:1px}
+.exTabs .on{color:#ff573d}
+.exTop{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
+.exCirc{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 .5px #d1d1d6,0 1px 3px rgba(0,0,0,.12);background:#fff}
+.exCirc.hl{background:#ff573d;box-shadow:0 0 0 3px rgba(255,87,61,.25);animation:exRing 1.6s ease-in-out infinite}
+.exH1{font-size:15px;font-weight:800;padding:6px 10px 4px;letter-spacing:-.2px}
+.exField{margin:0 10px;padding:6px 0;border-bottom:1px solid #eee;color:#8e8e93;font-size:9px}
+.exInk{color:#111}
+.exMe{color:#111;font-weight:500}
+.exAtt{margin:12px 10px;width:84px;border:1px solid #d1d1d6;border-radius:10px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8px;color:#555}
+.exAtt small{font-size:7.5px;color:#8e8e93}
+.exDoc{display:inline-grid;place-items:center;width:16px;height:20px;background:#f2f2f2;border-radius:2px;box-shadow:0 0 0 .5px #d1d1d6;flex:none}
+.exDoc i{width:9px;height:7px;border-radius:2px;background:#e5533d}
+.exPill{display:flex;gap:8px;padding:5px 9px;border-radius:999px;box-shadow:0 0 0 .5px #d1d1d6;background:#fff}
+.exH2{font-size:12px;padding:6px 10px}
+.exH2 em{font-style:normal;font-size:8px;background:#dfe7fb;color:#1a4fb3;border-radius:3px;padding:1px 4px;vertical-align:2px}
+.exMail{margin:0 6px;background:#fff;border-radius:10px;padding:8px;box-shadow:0 0 0 .5px #e5e5ea}
+.exScr:has(.exMail){background:#eef1f7}
+.exFrom{display:flex;gap:6px;align-items:center}
+.exFrom i{width:20px;height:20px;border-radius:50%;background:#7b3fb3;color:#fff;font-style:normal;display:grid;place-items:center;font-size:10px}
+.exFrom small{color:#666;font-size:8px;margin-left:3px}
+.exFrom small+small{display:block;margin:0}
+.exMail p{margin:12px 0 8px;font-size:9.5px}
+.exChip{width:96px;background:#f1f1f1;border-radius:7px;padding:7px;font-size:8.5px}
+.exChip small{display:flex;gap:4px;align-items:center;margin-top:8px;color:#555}
+.exChip.hl{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+.exShare{margin:8px 6px;background:#f7f7f7;border-radius:16px;padding:8px;box-shadow:0 2px 10px -4px rgba(0,0,0,.2)}
+.exShHead{display:flex;gap:8px;align-items:center;padding-bottom:7px;border-bottom:1px solid #e5e5ea;font-size:10px}
+.exShHead small{display:block;color:#8e8e93;font-size:8px}
+.exShRow{display:flex;justify-content:space-around;padding:7px 0;border-bottom:1px solid #e5e5ea;text-align:center}
+.exShRow:last-child{border-bottom:0}
+.exShRow span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:7.5px;width:25%}
+.exShRow i{width:28px;height:28px;border-radius:50%;background:#d1d1d6;display:grid;place-items:center}
+.exShRow .g1{background:#c9cde6}
+.exShRow .g2{background:#e6d0c9}
+.exShRow .g3{background:#c9e2d2}
+.exShRow .g4{background:#ddd0e6}
+.exShRow .ap{border-radius:8px}
+.exShRow.acts i{background:#e9e9eb}
+.exShRow .hl{color:#ff573d;font-weight:600}
+.exShRow .hl i{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+.exLoc{font-size:10.5px;flex:1;margin-left:6px}
+.exSave{background:#0a84ff;color:#fff;font-weight:600;font-size:10px;padding:5px 11px;border-radius:999px}
+.exSave.hl{box-shadow:0 0 0 3px rgba(255,87,61,.55);animation:exRing 1.6s ease-in-out infinite}
+.exSearch{margin:4px 8px;background:#eeeef0;border-radius:999px;padding:5px 8px;color:#8e8e93;font-size:9px;display:flex;gap:4px;align-items:center}
+.exGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 6px;padding:8px 12px;opacity:.45}
+.exGrid span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.exGrid i{width:30px;height:38px;background:#f1f1f3;box-shadow:0 0 0 .5px #d1d1d6}
+.exGrid b{width:34px;height:4px;background:#d1d1d6;border-radius:2px}
+.exGrid small{width:20px;height:3px;background:#e5e5ea;border-radius:2px}
+.exSaveAs{position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6,0 3px 10px -4px rgba(0,0,0,.2);font-size:10px}
+.exSaveAs small{display:block;color:#8e8e93;font-size:7.5px}
+.exC{flex:0 1 auto}
+.exScr p,.exScr small,.exScr b,.exScr span{font-size:inherit;line-height:1.25}
+.exScr .exMail p{font-size:9.5px;margin:12px 0 8px}
+.exScr small{font-size:8px}
+.exScr .exRow small{font-size:8.5px}
+.exScr .exH1{font-size:14px}
+.exScr .exH2{font-size:11.5px}
+.exNav{gap:4px;font-size:11px}
+.exNav b{font-size:11px}
+.exScr .exSave{font-size:10px}
+.exScr .exLoc{font-size:10.5px}
+.exScr{height:auto;aspect-ratio:390/560}
+.exPh{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0;transform:scale(var(--k,.56));font-size:17px;line-height:1.25}
+.exPh small{font-size:14px}
+.exPh .exSb{padding:16px 30px 8px;font-size:17px}
+.exPh .exSb svg{width:18px;height:18px}
+.exPh .exBat{width:27px;height:13px;border-radius:4px}
+.exPh .exNav{padding:12px 16px;font-size:17px;gap:8px}
+.exPh .exNav b{font-size:17px}
+.exPh .exG{font-size:15px}
+.exPh .exBack{font-size:17px}
+.exPh .exNav svg{width:22px;height:22px}
+.exPh .exStrip{font-size:15px;padding:10px 20px}
+.exPh .exRow{padding:14px 20px;gap:16px;font-size:17px}
+.exPh .exRow svg{width:24px;height:24px}
+.exPh .exRow small,.exPh .exRow em{font-size:14px}
+.exPh .exTabs{padding:8px 0 26px;font-size:11px}
+.exPh .exTabs svg{width:26px;height:26px}
+.exPh .exTop{padding:8px 16px}
+.exPh .exCirc{width:48px;height:48px}
+.exPh .exCirc svg{width:22px;height:22px}
+.exPh .exH1{font-size:30px;padding:16px 18px 10px}
+.exPh .exField{margin:0 18px;padding:14px 0;font-size:16px}
+.exPh .exAtt{margin:28px 18px;width:180px;padding:18px 12px;border-radius:18px;font-size:15px;gap:6px}
+.exPh .exAtt small{font-size:13px}
+.exPh .exDoc{width:34px;height:44px;border-radius:3px}
+.exPh .exDoc i{width:20px;height:15px;border-radius:4px}
+.exPh .exPill{gap:24px;padding:12px 20px}
+.exPh .exPill svg{width:22px;height:22px}
+.exPh .exH2{font-size:24px;padding:14px 22px}
+.exPh .exH2 em{font-size:14px;padding:2px 6px}
+.exPh .exMail{margin:0 10px;padding:18px;border-radius:22px}
+.exPh .exFrom{gap:12px;font-size:16px}
+.exPh .exFrom i{width:44px;height:44px;font-size:20px}
+.exPh .exFrom small{font-size:14px}
+.exPh .exMail p{font-size:17px;margin:30px 0 16px}
+.exPh .exChip{width:180px;padding:14px;border-radius:12px;font-size:15px}
+.exPh .exChip small{font-size:14px;margin-top:22px}
+.exPh .exChip svg{width:16px;height:16px}
+.exPh .exShare{margin:12px 10px;padding:18px;border-radius:34px}
+.exPh .exShHead{gap:16px;font-size:18px;padding-bottom:14px}
+.exPh .exShHead small{font-size:15px}
+.exPh .exShRow{padding:14px 0}
+.exPh .exShRow span{font-size:13px;gap:6px}
+.exPh .exShRow i{width:64px;height:64px}
+.exPh .exShRow .ap{border-radius:15px}
+.exPh .exShRow svg{width:26px;height:26px}
+.exPh .exLoc{font-size:19px;margin-left:12px}
+.exPh .exSave{font-size:17px;padding:10px 22px}
+.exPh .exSearch{margin:10px 16px;padding:10px 16px;font-size:17px;gap:8px}
+.exPh .exSearch svg{width:18px;height:18px}
+.exPh .exGrid{gap:20px 14px;padding:18px 24px}
+.exPh .exGrid i{width:70px;height:90px}
+.exPh .exGrid b{width:80px;height:9px}
+.exPh .exGrid small{width:46px;height:7px}
+.exPh .exSaveAs{left:18px;right:18px;bottom:18px;padding:12px 22px;gap:14px;font-size:19px}
+.exPh .exSaveAs small{font-size:14px}
+.exS{width:60%}
+.exS{width:76%}
+.exTrack{padding:4px 12% 8px;gap:14px}
+.exScr{aspect-ratio:390/500;border-radius:22px;box-shadow:0 0 0 5px #1c1c1e,0 0 0 6px #3a3a3c,0 14px 28px -14px rgba(0,0,0,.45)}
+.exS:not(.on){opacity:.3;transform:scale(.9)}
+.exS figcaption{font-size:14px;margin-top:14px}
+.exS{width:44%}
+.exTrack{padding:4px 28% 8px;gap:18px}
+.exScr{aspect-ratio:390/844;border-radius:24px;box-shadow:0 0 0 4px #1c1c1e,0 0 0 5px #48484a,0 14px 26px -12px rgba(0,0,0,.45)}
+.exPh::before{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:18px;background:#000;z-index:5}
+.exPh::after{content:"";position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:140px;height:5px;border-radius:3px;background:#111;z-index:5}
+.exPh .exSb{height:54px;box-sizing:border-box;padding:18px 32px 0 40px}
+.exPh .exTabs{padding-bottom:34px}
+.exPh .exShare{margin-top:64px}
+.exS figcaption{font-size:13.5px;margin-top:12px}
+.exS:not(.on){opacity:.35;transform:scale(.88)}
+.exS{width:150px}
+.exTrack{padding:6px calc(50% - 75px) 10px;gap:22px}
+.exS figcaption{display:none}
+.exCap{display:flex;gap:7px;align-items:flex-start;justify-content:center;margin:10px 20px 8px;min-height:36px;font-size:14px;line-height:1.3;color:var(--ink)}
+.exCap .exN{margin-top:0}
+.exSave{position:absolute;left:10px;right:10px;top:250px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px -8px rgba(0,0,0,.35)}
+.exSvBar{display:flex;justify-content:space-between;padding:14px}
+.exSvBtn{padding:8px 16px;border-radius:999px;box-shadow:0 0 0 1px #e5e5ea;font-size:15px;font-weight:600;background:#fff}
+.exSvBtn.hl{color:#ff573d;box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+.exSvBody{background:#f2f2f7;padding:16px 16px 60px;font-size:13px}
+.exPh.exDim{background:linear-gradient(#cfcfd4,#bdbdc3)}
+.exPh.exDim .exShare{position:absolute;left:0;right:0;bottom:0;margin:0;border-radius:28px 28px 0 0;padding:14px 12px 40px}
+.exSvTop{justify-self:end;color:#ff573d;font-weight:700;animation:exPulse 1.6s ease-in-out infinite}
+.exEnt{display:grid;grid-template-columns:1fr auto;padding:10px 14px;border-bottom:1px solid #eee;font-size:13px}
+.exEnt small{grid-column:1;color:#8e8e93;font-size:11px}.exEnt em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:#ff573d}
+.exShRow i.ap.mm{background:#e5533d;display:grid;place-items:center}
+.exShRow span.hl{color:#ff573d;font-weight:600}.exShRow span.hl i{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+#tip .ex{margin:8px -14px 6px}
+
 </style></head><body>
 
 <main id="main"><div id="form">
@@ -1163,30 +1369,7 @@ body{overflow-x:hidden}
 <p id="shareHint" role="status"></p></div></div></main>
 <div id="tipWrap" hidden><div id="tip">
   <b class="tipTitle">Getting it into Money Manager</b>
-  <div class="tipStep"><span class="tipN">1</span><div class="tipBody">In the share menu, tap <b>Money Mgr.</b><small>Not in the row? Swipe the app row left, or tap View More.</small>
-    <div class="ss">
-      <div class="ssFile"><span class="ssDoc"><i></i><i></i><i></i><i></i></span><div><b>import-2026-12-20_103346-885</b><small>Text Document · 387 bytes</small></div></div>
-      <div class="ssRow ssPeople"><span><i style="background:#8e9bd8">AK</i>Alex<br>Kim</span><span><i style="background:#d89a8e">SL</i>Sam<br>Lee</span><span><i style="background:#8ec7a2">PR</i>Priya<br>Rao</span><span><i style="background:#c9a3d8">JM</i>Jamie<br>M.</span></div>
-      <div class="ssRow ssApps"><span><i class="ic air"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" /> <path d="M19.075 4.933a10 10 0 0 1 0 14.134" /> <path d="M4.925 19.067a10 10 0 0 1 0-14.134" /> <path d="M7.753 16.239a6 6 0 0 1 0-8.478" /> <circle cx="12" cy="12" r="2" /></svg></i>AirDrop</span><span class="hl"><i class="ic mm"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></svg></i>Money Mgr.</span><span><i class="ic msg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i>Messages</span><span><i class="ic mail"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i>Mail</span></div>
-      <div class="ssRow ssActs"><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg></i>New Quick Note</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></i>View More</span></div>
-    </div></div></div>
-  <div class="tipStep"><span class="tipN">2</span><div class="tipBody">A small window opens with your file name. Tap <b>Save</b>.
-    <div class="ss ssSheet"><div class="shBar"><span class="shBtn">Close</span><span class="shBtn hl">Save</span></div><div class="shBody">import-2026-12-20_103346-885.tsv</div></div></div></div>
-  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Open Money Manager: <b>More → Settings → Backup</b>. Under <b>Backup File</b>, tap your new file.<small>Newest files are added at the bottom.</small>
-    <div class="ss ssMM">
-      <div class="mmBar"><span class="mmBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div>
-      <div class="mmStrip">Export/Import</div>
-      <div class="mmFile dim">Export backup files to e-mail</div>
-      <div class="mmStrip">Backup File</div>
-      <div class="mmFile dim">import-2026-12-18_091502-114.tsv</div>
-      <div class="mmFile hl">import-2026-12-20_103346-885.tsv<em>›</em></div>
-    </div></div></div>
-  <div class="tipStep"><span class="tipN">4</span><div class="tipBody">Check the entries and tap <b>Save</b>. Done.
-    <div class="ss ssMM">
-      <div class="mmBar"><span class="mmBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="mmSave hl">Save</span></div>
-      <div class="mmLine">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div>
-      <div class="mmLine">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div>
-    </div></div></div>
+<div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exSave"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>newest file</b> (bottom)</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exEnt"><b>Groceries @ Lidl</b><small>12/20 · Cash · Groceries</small><em>£23.50</em></div><div class="exEnt"><b>Coffee @ Corner Cafe</b><small>12/20 · Card · Food</small><em>£3.40</em></div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div>
   <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
   <button class="primary" id="tipGo">Continue to Share</button>
 </div></div>
@@ -2025,6 +2208,12 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .optSet{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--ink)}
 .optSet i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(#a5a5aa,#6d6d72);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
 .optSet:active i{filter:brightness(.85)}
+.alert{fill:rgba(236,236,240,.97);stroke:rgba(0,0,0,.06);stroke-width:.5}
+.alert.ghost1{opacity:.75}.alert.ghost2{opacity:.5}
+.flow .aTi{font-size:6.6px;font-weight:500}
+.pGrey{fill:#c9c9ce}.pBlue{fill:#2f7cf6}.pPress{fill:#000;fill-opacity:.22}
+.flow .aP{font-size:6.8px;font-weight:500;fill:#111}.flow .aP.w{fill:#fff}
+@media(prefers-color-scheme:dark){.alert{fill:rgba(58,58,62,.97)}.pGrey{fill:#636366}.flow .aP{fill:#f2f2f7}.flow .aP.w{fill:#fff}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -2080,7 +2269,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Privacy</h1><span></span></header>
   <div class="g-wrap">
     <div class="flowCard">
-      <svg class="flow" viewBox="0 0 340 266" role="img" aria-label="Tap Always Allow when asked. Then only what you said, account names and matching rules go to ChatGPT. Your backup and past spending stay on your iPhone.">
+      <svg class="flow" viewBox="0 0 340 266" role="img" aria-label="Tap Allow or Always Allow on each permission pop-up. Then only what you said, account names and matching rules go to ChatGPT. Your backup and past spending stay on your iPhone.">
   <defs><linearGradient id="aiG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
   <linearGradient id="frG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
   <filter id="sh" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".16"/></filter></defs>
@@ -2100,18 +2289,18 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
   <path id="ln0" d="M140 94 C196 94 214 114 248 120" class="lane"/><path id="ln1" d="M140 118 C196 118 214 122 248 124" class="lane"/><path id="ln2" d="M140 142 C196 142 214 132 248 128" class="lane"/><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.36;0.58;1" calcMode="linear"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.36;0.38;0.56;0.58;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.64;0.86;1" calcMode="linear"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.64;0.66;0.84;0.86;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.41;0.63;1" calcMode="linear"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.41;0.43;0.61;0.63;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.69;0.91;1" calcMode="linear"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.69;0.71;0.89;0.91;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.46;0.68;1" calcMode="linear"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.46;0.48;0.66;0.68;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.74;0.96;1" calcMode="linear"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.74;0.76;0.94;0.96;1" dur="6.5s" repeatCount="indefinite"/></circle>
   <g opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.28;.33;1" dur="6.5s" repeatCount="indefinite"/>
   <rect x="24" y="10" width="112" height="244" rx="20.5" class="dim"/>
-  <rect x="33" y="98" width="94" height="88" rx="11" class="alert"/>
-  <text x="80" y="113" text-anchor="middle" class="aTi">Allow “Pocket Log” to</text>
-  <text x="80" y="122" text-anchor="middle" class="aTi">share with ChatGPT?</text>
-  <line x1="33" y1="130" x2="127" y2="130" class="aSep"/>
-  <text x="80" y="142" text-anchor="middle" class="aBt">Allow Once</text>
-  <line x1="33" y1="149" x2="127" y2="149" class="aSep"/>
-  <rect x="33" y="149" width="94" height="18" class="aHl"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.2;.22;.3;1" dur="6.5s" repeatCount="indefinite"/></rect>
-  <text x="80" y="161" text-anchor="middle" class="aBt b">Always Allow</text>
-  <line x1="33" y1="167" x2="127" y2="167" class="aSep"/>
-  <text x="80" y="179.5" text-anchor="middle" class="aBt">Don't Allow</text>
-  <circle cx="112" cy="158" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;15;15" keyTimes="0;.2;.28;1" dur="6.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.19;.2;.28;1" dur="6.5s" repeatCount="indefinite"/></circle>
-  <circle cx="112" cy="158" r="4.5" class="tapDot" opacity="0"><animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;.12;.15;.22;.25;1" dur="6.5s" repeatCount="indefinite"/></circle>
+  <rect x="40" y="74" width="80" height="80" rx="16" class="alert ghost2"/>
+  <rect x="35" y="79" width="90" height="86" rx="16" class="alert ghost1"/>
+  <rect x="30" y="84" width="100" height="92" rx="17" class="alert"/>
+  <text x="80" y="99" text-anchor="middle" class="aTi">Allow “Pocket Log” to share</text>
+  <text x="80" y="108" text-anchor="middle" class="aTi">2 text items with ChatGPT?</text>
+  <line x1="30" y1="115" x2="130" y2="115" class="aSep"/>
+  <rect x="36" y="120" width="88" height="14" rx="7" class="pGrey"/><text x="80" y="129.4" text-anchor="middle" class="aP">Don’t Allow</text>
+  <rect x="36" y="138" width="88" height="14" rx="7" class="pBlue"/><text x="80" y="147.4" text-anchor="middle" class="aP w">Allow Once</text>
+  <rect x="36" y="156" width="88" height="14" rx="7" class="pBlue"/><text x="80" y="165.4" text-anchor="middle" class="aP w">Always Allow</text>
+  <rect x="36" y="156" width="88" height="14" rx="7" class="pPress" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.2;.22;.3;1" dur="6.5s" repeatCount="indefinite"/></rect>
+  <circle cx="104" cy="163" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;15;15" keyTimes="0;.2;.28;1" dur="6.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.19;.2;.28;1" dur="6.5s" repeatCount="indefinite"/></circle>
+  <circle cx="104" cy="163" r="4.5" class="tapDot" opacity="0"><animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;.12;.15;.22;.25;1" dur="6.5s" repeatCount="indefinite"/></circle>
 </g>
   <rect x="62" y="16" width="36" height="10.5" rx="5.25" class="island"/>
   <rect x="248" y="92" width="64" height="64" rx="16" fill="url(#aiG)" filter="url(#sh)"/>
@@ -2119,7 +2308,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
   <text x="280" y="174" text-anchor="middle" class="aiT">ChatGPT</text>
   <text x="280" y="187" text-anchor="middle" class="cap">via Apple</text>
 </svg>
-      <p class="flowCap">First time, tap <b>Always Allow</b>. After that, only these three things go to ChatGPT.</p>
+      <p class="flowCap">The first few runs, your iPhone asks a few times (speech, Scriptable, ChatGPT). Tap <b>Allow</b> or <b>Always Allow</b> each time. After that, only these three things go to ChatGPT.</p>
     </div>
     <div class="g-label">Your ChatGPT limits</div>
     <div class="opts">

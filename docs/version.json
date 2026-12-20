@@ -1,14 +1,14 @@
 {
-  "version": "0.1.45",
+  "version": "0.1.46",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Money Manager steps shown on iPhone screens",
+    "Permission pop-ups drawn like the real ones",
+    "Fields no longer slide under the close button",
     "Amounts show as 23.00, not 23",
     "Checks for updates each time you open Settings",
-    "Pop-up corners follow the screen's curve",
-    "Title level with the top buttons",
-    "Smooth transitions in reviews",
-    "Calmer ChatGPT options, with a Settings shortcut"
+    "Pop-up corners follow the screen's curve"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
