@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.77"
+const VERSION = "0.1.78"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1780,8 +1780,23 @@ function settingsUI(state) {
     box.querySelectorAll("[data-del]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); disarm(row); row.classList.toggle("armed") })
     box.querySelectorAll("[data-yes]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); row.classList.add("gone"); setTimeout(() => onDelete(+b.dataset.yes), 220) })
     box.querySelectorAll("[data-edit]").forEach(b => b.onclick = e => { e.stopPropagation(); if (box.querySelector(".mmrow.armed")) return disarm(); onEdit(+b.dataset.edit) })
-    box.querySelectorAll(".mmrow").forEach(r => r.onclick = () => { if (box.querySelector(".mmrow.armed")) return disarm(); if (onOpen) onOpen(+r.dataset.i) })
+    box.querySelectorAll(".mmrow").forEach(r => r.onclick = () => { if (Date.now() - (+r.dataset.swiped || 0) < 450) return; if (box.querySelector(".mmrow.armed")) return disarm(); if (onOpen) onOpen(+r.dataset.i) })
   }
+  // Tap anywhere else, or swipe the row right, to put Delete away; swipe a row left to show it.
+  document.addEventListener("pointerdown", e => {
+    if (e.target.closest && e.target.closest(".mmrow")) return
+    document.querySelectorAll(".mmrow.armed").forEach(r => r.classList.remove("armed"))
+  }, true)
+  let rowSw = null
+  document.addEventListener("touchstart", e => { const r = e.target.closest && e.target.closest(".mmrow"); if (!r || !r.querySelector("[data-del]")) return; const t = e.touches[0]; rowSw = { r, x: t.clientX, y: t.clientY } }, { passive: true })
+  document.addEventListener("touchend", e => {
+    if (!rowSw) return
+    const t = e.changedTouches[0], dx = t.clientX - rowSw.x, dy = t.clientY - rowSw.y, r = rowSw.r; rowSw = null
+    if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * 0.8) return
+    r.dataset.swiped = Date.now()
+    if (dx < 0) { document.querySelectorAll(".mmrow.armed").forEach(o => { if (o !== r) o.classList.remove("armed") }); r.classList.add("armed") }
+    else r.classList.remove("armed")
+  }, { passive: true })
   // Edit page (like Money Manager's): one name field, plus the parent category for a subcategory
   let renCtx = null
   function openRename(o) {
