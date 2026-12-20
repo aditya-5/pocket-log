@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.27"
+const VERSION = "0.1.28"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1789,8 +1789,8 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <div class="g-wrap">
     <h1 class="g-title">Set up Pocket Log</h1>
     <div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.
-      <ol style="padding-left:20px;margin:10px 0 0;line-height:1.5"><li>In Money Manager: Settings → Backup → export the backup to your email.</li><li>Open that email, tap the attachment → Save to Files.</li><li>Tap below and choose that file.</li></ol>
-      <button class="g-btn wide" id="freshPick">Choose backup file</button>
+      <ol style="padding-left:20px;margin:10px 0 0;line-height:1.5"><li>Money Manager → Settings → Backup → <b>Export backup files to e-mail</b>.</li><li>Open the email, tap the <b>.mmbak</b> attachment → Save to Files.</li><li>Tap below and choose that file.</li></ol>
+      <button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button>
     </div>
   </div>
 </section>
@@ -1872,7 +1872,7 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <b>Choose your Money Manager backup</b>
   <p>Next, pick the <b>.mmbak</b> file you emailed yourself from Money Manager and saved to Files.</p>
   <p class="pickHow">Money Manager → Settings → Backup → Export backup files to e-mail</p>
-  <button class="g-btn wide fill" id="pickGo">Choose backup file</button><button class="g-btn wide" id="pickNo">Cancel</button>
+  <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button>
 </div></div>
 <div id="toast" hidden></div>
 </body></html>`
@@ -2002,8 +2002,8 @@ async function openSettings(pending) {
 async function setup() {
   const a = new Alert()
   a.title = "Import your Money Manager settings"
-  a.message = "Note: nothing leaves your device. Full privacy.\n\n1. In Money Manager, go to Settings → Backup and export the backup file to your email.\n2. Open that email, tap the attachment → Save to Files.\n3. Choose that file next."
-  a.addAction("Choose backup file"); a.addAction("Set up manually"); a.addCancelAction("Cancel")
+  a.message = "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
+  a.addAction("Choose backup file (.mmbak)"); a.addAction("Set up manually"); a.addCancelAction("Cancel")
   const c = await a.presentAlert()
   if (c === 0) {
     let x
