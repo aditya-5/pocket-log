@@ -1,5 +1,5 @@
 {
-  "version": "0.1.11",
+  "version": "0.1.12",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Money Manager look is back. The share guide shows realistic example screens, including the Save window."
+  "notes": "Money Manager look is back, realistic share guide, folder icon for importing a new backup."
 }
