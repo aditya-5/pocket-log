@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.43"
+const VERSION = "0.1.44"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1971,10 +1971,10 @@ body{min-height:100vh;box-sizing:border-box}
 .exS figcaption{font-size:14px;margin-top:14px}
 .g-sheet.pick:has(.ex) .pickIc{display:none}
 .g-fold>summary,.g-fold>summary .g-txt{font-weight:400}
-body{padding-top:max(110px,calc(env(safe-area-inset-top) + 57px))}
-body:has(#settings:not([hidden])),body:has(#prefs:not([hidden])){padding-top:max(50px,calc(env(safe-area-inset-top) - 2px))}
+body{padding-top:max(60px,env(safe-area-inset-top))}
+body:has(#settings:not([hidden])),body:has(#prefs:not([hidden])){padding-top:max(50px,calc(env(safe-area-inset-top) - 57px))}
 .g-scrim{padding:0 8px 8px}
-.g-sheet{border-radius:34px 34px 46px 46px;padding:22px 18px 24px}
+.g-sheet{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
 .opts{padding:4px 16px 16px;display:flex;flex-direction:column;gap:10px}
 .opt{border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px}
 .opt.on{border-color:#ffc9bf;background:#fff8f6}
