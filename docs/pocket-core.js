@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.49"
+const VERSION = "0.1.50"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1322,8 +1322,8 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exShRow span.hl{color:#ff573d;font-weight:600}.exShRow span.hl i{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d;animation:exRing 1.6s ease-in-out infinite}
 #tip .ex{margin:8px -14px 6px}
 
-#tipWrap{padding:0 8px 8px}
-#tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
+#tipWrap{padding:0 10px 10px}
+#tip{border-radius:16px;padding:20px 18px 16px}
 .exPh.exMMs{background:#e9e9ee}
 .exMMSheet{position:absolute;left:0;right:0;top:58px;bottom:0;background:#fff;border-radius:34px 34px 0 0;overflow:hidden}
 .exMMSheet .exSvBar{padding:16px 18px}
@@ -2299,6 +2299,8 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .hA i{display:grid;place-items:center;width:64px;height:64px;border-radius:15px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.25)}
 .hA b{font-weight:500;font-size:12.5px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .hDock{position:absolute;left:14px;right:14px;bottom:20px;padding:14px 16px;border-radius:38px;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}
+.g-scrim{padding:0 10px 10px}
+.g-sheet{border-radius:16px;padding:22px 18px 18px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
