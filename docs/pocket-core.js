@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.55"
+const VERSION = "0.1.56"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -370,7 +370,7 @@ async function readBackupFile() {
 function runUI(s,cfg,makeFile,classic=false){
  if(cfg.home){
   const de=document.documentElement,b=document.body;de.classList.add("sheet")
-  const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.appendChild(cap)
+  const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.appendChild(cap);const fill=document.createElement("div");fill.id="sheetFill";b.insertBefore(fill,b.firstChild);const gh=document.createElement("div");gh.id="sheetGhost";b.appendChild(gh)
   let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .32s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100%)";setTimeout(()=>{window.pcHome="1"},300)}
   cap.onclick=close
   let y0=null,dy=0
@@ -1333,15 +1333,19 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exMMSheet .exSvBody{background:#f2f2f7;padding:22px 20px 90px;font-size:17px}
 .exEntN{padding:14px 16px;font-size:17px;border-bottom:1px solid #eee}
 .exLn{padding:14px 16px;font-size:15px;line-height:1.35;border-bottom:1px solid #eee;color:#111}
-html.sheet{background:#d6d6db}
+html.sheet{background:#d1d1d6}
 @media(prefers-color-scheme:dark){html.sheet{background:#000}}
-html.sheet body{animation:sheetUp .48s cubic-bezier(.2,.9,.2,1);padding-top:calc(max(60px,env(safe-area-inset-top)) + 26px)}
-html.sheet body::before{background:#d6d6db;height:max(60px,env(safe-area-inset-top))}
+#sheetGhost{position:fixed;top:calc(max(44px,calc(env(safe-area-inset-top) - 44px)) - 9px);left:16px;right:16px;height:40px;background:#e9e9ee;border-radius:16px 16px 0 0;z-index:20}
+@media(prefers-color-scheme:dark){#sheetGhost{background:#2c2c2e}}
+html.sheet body{padding-top:calc(max(60px,env(safe-area-inset-top)) + 10px);position:relative;z-index:1;min-height:100vh;min-height:100dvh;box-sizing:border-box;background:transparent;animation:sheetUp .5s cubic-bezier(.2,.9,.2,1)}
+html.sheet body::before{background:#d1d1d6;height:max(44px,calc(env(safe-area-inset-top) - 44px))}
 @media(prefers-color-scheme:dark){html.sheet body::before{background:#000}}
+html.sheet body{box-shadow:none}
+#sheetFill{position:fixed;left:0;right:0;bottom:0;top:max(44px,calc(env(safe-area-inset-top) - 44px));background:var(--bg,#fff);border-radius:20px 20px 0 0;z-index:-1}
+#sheetCap{position:fixed;left:0;right:0;top:max(44px,calc(env(safe-area-inset-top) - 44px));height:calc(max(60px,env(safe-area-inset-top)) - max(44px,calc(env(safe-area-inset-top) - 44px)));margin:0 auto;border:0;padding:0;background:var(--bg,#fff);border-radius:20px 20px 0 0;z-index:21;display:block;-webkit-tap-highlight-color:transparent;touch-action:none}
+#sheetCap i{position:absolute;left:50%;top:7px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#c7c7cc}
 @keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
-#sheetCap{position:fixed;left:0;right:0;top:max(60px,env(safe-area-inset-top));height:26px;margin:0 auto;max-width:560px;border:0;padding:0;background:var(--bg,#fff);border-radius:12px 12px 0 0;z-index:21;display:grid;place-items:center;-webkit-tap-highlight-color:transparent;touch-action:none}
-#sheetCap i{width:38px;height:5px;border-radius:3px;background:#c7c7cc}
-html.sheet{scroll-padding-top:calc(max(60px,env(safe-area-inset-top)) + 38px)}
+html.sheet{scroll-padding-top:calc(max(60px,env(safe-area-inset-top)) + 12px)}
 #tipWrap{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
 #tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
 </style></head><body>
@@ -1481,7 +1485,7 @@ function settingsUI(state) {
   // No page scrolling (or scroll bar) on Home and Settings when everything fits
   function fitLock() {
     const h = document.documentElement; h.classList.remove("lock")
-    if (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1) h.classList.add("lock")
+    if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
   }
   addEventListener("resize", fitLock)
   // iPhone-style confirmation sheet: action first, Cancel last.
@@ -1551,7 +1555,7 @@ function settingsUI(state) {
     if (!list || !list.length) { box.innerHTML = ""; return }
     box.innerHTML = '<details class="g-list g-drafts"' + (draftsOpen ? " open" : "") + '><summary class="g-row"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Unfinished reviews<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></summary><div class="g-dscroll">' +
       list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete review">' + ICON.trash + '</button></div>').join("") + '</div></details>'
-    const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(120, room) + "px" }
+    const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(64, room) + "px"; scrollTo(0, 0) }
     box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open; if (draftsOpen) requestAnimationFrame(fitList) }
     if (draftsOpen) requestAnimationFrame(fitList)
     box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.body.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 200) })
@@ -1749,7 +1753,7 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
-  if (state.fromSheet) { document.body.classList.add("toSheet", "noAnim"); requestAnimationFrame(() => requestAnimationFrame(() => { document.body.classList.remove("noAnim"); document.body.classList.remove("toSheet") })) }
+  if (state.fromSheet) { document.body.classList.add("toSheet", "noAnim"); setTimeout(() => { document.body.classList.remove("noAnim"); void document.body.offsetWidth; document.body.classList.remove("toSheet") }, 30) }
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
 
@@ -2395,9 +2399,12 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 body:not(:has(#settings:not([hidden]))) #clipBar{display:none}
 .g-clipGo{color:var(--accent);font-size:24px;line-height:1;padding:0 4px}
 .g-dscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-body::after{content:"";position:fixed;inset:0;background:#d6d6db;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:100}
+body::after{content:"";position:fixed;inset:0;background:#d1d1d6;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:100}
 @media(prefers-color-scheme:dark){body::after{background:#000}}
-body.toSheet::after{opacity:1}body.noAnim::after{transition:none}
+body.toSheet::after{opacity:1}
+#settings{transition:transform .22s ease,border-radius .22s ease}
+body.toSheet #settings{transform:scale(.94);border-radius:16px;overflow:hidden}
+body.noAnim #settings{transition:none}body.noAnim::after{transition:none}
 </style></head><body>
 
 <section id="check" class="g" hidden>
