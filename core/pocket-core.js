@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.31"
+const VERSION = "0.1.32"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1783,6 +1783,19 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .flow .avBg{fill:var(--accent);stroke:var(--bg);stroke-width:1.5}.flow .av{fill:none;stroke:#fff;stroke-width:1.3}
 .flow.ill{max-width:400px}
 @media(prefers-color-scheme:dark){.flow .alert{fill:#2c2c2e}.flow .aTi{fill:#f2f2f7}.flow .aSep{stroke:#3a3a3c}.flow .aHl{fill:#10304f}}
+.flowCap{text-align:center;color:var(--muted);font-size:13px;line-height:1.4;margin:10px 12px 0}
+.flowCap b{color:var(--ink)}
+.cmp{padding:6px 16px 14px;border-bottom:1px solid var(--line)}
+.cmpH,.cmpR{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;align-items:center}
+.cmpH{padding:10px 0 8px}
+.cmpH b{display:block;font-size:14px}
+.cmpH small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+.cmpH .on b{color:var(--accent)}
+.cmpR{padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.cmpR span:first-child{color:var(--muted);font-size:13px}
+.cmpR .on{font-weight:600}
+.cmpN{color:#aeaeb2}
+.cmpNote{margin:8px 0 0;font-size:11.5px;color:var(--muted);text-align:center}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1838,17 +1851,16 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Privacy</h1><span></span></header>
   <div class="g-wrap">
     <div class="flowCard">
-      <svg class="flow" viewBox="0 0 340 266" role="img" aria-label="What you said, account and category names and matching rules go to ChatGPT. Your backup and past spending stay on your iPhone.">
+      <svg class="flow" viewBox="0 0 340 266" role="img" aria-label="Tap Always Allow when asked. Then only what you said, account names and matching rules go to ChatGPT. Your backup and past spending stay on your iPhone.">
   <defs><linearGradient id="aiG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
   <linearGradient id="frG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
   <filter id="sh" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".16"/></filter></defs>
   <rect x="17.5" y="50" width="2.5" height="12" rx="1.2" class="btn"/><rect x="17.5" y="72" width="2.5" height="22" rx="1.2" class="btn"/><rect x="17.5" y="100" width="2.5" height="22" rx="1.2" class="btn"/><rect x="140" y="80" width="2.5" height="34" rx="1.2" class="btn"/>
   <rect x="20" y="6" width="120" height="252" rx="24" fill="url(#frG)" filter="url(#sh)"/>
   <rect x="24" y="10" width="112" height="244" rx="20.5" class="screen"/>
-  <rect x="62" y="16" width="36" height="10.5" rx="5.25" class="island"/>
   <text x="38" y="24.5" class="sb">9:41</text>
   <g class="sbI" transform="translate(106 18.5)"><rect x="0" y="3.5" width="1.6" height="2.5" rx=".4"/><rect x="2.4" y="2.3" width="1.6" height="3.7" rx=".4"/><rect x="4.8" y="1" width="1.6" height="5" rx=".4"/><rect x="9" y="1" width="9" height="5" rx="1.4" class="bat"/><rect x="10.2" y="2.2" width="6" height="2.6" rx=".6"/></g>
-  <text x="30" y="54" class="ttl">Privacy</text>
+  <text x="30" y="54" class="ttl">Pocket Log</text>
   <text x="32" y="74" class="sec">SENT TO CHATGPT</text>
   <rect x="28" y="80" width="104" height="74" rx="9" class="grp"/>
   <g transform="translate(36 94)"><rect x="-6" y="-6" width="12" height="12" rx="3" class="iOut"/><g transform="translate(-4.2 -4.2) scale(.35)" class="ri"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></g></g><text x="48" y="97.2" class="rt">What you said</text><line x1="48" y1="106" x2="124" y2="106" class="sep"/><g transform="translate(36 118)"><rect x="-6" y="-6" width="12" height="12" rx="3" class="iOut"/><g transform="translate(-4.2 -4.2) scale(.35)" class="ri"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></g></g><text x="48" y="121.2" class="rt">Account names</text><line x1="48" y1="130" x2="124" y2="130" class="sep"/><g transform="translate(36 142)"><rect x="-6" y="-6" width="12" height="12" rx="3" class="iOut"/><g transform="translate(-4.2 -4.2) scale(.35)" class="ri"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></g></g><text x="48" y="145.2" class="rt">Matching rules</text>
@@ -1856,68 +1868,37 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <rect x="28" y="184" width="104" height="48" rx="9" class="grp"/>
   <g transform="translate(36 196)"><rect x="-6" y="-6" width="12" height="12" rx="3" class="iIn"/><g transform="translate(-4.2 -4.2) scale(.35)" class="ri"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g></g><text x="48" y="199.2" class="rt">Your backup</text><line x1="48" y1="208" x2="124" y2="208" class="sep"/><g transform="translate(36 220)"><rect x="-6" y="-6" width="12" height="12" rx="3" class="iIn"/><g transform="translate(-4.2 -4.2) scale(.35)" class="ri"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></g></g><text x="48" y="223.2" class="rt">Past spending</text><g transform="translate(118 195)" class="lock"><rect x="-3.5" y="-1" width="7" height="5.5" rx="1"/><path d="M-2 -1v-1.6a2 2 0 0 1 4 0V-1"/></g><g transform="translate(118 219)" class="lock"><rect x="-3.5" y="-1" width="7" height="5.5" rx="1"/><path d="M-2 -1v-1.6a2 2 0 0 1 4 0V-1"/></g>
   <rect x="62" y="247" width="36" height="3" rx="1.5" class="home"/>
-  <path id="ln0" d="M140 94 C196 94 214 114 248 120" class="lane"/><path id="ln1" d="M140 118 C196 118 214 122 248 124" class="lane"/><path id="ln2" d="M140 142 C196 142 214 132 248 128" class="lane"/><circle r="3.2" class="pk"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="0.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="2.4s" begin="1.0s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="1.0s" repeatCount="indefinite"/></circle>
+  <path id="ln0" d="M140 94 C196 94 214 114 248 120" class="lane"/><path id="ln1" d="M140 118 C196 118 214 122 248 124" class="lane"/><path id="ln2" d="M140 142 C196 142 214 132 248 128" class="lane"/><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.36;0.58;1" calcMode="linear"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.36;0.38;0.56;0.58;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.64;0.86;1" calcMode="linear"><mpath href="#ln0"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.64;0.66;0.84;0.86;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.41;0.63;1" calcMode="linear"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.41;0.43;0.61;0.63;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.69;0.91;1" calcMode="linear"><mpath href="#ln1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.69;0.71;0.89;0.91;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.46;0.68;1" calcMode="linear"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.46;0.48;0.66;0.68;1" dur="6.5s" repeatCount="indefinite"/></circle><circle r="3.2" class="pk"><animateMotion dur="6.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.74;0.96;1" calcMode="linear"><mpath href="#ln2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.74;0.76;0.94;0.96;1" dur="6.5s" repeatCount="indefinite"/></circle>
+  <g opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.28;.33;1" dur="6.5s" repeatCount="indefinite"/>
+  <rect x="24" y="10" width="112" height="244" rx="20.5" class="dim"/>
+  <rect x="33" y="98" width="94" height="88" rx="11" class="alert"/>
+  <text x="80" y="113" text-anchor="middle" class="aTi">Allow “Pocket Log” to</text>
+  <text x="80" y="122" text-anchor="middle" class="aTi">share with ChatGPT?</text>
+  <line x1="33" y1="130" x2="127" y2="130" class="aSep"/>
+  <text x="80" y="142" text-anchor="middle" class="aBt">Allow Once</text>
+  <line x1="33" y1="149" x2="127" y2="149" class="aSep"/>
+  <rect x="33" y="149" width="94" height="18" class="aHl"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.2;.22;.3;1" dur="6.5s" repeatCount="indefinite"/></rect>
+  <text x="80" y="161" text-anchor="middle" class="aBt b">Always Allow</text>
+  <line x1="33" y1="167" x2="127" y2="167" class="aSep"/>
+  <text x="80" y="179.5" text-anchor="middle" class="aBt">Don't Allow</text>
+  <circle cx="112" cy="158" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;15;15" keyTimes="0;.2;.28;1" dur="6.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.19;.2;.28;1" dur="6.5s" repeatCount="indefinite"/></circle>
+  <circle cx="112" cy="158" r="4.5" class="tapDot" opacity="0"><animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;.12;.15;.22;.25;1" dur="6.5s" repeatCount="indefinite"/></circle>
+</g>
+  <rect x="62" y="16" width="36" height="10.5" rx="5.25" class="island"/>
   <rect x="248" y="92" width="64" height="64" rx="16" fill="url(#aiG)" filter="url(#sh)"/>
   <g transform="translate(280 124)" class="aiMark"><path d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></g>
   <text x="280" y="174" text-anchor="middle" class="aiT">ChatGPT</text>
   <text x="280" y="187" text-anchor="middle" class="cap">via Apple</text>
 </svg>
-      <div class="flowKey"><span><i class="kOut"></i>Sent to ChatGPT</span><span><i class="kIn"></i>Stays on your iPhone</span></div>
-    </div>
-    <div class="g-label">First run</div>
-    <div class="flowCard">
-      <svg class="flow ill" viewBox="0 0 340 264" role="img" aria-label="When iPhone asks to share with ChatGPT, tap Always Allow."><defs><linearGradient id="frG2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
-<linearGradient id="aiG2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
-<filter id="sh2" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".16"/></filter></defs><g transform="translate(90 0)">
-  <rect x="17.5" y="50" width="2.5" height="12" rx="1.2" class="btn"/><rect x="17.5" y="72" width="2.5" height="22" rx="1.2" class="btn"/><rect x="17.5" y="100" width="2.5" height="22" rx="1.2" class="btn"/><rect x="140" y="80" width="2.5" height="34" rx="1.2" class="btn"/>
-  <rect x="20" y="6" width="120" height="252" rx="24" fill="url(#frG2)" filter="url(#sh2)"/>
-  <rect x="24" y="10" width="112" height="244" rx="20.5" class="screen"/>
-  <rect x="24" y="10" width="112" height="244" rx="20.5" class="dimBg"/>
-  <rect x="34" y="44" width="60" height="8" rx="4" class="ghost"/><rect x="34" y="62" width="92" height="22" rx="6" class="ghost"/><rect x="34" y="90" width="92" height="22" rx="6" class="ghost"/><rect x="34" y="190" width="92" height="22" rx="6" class="ghost"/>
-  <rect x="24" y="10" width="112" height="244" rx="20.5" class="dim"/>
-  <rect x="33" y="92" width="94" height="96" rx="11" class="alert"/>
-  <text x="80" y="108" text-anchor="middle" class="aTi">Allow “Pocket Log” to</text>
-  <text x="80" y="117" text-anchor="middle" class="aTi">share with ChatGPT?</text>
-  <line x1="33" y1="126" x2="127" y2="126" class="aSep"/>
-  <text x="80" y="138" text-anchor="middle" class="aBt">Allow Once</text>
-  <line x1="33" y1="146" x2="127" y2="146" class="aSep"/>
-  <rect x="33" y="146" width="94" height="20" class="aHl"/>
-  <text x="80" y="159" text-anchor="middle" class="aBt b">Always Allow</text>
-  <line x1="33" y1="166" x2="127" y2="166" class="aSep"/>
-  <text x="80" y="180" text-anchor="middle" class="aBt">Don't Allow</text>
-  <circle cx="112" cy="156" r="6" class="tap"><animate attributeName="r" values="4;16" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".55;0" dur="1.6s" repeatCount="indefinite"/></circle>
-  <circle cx="112" cy="156" r="5" class="tapDot"><animate attributeName="r" values="5;4;5" dur="1.6s" repeatCount="indefinite"/></circle>
-  <rect x="62" y="16" width="36" height="10.5" rx="5.25" class="island"/>
-  <text x="38" y="24.5" class="sb">9:41</text>
-  <g class="sbI" transform="translate(106 18.5)"><rect x="0" y="3.5" width="1.6" height="2.5" rx=".4"/><rect x="2.4" y="2.3" width="1.6" height="3.7" rx=".4"/><rect x="4.8" y="1" width="1.6" height="5" rx=".4"/><rect x="9" y="1" width="9" height="5" rx="1.4" class="bat"/><rect x="10.2" y="2.2" width="6" height="2.6" rx=".6"/></g>
-  <rect x="62" y="247" width="36" height="3" rx="1.5" class="home"/>
-</g></svg>
-      <div class="flowKey"><span>Tap <b style="color:var(--ink)">Always Allow</b>. Your iPhone asks once per shortcut.</span></div>
+      <p class="flowCap">First time, tap <b>Always Allow</b>. After that, only these three things go to ChatGPT.</p>
     </div>
     <div class="g-label">Your ChatGPT limits</div>
-    <div class="flowCard">
-      <svg class="flow ill" viewBox="0 0 340 162" role="img" aria-label="No account: free daily use, not stored by OpenAI. Signed in: your plan's higher limits, saved in your ChatGPT history.">
-  <defs><linearGradient id="aiG3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs>
-  <rect x="12" y="8" width="152" height="146" rx="14" class="pc"/>
-  <rect x="26" y="22" width="32" height="32" rx="9" fill="url(#aiG3)"/>
-  <g transform="translate(42 38) scale(.55)" class="aiMark"><path d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></g>
-  
-  <text x="26" y="76" class="pT">No account</text>
-  <text x="26" y="92" class="pS">Free daily use</text>
-  <rect x="26" y="102" width="124" height="7" rx="3.5" class="trk"/>
-  <rect x="26" y="102" width="47" height="7" rx="3.5" class="fill"><animate attributeName="width" values="0;47" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>
-  <text x="26" y="128" class="pS">Not stored by OpenAI</text>
-  <rect x="176" y="8" width="152" height="146" rx="14" class="pc"/>
-  <rect x="190" y="22" width="32" height="32" rx="9" fill="url(#aiG3)"/>
-  <g transform="translate(206 38) scale(.55)" class="aiMark"><path d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></g>
-  <circle cx="220" cy="44" r="7" class="avBg"/><circle cx="220" cy="42" r="2.4" class="av"/><path d="M215.5 48.5a4.5 4 0 0 1 9 0" class="av"/>
-  <text x="190" y="76" class="pT">Signed in</text>
-  <text x="190" y="92" class="pS">Your plan's limits</text>
-  <rect x="190" y="102" width="124" height="7" rx="3.5" class="trk"/>
-  <rect x="190" y="102" width="107" height="7" rx="3.5" class="fill hi"><animate attributeName="width" values="0;107" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>
-  <text x="190" y="128" class="pS">Saved in your history</text>
-</svg>
-      <div class="flowKey"><span>Apple doesn't publish the exact limits.</span></div>
+    <div class="cmp">
+      <div class="cmpH"><span></span><span><b>No account</b><small>Built into iPhone</small></span><span class="on"><b>Signed in</b><small>Your ChatGPT plan</small></span></div>
+      <div class="cmpR"><span>Cost</span><span>Free</span><span class="on">Your plan</span></div>
+      <div class="cmpR"><span>Daily limit</span><span>Basic</span><span class="on">Higher</span></div>
+      <div class="cmpR"><span>Kept by OpenAI</span><span><span class="cmpN">–</span></span><span class="on">In your history</span></div>
+      <p class="cmpNote">Apple doesn't publish exact limits.</p>
     </div>
     <div class="g-list">
       <button class="g-row" id="openIosSettings"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></span><div class="g-txt">Open Settings<small>Then Siri → ChatGPT</small></div><span class="g-chev"></span></button></div>

@@ -1,14 +1,13 @@
 {
-  "version": "0.1.31",
+  "version": "0.1.32",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
     "Reviews open inside Pocket Log, with ‹ Home to go back",
-    "Illustrations for Always Allow and ChatGPT limits",
-    "Redrawn Privacy illustration",
-    "Setup names the .mmbak backup file",
-    "Privacy page shows what is sent, as an animation",
-    "Fixes the review screen sitting under the close button"
+    "One animated Privacy illustration, including Always Allow",
+    "Clear comparison of ChatGPT limits",
+    "Get shortcut opens the Shortcuts app directly",
+    "Setup names the .mmbak backup file"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
