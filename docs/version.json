@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Home page: Siri and AI-chat cards side by side, ChatGPT & permissions guide, unfinished reviews fold away."
+  "notes": "Updates are now checked automatically when you open Pocket Core. Tap Update when one is ready."
 }

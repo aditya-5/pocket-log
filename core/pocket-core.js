@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.5"
+const VERSION = "0.1.6"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1066,7 +1066,7 @@ function settingsUI(state) {
     document.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => send("resume", b.dataset.draft))
   }
   renderDrafts(state.drafts)
-  $("checkUpdate").onclick = () => send("checkUpdate")
+  $("installUpdate").onclick = () => send("installUpdate")
   document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show("settings") })
 
   // ---- Your AI: note style ----
@@ -1201,6 +1201,11 @@ function settingsUI(state) {
   window.reply = msg => {
     if (msg.toast) toast(msg.toast)
     if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.update) {
+      const u = msg.update, btn = $("installUpdate")
+      if (u.version) { btn.hidden = false; btn.textContent = "Update to " + u.version; $("updateNote").textContent = "A new version is ready. Your data is kept." }
+      else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
+    }
     if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
     if (msg.settings) { S = msg.settings; R = msg.rules || R; W = msg.watching || W; info = Object.assign(info, msg.info || {}); renderSettings(); show("settings") }
   }
@@ -1292,6 +1297,7 @@ details.drafts>summary{padding:14px 16px;font-size:15px;list-style:none;cursor:p
 details.drafts>summary::after{content:'›';color:var(--muted);transition:transform .2s}
 details.drafts[open]>summary::after{transform:rotate(90deg)}
 details.drafts>summary small{color:var(--muted);margin-left:4px;flex:1}
+.mmbtn.small{flex:none;padding:7px 12px;font-size:14px;background:var(--accent);color:#fff;border-color:var(--accent)}
 h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 </style></head><body>
@@ -1326,7 +1332,7 @@ h2.sub{background:var(--bg);padding-top:12px}
   <p class="hint">Refresh reads a new Money Manager backup. Recommended: names must match Money Manager exactly, or the import will be rejected.</p>
   <button class="item chev" id="openStyle"><div>Note style<br><small id="noteSummary"></small></div></button>
   <button class="item chev" id="openLearned"><div>What I've learned<br><small id="learnSummary"></small></div></button>
-  <div class="item"><div><span id="version"></span><br><small>Your settings, rules and drafts are kept when updating</small></div><button class="link" id="checkUpdate">Check</button></div>
+  <div class="item"><div><span id="version"></span><br><small id="updateNote">Checking for updates…</small></div><button class="mmbtn small" id="installUpdate" hidden>Update</button></div>
 </section>
 
 <section id="about" hidden>
@@ -1456,10 +1462,15 @@ async function openSettings(pending) {
   let done = false, waiting = pending
   const view = web.present(true).then(() => { done = true })
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
-  let lastReq = ""
+  let lastReq = "", update = null, updateSent = false
+  const updateCheck = pending ? null : latestUpdate().then(v => { update = v; return true })
   while (!done) {
     await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
     if (done) break
+    if (updateCheck && !updateSent && (await Promise.race([updateCheck, Promise.resolve(false)]))) {
+      updateSent = true
+      await reply({ update: update ? { version: update.version } : update === null ? "none" : "offline" })
+    }
     const raw = await web.evaluateJavaScript("window.req||''")
     if (!raw || raw === lastReq) continue
     lastReq = raw
@@ -1496,8 +1507,8 @@ async function openSettings(pending) {
         await reply({ drafts: listDrafts() })
       } else if (action === "getShortcut") {
         Safari.open(SHORTCUT_URL)
-      } else if (action === "checkUpdate") {
-        await reply({ toast: await checkForUpdate(true) })
+      } else if (action === "installUpdate") {
+        if (update) await reply({ toast: await installUpdate(update) })
       }
     } catch (e) { await reply({ toast: "Error: " + (e.message || e) }) }
   }
@@ -1527,12 +1538,16 @@ async function setup() {
 }
 
 // ---- Updates ----
-async function checkForUpdate(interactive) {
-  let v
-  try { const r = new Request(UPDATE_URL + "?t=" + Date.now()); r.timeoutInterval = 10; v = await r.loadJSON() } catch (e) { return "Couldn't check for updates" }
-  const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
-  if (!v || !v.version || !newer(v.version, VERSION)) return "Up to date (" + VERSION + ")"
-  if (!interactive) return "Update available: " + v.version
+// Newest published version, or null when up to date / offline.
+async function latestUpdate() {
+  try {
+    const r = new Request(UPDATE_URL + "?t=" + Date.now()); r.timeoutInterval = 10
+    const v = await r.loadJSON()
+    const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
+    return v && v.version && v.url && newer(v.version, VERSION) ? v : null
+  } catch (e) { return undefined }
+}
+async function installUpdate(v) {
   const c = await ask("Update to " + v.version + "?", ["Update"], (v.notes || "") + "\n\nYour settings, rules and drafts are kept. The current version is saved as a backup.")
   if (c !== 0) return "Update skipped"
   const code = await new Request(v.url + "?t=" + Date.now()).loadString()
