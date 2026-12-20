@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.16"
+const VERSION = "0.1.17"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1217,14 +1217,12 @@ function settingsUI(state) {
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
     $("lastUpdated").innerHTML = (S.source === "backup" ? "Updated " + fmtDate(S.updated) : "Set up manually") + ' · ' + esc(S.base) + ' · ' + S.accounts.length + ' accounts · ' + k + ' categories'
-    $("noteSummary").textContent = (S.ai.noteExamples || []).slice(0, 3).map(x => "“" + x + "”").join(", ") || "Not set"
-    $("learnSummary").textContent = R.length + " working rules · " + W.length + " watching"
+    $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
     $("refresh").innerHTML = ICON.importFile; $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
   }
   $("refresh").onclick = () => send("refresh")
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
-  $("openStyle").onclick = () => { $("examples").value = (S.ai.noteExamples || []).join("\n"); show("style") }
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
   $("getShortcut").onclick = () => send("getShortcut")
@@ -1257,7 +1255,7 @@ function settingsUI(state) {
   // ---- Your AI: note style ----
   $("saveStyle").onclick = () => {
     S.ai.noteExamples = $("examples").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 12)
-    send("saveSettings", S); renderSettings(); show("settings")
+    send("saveSettings", S); renderSettings(); renderLearned(); toast("Note style saved")
   }
 
   // ---- What I've learned ----
@@ -1265,6 +1263,7 @@ function settingsUI(state) {
     const q = ($("ruleSearch").value || "").toLowerCase()
     const list = R.filter(r => !q || r.key.includes(q) || r.category.toLowerCase().includes(q))
     $("ruleCount").textContent = R.length
+    $("examples").value = (S.ai.noteExamples || []).join("\n"); $("styleCount").textContent = (S.ai.noteExamples || []).length
     $("rules").innerHTML = list.slice(0, 80).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
       '<small>' + r.catCount + ' of ' + r.n + (r.account ? ' · ' + esc(r.account) : "") + '</small></div><button class="g-icon-btn danger" data-key="' + esc(r.key) + '" aria-label="Delete rule">' + ICON.trash + '</button></div>').join("") +
       (list.length > 80 ? '<div class="g-row"><small>' + (list.length - 80) + ' more. Search to find one.</small></div>' : "") || '<div class="g-row"><small>No rules yet.</small></div>'
@@ -1586,6 +1585,7 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 #updList li::before{content:"";position:absolute;left:4px;top:15px;width:12px;height:7px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg)}
 .updKeep{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 14px}
 .g-sheet.upd .g-btn{margin-top:8px}
+#examples{width:100%;min-height:130px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:15px;background:var(--bg);color:var(--ink)}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1616,7 +1616,6 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
     <div class="g-label">Settings</div>
     <div class="g-list">
       <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
-      <button class="g-row" id="openStyle"><span class="g-ic purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /> <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></svg></span><div class="g-txt">Note style<small id="noteSummary"></small></div><span class="g-chev"></span></button>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
       <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and reviews</small></div></button>
@@ -1654,18 +1653,12 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
   </div>
 </section>
 
-<section id="style" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Note style</h1><button class="g-btn small" id="saveStyle">Save</button></header>
-  <div class="g-wrap">
-    <p class="g-hint" style="margin:0 6px 10px">Examples of how you write notes, one per line. Your AI copies this style.</p>
-    <div class="g-tile g-pad"><textarea id="examples"></textarea></div>
-  </div>
-</section>
 
 <section id="learned" class="g" hidden>
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
-    <p class="g-hint" style="margin:0 6px 12px">Learned from your entries and corrections. These are hints for your AI; what you say always wins.</p>
+    <p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><textarea id="examples"></textarea><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
     <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><input class="g-search" id="ruleSearch" placeholder="Search"></div><div id="rules"></div></details>
     <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching"></div></details>
     <button class="g-btn wide danger" id="resetLearning">Reset everything learned</button>

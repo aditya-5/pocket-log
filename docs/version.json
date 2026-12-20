@@ -1,8 +1,9 @@
 {
-  "version": "0.1.16",
+  "version": "0.1.17",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Easier steps for your own AI chat, clearer messages and a nicer update screen.",
   "changes": [
+    "Note style now lives in What I've learned",
     "Your own AI chat now walks you through each step",
     "Clearer message when what you paste isn't a batch",
     "Nicer pop-ups for copying and updating",
