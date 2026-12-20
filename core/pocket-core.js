@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.47"
+const VERSION = "0.1.48"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1322,6 +1322,9 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exShRow span.hl{color:#ff573d;font-weight:600}.exShRow span.hl i{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d;animation:exRing 1.6s ease-in-out infinite}
 #tip .ex{margin:8px -14px 6px}
 
+#tipWrap{padding:0 8px 8px}
+#tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
+#tip .primary{border-radius:999px;height:50px}
 </style></head><body>
 
 <main id="main"><div id="form">
@@ -2215,6 +2218,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .flow .aP{font-size:6.8px;font-weight:500;fill:#111}.flow .aP.w{fill:#fff}
 @media(prefers-color-scheme:dark){.alert{fill:rgba(58,58,62,.97)}.pGrey{fill:#636366}.flow .aP{fill:#f2f2f7}.flow .aP.w{fill:#fff}}
 #settings .g-title,#prefs .g-title{margin-bottom:8px}
+.g-sheet .g-btn,.g-sheet .g-btn.wide{border-radius:999px;height:50px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
