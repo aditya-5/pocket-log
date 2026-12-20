@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.35"
+const VERSION = "0.1.36"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1206,7 +1206,28 @@ function settingsUI(state) {
     document.querySelectorAll("[data-back]").forEach(b => { b.textContent = "‹ " + (TAB === "prefs" ? "Settings" : "Home") })
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
     window.scrollTo(0, 0)
+    if (typeof fitLock === "function") requestAnimationFrame(fitLock)
   }
+  // Export guide: swipeable steps that play on their own until touched
+  function initEx(root) {
+    const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
+    let cur = 0, held = false
+    const mark = i => { cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)) }
+    const go = i => { const f = figs[i]; tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" }) }
+    tr.addEventListener("scroll", () => { const mid = tr.scrollLeft + tr.clientWidth / 2; let b = 0, bd = 1e9; figs.forEach((f, j) => { const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid); if (d < bd) { bd = d; b = j } }); if (b !== cur) mark(b) }, { passive: true })
+    tr.addEventListener("touchstart", () => { held = true }, { passive: true })
+    dots.forEach((d, j) => d.onclick = () => { held = true; go(j) })
+    figs.forEach((f, j) => f.onclick = () => { held = true; go(j) })
+    mark(0)
+    setInterval(() => { if (!held && root.offsetParent) go((cur + 1) % figs.length) }, 3000)
+  }
+  document.querySelectorAll(".ex").forEach(initEx)
+  // No page scrolling (or scroll bar) on Home and Settings when everything fits
+  function fitLock() {
+    const h = document.documentElement; h.classList.remove("lock")
+    if (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1) h.classList.add("lock")
+  }
+  addEventListener("resize", fitLock)
   // iPhone-style confirmation sheet: action first, Cancel last.
   function confirmSheet(title, msg, label, onYes) {
     $("sheetTitle").textContent = title; $("sheetMsg").textContent = msg; $("sheetYes").textContent = label
@@ -1829,6 +1850,78 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .flow .xL{font-size:10px;fill:var(--muted)}
 .g-sheet.pick .flow.exp{margin:4px 0 6px}
 @media(prefers-color-scheme:dark){.flow .xHl{fill:#4a2620}.flow .att{fill:#3a1f1a;stroke:#6b3328}}
+.ex{margin:6px -16px 4px}
+.exTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 18% 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.exTrack::-webkit-scrollbar{display:none}
+.exS{flex:none;width:64%;margin:0;scroll-snap-align:center;transition:opacity .3s,transform .3s}
+.exS:not(.on){opacity:.45;transform:scale(.94)}
+.exScr{height:232px;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6,0 6px 16px -8px rgba(0,0,0,.25);color:#111;font-size:10px;text-align:left;position:relative}
+.exS figcaption{display:flex;gap:6px;align-items:flex-start;justify-content:center;font-size:12.5px;line-height:1.3;margin-top:9px;color:var(--ink);text-align:left}
+.exN{flex:none;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.exDots{display:flex;justify-content:center;gap:5px;margin-top:2px}
+.exDots i{width:5px;height:5px;border-radius:3px;background:#d1d1d6;transition:all .3s}
+.exDots i.on{width:14px;background:var(--accent)}
+.exSb{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 2px;font-size:9px}
+.exSb span{display:flex;gap:3px;align-items:center}.exBat{width:14px;height:7px;border-radius:2px;background:#111}
+.exNav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;font-size:11px}
+.exNav>span:last-child{justify-self:end}.exG{color:#8e8e93;font-size:9px}
+.exBack{display:flex;align-items:center;font-size:9.5px}
+.exStrip{background:#f6f6f8;color:#8e8e93;font-size:9px;padding:5px 10px;border-bottom:1px solid #eee}
+.exRow{display:flex;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #f2f2f2;color:#111}
+.exRow svg{color:#8e8e93;flex:none}.exRow small{display:block;color:#8e8e93;font-size:8.5px}.exRow em{font-style:normal;color:#ff573d;font-size:8.5px}
+.hl.exRow,.exRow.hl{background:rgba(255,87,61,.12);color:#ff573d;font-weight:600;animation:exPulse 1.6s ease-in-out infinite}
+@keyframes exPulse{50%{background:rgba(255,87,61,.22)}}
+.exTabs{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:5px 0 8px;border-top:1px solid #eee;background:#fafafa;font-size:7.5px;color:#8e8e93}
+.exTabs span{display:flex;flex-direction:column;align-items:center;gap:1px}.exTabs .on{color:#ff573d}
+.exTop{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
+.exCirc{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 .5px #d1d1d6,0 1px 3px rgba(0,0,0,.12);background:#fff}
+.exCirc.hl{background:#ff573d;box-shadow:0 0 0 3px rgba(255,87,61,.25);animation:exRing 1.6s ease-in-out infinite}
+@keyframes exRing{50%{box-shadow:0 0 0 6px rgba(255,87,61,.18)}}
+.exH1{font-size:15px;font-weight:800;padding:6px 10px 4px;letter-spacing:-.2px}
+.exField{margin:0 10px;padding:6px 0;border-bottom:1px solid #eee;color:#8e8e93;font-size:9px}
+.exInk{color:#111}.exMe{color:#111;font-weight:500}
+.exAtt{margin:12px 10px;width:84px;border:1px solid #d1d1d6;border-radius:10px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8px;color:#555}
+.exAtt small{font-size:7.5px;color:#8e8e93}
+.exDoc{display:inline-grid;place-items:center;width:16px;height:20px;background:#f2f2f2;border-radius:2px;box-shadow:0 0 0 .5px #d1d1d6;flex:none}
+.exDoc i{width:9px;height:7px;border-radius:2px;background:#e5533d}
+.exPill{display:flex;gap:8px;padding:5px 9px;border-radius:999px;box-shadow:0 0 0 .5px #d1d1d6;background:#fff}
+.exH2{font-size:12px;padding:6px 10px}.exH2 em{font-style:normal;font-size:8px;background:#dfe7fb;color:#1a4fb3;border-radius:3px;padding:1px 4px;vertical-align:2px}
+.exMail{margin:0 6px;background:#fff;border-radius:10px;padding:8px;box-shadow:0 0 0 .5px #e5e5ea}
+.exScr:has(.exMail){background:#eef1f7}
+.exFrom{display:flex;gap:6px;align-items:center}.exFrom i{width:20px;height:20px;border-radius:50%;background:#7b3fb3;color:#fff;font-style:normal;display:grid;place-items:center;font-size:10px}
+.exFrom small{color:#666;font-size:8px;margin-left:3px}.exFrom small+small{display:block;margin:0}
+.exMail p{margin:12px 0 8px;font-size:9.5px}
+.exChip{width:96px;background:#f1f1f1;border-radius:7px;padding:7px;font-size:8.5px}
+.exChip small{display:flex;gap:4px;align-items:center;margin-top:8px;color:#555}
+.exChip.hl{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+.exShare{margin:8px 6px;background:#f7f7f7;border-radius:16px;padding:8px;box-shadow:0 2px 10px -4px rgba(0,0,0,.2)}
+.exShHead{display:flex;gap:8px;align-items:center;padding-bottom:7px;border-bottom:1px solid #e5e5ea;font-size:10px}
+.exShHead small{display:block;color:#8e8e93;font-size:8px}
+.exShRow{display:flex;justify-content:space-around;padding:7px 0;border-bottom:1px solid #e5e5ea;text-align:center}
+.exShRow:last-child{border-bottom:0}
+.exShRow span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:7.5px;width:25%}
+.exShRow i{width:28px;height:28px;border-radius:50%;background:#d1d1d6;display:grid;place-items:center}
+.exShRow .g1{background:#c9cde6}.exShRow .g2{background:#e6d0c9}.exShRow .g3{background:#c9e2d2}.exShRow .g4{background:#ddd0e6}
+.exShRow .ap{border-radius:8px}.ap.air{background:linear-gradient(#4aa8ff,#1a73e8)}.ap.msg{background:linear-gradient(#5be36f,#28c840)}.ap.mail{background:linear-gradient(#5ac8fa,#1e88f0)}.ap.drv{background:conic-gradient(#fbbc04 0 33%,#34a853 0 66%,#4285f4 0)}
+.exShRow.acts i{background:#e9e9eb}
+.exShRow .hl{color:#ff573d;font-weight:600}.exShRow .hl i{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
+.exLoc{font-size:10.5px;flex:1;margin-left:6px}
+.exSave{background:#0a84ff;color:#fff;font-weight:600;font-size:10px;padding:5px 11px;border-radius:999px}
+.exSave.hl{box-shadow:0 0 0 3px rgba(255,87,61,.55);animation:exRing 1.6s ease-in-out infinite}
+.exSearch{margin:4px 8px;background:#eeeef0;border-radius:999px;padding:5px 8px;color:#8e8e93;font-size:9px;display:flex;gap:4px;align-items:center}
+.exGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 6px;padding:8px 12px;opacity:.45}
+.exGrid span{display:flex;flex-direction:column;align-items:center;gap:3px}.exGrid i{width:30px;height:38px;background:#f1f1f3;box-shadow:0 0 0 .5px #d1d1d6}
+.exGrid b{width:34px;height:4px;background:#d1d1d6;border-radius:2px}.exGrid small{width:20px;height:3px;background:#e5e5ea;border-radius:2px}
+.exSaveAs{position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6,0 3px 10px -4px rgba(0,0,0,.2);font-size:10px}
+.exSaveAs small{display:block;color:#8e8e93;font-size:7.5px}
+html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
+.exC{flex:0 1 auto}
+.exScr p,.exScr small,.exScr b,.exScr span{font-size:inherit;line-height:1.25}
+.exScr .exMail p{font-size:9.5px;margin:12px 0 8px}
+.exScr small{font-size:8px}.exScr .exRow small{font-size:8.5px}
+.exScr .exH1{font-size:14px}.exScr .exH2{font-size:11.5px}
+.exNav{gap:4px;font-size:11px}.exNav b{font-size:11px}
+.exScr .exSave{font-size:10px}.exScr .exLoc{font-size:10.5px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1874,52 +1967,7 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <div class="g-wrap">
     <h1 class="g-title">Set up Pocket Log</h1>
     <div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.
-      <svg class="flow exp" viewBox="0 0 340 196" role="img" aria-label="In Money Manager, go to Settings, Backup, Export backup files to e-mail. Open the email and save the .mmbak attachment to Files.">
-  <defs><linearGradient id="frX2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
-  <filter id="shX2" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".16"/></filter></defs>
-  <!-- 1. Money Manager's Backup screen -->
-  <rect x="8" y="6" width="80" height="164" rx="16" fill="url(#frX2)" filter="url(#shX2)"/>
-  <rect x="11" y="9" width="74" height="158" rx="13.5" class="screen"/>
-  <rect x="36" y="13" width="24" height="7" rx="3.5" class="island"/>
-  <text x="48" y="36" text-anchor="middle" class="xT">Backup</text>
-  <rect x="11" y="42" width="74" height="11" class="xStrip"/><text x="16" y="50" class="xS">Export/Import</text>
-  <text x="16" y="64" class="xR">iCloud</text><line x1="16" y1="69" x2="85" y2="69" class="sep"/>
-  <text x="16" y="80" class="xR">Backup/restore on device</text><line x1="16" y1="85" x2="85" y2="85" class="sep"/>
-  <rect x="11" y="86" width="74" height="16" class="xHl"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.08;.12;.3;.36;1" dur="5.5s" repeatCount="indefinite"/></rect>
-  <text x="15" y="96.5" class="xR xB" textLength="66" lengthAdjust="spacingAndGlyphs">Export backup files to e-mail</text><line x1="16" y1="102" x2="85" y2="102" class="sep"/>
-  <text x="16" y="113" class="xR">Export data to Excel</text>
-  <circle cx="62" cy="94" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;13;13" keyTimes="0;.1;.2;1" dur="5.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.09;.1;.2;1" dur="5.5s" repeatCount="indefinite"/></circle>
-  <rect x="36" y="161" width="24" height="2" rx="1" class="home"/>
-  <!-- arrow 1 -->
-  <path id="xa1b" d="M96 86 L130 86" class="lane"/>
-  <circle r="3" class="pk" opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.22;.34;1" calcMode="linear"><mpath href="#xa1b"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.22;.24;.32;.34;1" dur="5.5s" repeatCount="indefinite"/></circle>
-  <!-- 2. the email with the .mmbak attachment -->
-  <g transform="translate(170 78)"><g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
-    <rect x="-34" y="-24" width="68" height="46" rx="7" class="mail"/>
-    <path d="M-34 -18 L0 4 L34 -18" class="mailF"/>
-  </g></g>
-  <g transform="translate(170 118)">
-    <rect x="-44" y="-9" width="88" height="18" rx="9" class="att"/>
-    <g transform="translate(-34 0)"><rect x="-4" y="-5.5" width="8" height="11" rx="1.5" class="attI"/></g>
-    <text x="-26" y="3.2" class="attT">MoneyManager.mmbak</text>
-  </g>
-  <!-- arrow 2 + the file moving to Files -->
-  <path id="xa2b" d="M210 104 C226 96 236 96 252 96" class="lane"/>
-  <g opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.5;.7;1" calcMode="spline" keySplines="0 0 1 1;.4 0 .2 1;0 0 1 1"><mpath href="#xa2b"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.5;.52;.68;.7;1" dur="5.5s" repeatCount="indefinite"/>
-    <rect x="-5" y="-6.5" width="10" height="13" rx="2" class="attI"/></g>
-  <!-- 3. Files -->
-  <g transform="translate(290 92)">
-    <g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
-      <path d="M-28 -16 h18 l5 6 h33 a4 4 0 0 1 4 4 v28 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 v-34 a4 4 0 0 1 4 -4 z" class="fold"/>
-      <path d="M-32 -4 h64 v24 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 z" class="foldF"/>
-      <circle cx="0" cy="8" r="7" class="ok" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></circle>
-      <path d="M-3 8 l2.2 2.2 L3.6 5.6" class="okT" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></path>
-    </g>
-  </g>
-  <text x="48" y="186" text-anchor="middle" class="xL">Export to e-mail</text>
-  <text x="170" y="186" text-anchor="middle" class="xL">Open the email</text>
-  <text x="290" y="186" text-anchor="middle" class="xL">Save to Files</text>
-</svg>
+      <div class="ex" data-ex="0"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
       <button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button>
     </div>
   </div>
@@ -2030,53 +2078,8 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 <div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick">
   <span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span>
   <b>Choose your Money Manager backup</b>
-  <svg class="flow exp" viewBox="0 0 340 196" role="img" aria-label="In Money Manager, go to Settings, Backup, Export backup files to e-mail. Open the email and save the .mmbak attachment to Files.">
-  <defs><linearGradient id="frX" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
-  <filter id="shX" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".16"/></filter></defs>
-  <!-- 1. Money Manager's Backup screen -->
-  <rect x="8" y="6" width="80" height="164" rx="16" fill="url(#frX)" filter="url(#shX)"/>
-  <rect x="11" y="9" width="74" height="158" rx="13.5" class="screen"/>
-  <rect x="36" y="13" width="24" height="7" rx="3.5" class="island"/>
-  <text x="48" y="36" text-anchor="middle" class="xT">Backup</text>
-  <rect x="11" y="42" width="74" height="11" class="xStrip"/><text x="16" y="50" class="xS">Export/Import</text>
-  <text x="16" y="64" class="xR">iCloud</text><line x1="16" y1="69" x2="85" y2="69" class="sep"/>
-  <text x="16" y="80" class="xR">Backup/restore on device</text><line x1="16" y1="85" x2="85" y2="85" class="sep"/>
-  <rect x="11" y="86" width="74" height="16" class="xHl"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.08;.12;.3;.36;1" dur="5.5s" repeatCount="indefinite"/></rect>
-  <text x="15" y="96.5" class="xR xB" textLength="66" lengthAdjust="spacingAndGlyphs">Export backup files to e-mail</text><line x1="16" y1="102" x2="85" y2="102" class="sep"/>
-  <text x="16" y="113" class="xR">Export data to Excel</text>
-  <circle cx="62" cy="94" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;13;13" keyTimes="0;.1;.2;1" dur="5.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.09;.1;.2;1" dur="5.5s" repeatCount="indefinite"/></circle>
-  <rect x="36" y="161" width="24" height="2" rx="1" class="home"/>
-  <!-- arrow 1 -->
-  <path id="xa1" d="M96 86 L130 86" class="lane"/>
-  <circle r="3" class="pk" opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.22;.34;1" calcMode="linear"><mpath href="#xa1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.22;.24;.32;.34;1" dur="5.5s" repeatCount="indefinite"/></circle>
-  <!-- 2. the email with the .mmbak attachment -->
-  <g transform="translate(170 78)"><g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
-    <rect x="-34" y="-24" width="68" height="46" rx="7" class="mail"/>
-    <path d="M-34 -18 L0 4 L34 -18" class="mailF"/>
-  </g></g>
-  <g transform="translate(170 118)">
-    <rect x="-44" y="-9" width="88" height="18" rx="9" class="att"/>
-    <g transform="translate(-34 0)"><rect x="-4" y="-5.5" width="8" height="11" rx="1.5" class="attI"/></g>
-    <text x="-26" y="3.2" class="attT">MoneyManager.mmbak</text>
-  </g>
-  <!-- arrow 2 + the file moving to Files -->
-  <path id="xa2" d="M210 104 C226 96 236 96 252 96" class="lane"/>
-  <g opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.5;.7;1" calcMode="spline" keySplines="0 0 1 1;.4 0 .2 1;0 0 1 1"><mpath href="#xa2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.5;.52;.68;.7;1" dur="5.5s" repeatCount="indefinite"/>
-    <rect x="-5" y="-6.5" width="10" height="13" rx="2" class="attI"/></g>
-  <!-- 3. Files -->
-  <g transform="translate(290 92)">
-    <g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
-      <path d="M-28 -16 h18 l5 6 h33 a4 4 0 0 1 4 4 v28 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 v-34 a4 4 0 0 1 4 -4 z" class="fold"/>
-      <path d="M-32 -4 h64 v24 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 z" class="foldF"/>
-      <circle cx="0" cy="8" r="7" class="ok" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></circle>
-      <path d="M-3 8 l2.2 2.2 L3.6 5.6" class="okT" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></path>
-    </g>
-  </g>
-  <text x="48" y="186" text-anchor="middle" class="xL">Export to e-mail</text>
-  <text x="170" y="186" text-anchor="middle" class="xL">Open the email</text>
-  <text x="290" y="186" text-anchor="middle" class="xL">Save to Files</text>
-</svg>
-  <p class="pickHow">Then pick that <b>.mmbak</b> file.</p>
+  <div class="ex" data-ex="1"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p>
   <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button>
 </div></div>
 <div id="toast" hidden></div>
