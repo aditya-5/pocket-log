@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.40"
+const VERSION = "0.1.41"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1978,6 +1978,12 @@ body:has(#settings:not([hidden])),body:has(#prefs:not([hidden])){padding-top:max
 .optWhere{display:block;margin-top:10px;font-size:12px;color:var(--muted)}
 .optNote{margin:2px 4px 0;font-size:12px;color:var(--muted)}
 @media(prefers-color-scheme:dark){.opt.on{background:#2a1714;border-color:#4a2620}}
+#tabbar{background:#f7f7f9;border-top:1px solid #e3e3e6;padding:6px 0 max(30px,calc(env(safe-area-inset-bottom) + 8px))}
+#tabbar button{font-size:11px;gap:3px}
+#tabbar button svg{width:26px;height:26px}
+body:has(#tabbar:not([hidden])) .g-wrap{padding-bottom:max(92px,calc(env(safe-area-inset-bottom) + 70px))}
+body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset-bottom) + 80px))}
+@media(prefers-color-scheme:dark){#tabbar{background:#1c1c1e;border-top-color:#2c2c2e}}
 </style></head><body>
 
 <section id="check" class="g" hidden>

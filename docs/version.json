@@ -1,14 +1,14 @@
 {
-  "version": "0.1.40",
+  "version": "0.1.41",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Money Manager-style tab bar with space above the home bar",
     "Review list: Home and title on one row, counts at the bottom",
     "Expense screen: Back returns to the list",
     "Pop-ups follow the phone's rounded shape",
     "Title sits level with the top buttons",
-    "Simpler ChatGPT limits cards",
-    "Cleaner What I've learned rows"
+    "Simpler ChatGPT limits cards"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
