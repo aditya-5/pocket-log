@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.32"
+const VERSION = "0.1.33"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1796,6 +1796,24 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .cmpR .on{font-weight:600}
 .cmpN{color:#aeaeb2}
 .cmpNote{margin:8px 0 0;font-size:11.5px;color:var(--muted);text-align:center}
+.cmp{padding:6px 16px 18px}
+.cmpH,.cmpR{grid-template-columns:1.05fr 1fr 1.05fr;gap:0 10px}
+.cmpH>span,.cmpR>span{padding:0 10px}
+.cmpH>span:first-child,.cmpR>span:first-child{padding-left:0}
+.cmpR{border-top:0;padding:0}
+.cmpR>span{padding-top:12px;padding-bottom:12px;border-top:1px solid var(--line)}
+.cmpR>span.on{border-top-color:#ffd9d1}
+.cmpR span:first-child small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.3}
+.cmp .on{background:#fff6f4}
+.cmpH>span.on.top{border-radius:12px 12px 0 0;padding-top:12px;padding-bottom:10px}
+.cmpH{padding:6px 0 0;align-items:end}
+.cmpR{align-items:stretch}.cmpR>span{display:flex;flex-direction:column;justify-content:center}
+.cmpR>span.on.bot{border-radius:0 0 12px 12px;padding-bottom:14px}
+.cmpA>span{border-top:1px solid var(--line)}
+.cmpReady{font-size:12px;color:var(--muted);line-height:1.35}
+.cmpBtn{display:block;width:100%;height:36px;border-radius:9px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:600}
+.cmpA .on small{display:block;font-size:10px;color:var(--muted);text-align:center;margin-top:6px;font-weight:400;line-height:1.3}
+@media(prefers-color-scheme:dark){.cmp .on{background:#2a1714}.cmpR>span.on{border-top-color:#4a2620}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1894,14 +1912,12 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
     </div>
     <div class="g-label">Your ChatGPT limits</div>
     <div class="cmp">
-      <div class="cmpH"><span></span><span><b>No account</b><small>Built into iPhone</small></span><span class="on"><b>Signed in</b><small>Your ChatGPT plan</small></span></div>
+      <div class="cmpH"><span></span><span><b>No account</b><small>Built into iPhone</small></span><span class="on top"><b>Signed in</b><small>Your ChatGPT plan</small></span></div>
       <div class="cmpR"><span>Cost</span><span>Free</span><span class="on">Your plan</span></div>
-      <div class="cmpR"><span>Daily limit</span><span>Basic</span><span class="on">Higher</span></div>
-      <div class="cmpR"><span>Kept by OpenAI</span><span><span class="cmpN">–</span></span><span class="on">In your history</span></div>
-      <p class="cmpNote">Apple doesn't publish exact limits.</p>
+      <div class="cmpR"><span>Daily limit<small>Apple doesn't publish exact numbers</small></span><span>Basic</span><span class="on">Higher</span></div>
+      <div class="cmpR"><span>Kept by OpenAI</span><span><span class="cmpN">No</span></span><span class="on">In your history</span></div>
+      <div class="cmpR cmpA"><span></span><span class="cmpReady">Works now,<br>no setup</span><span class="on bot"><button class="cmpBtn" id="openIosSettings">Sign in ›</button><small>Settings → Siri → ChatGPT</small></span></div>
     </div>
-    <div class="g-list">
-      <button class="g-row" id="openIosSettings"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></span><div class="g-txt">Open Settings<small>Then Siri → ChatGPT</small></div><span class="g-chev"></span></button></div>
   </div>
 </section>
 

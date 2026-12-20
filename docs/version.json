@@ -1,8 +1,9 @@
 {
-  "version": "0.1.32",
+  "version": "0.1.33",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Clearer ChatGPT limits, with Sign in right where you need it",
     "Reviews open inside Pocket Log, with ‹ Home to go back",
     "One animated Privacy illustration, including Always Allow",
     "Clear comparison of ChatGPT limits",
