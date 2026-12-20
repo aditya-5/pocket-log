@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.57"
+const VERSION = "0.1.58"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1484,6 +1484,9 @@ function settingsUI(state) {
     if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
   }
   addEventListener("resize", fitLock)
+  // WebKit can keep stale row heights if the sheet resizes while opening; force a fresh layout.
+  const relayout = () => document.querySelectorAll("#settings .g-two").forEach(el => { el.style.display = "none"; void el.offsetHeight; el.style.display = "" })
+  addEventListener("resize", relayout); setTimeout(relayout, 300); setTimeout(relayout, 1200)
   // iPhone-style confirmation sheet: action first, Cancel last.
   function confirmSheet(title, msg, label, onYes) {
     $("sheetTitle").textContent = title; $("sheetMsg").textContent = msg; $("sheetYes").textContent = label
@@ -2412,6 +2415,8 @@ body.noAnim #settings{transition:none}body.noAnim::after{transition:none}
 .gRun.manual .gNext{border-color:var(--line)}
 .gRun:not(.manual) .gNext{animation:gNudge 2.4s ease-in-out infinite}
 @keyframes gNudge{0%,70%,100%{transform:none}80%{transform:translateX(3px)}90%{transform:translateX(0)}}
+#settings .g-two{display:flex;gap:10px;align-items:stretch}
+#settings .g-two>.g-step{flex:1 1 0;min-width:0;height:auto;min-height:48px;max-height:64px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
