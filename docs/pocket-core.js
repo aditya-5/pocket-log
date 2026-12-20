@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.58"
+const VERSION = "0.1.59"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -370,6 +370,7 @@ async function readBackupFile() {
 function runUI(s,cfg,makeFile,classic=false){
  if(cfg.home){
   const de=document.documentElement,b=document.body;de.classList.add("sheet")
+  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;f.srcdoc=cfg.snap;de.insertBefore(f,b);de.classList.add("hasBack")}
   const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.insertBefore(cap,b.firstChild)
   let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";setTimeout(()=>{window.pcHome="1"},280)}
   cap.onclick=close
@@ -1335,6 +1336,13 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exEntN{padding:14px 16px;font-size:17px;border-bottom:1px solid #eee}
 .exLn{padding:14px 16px;font-size:15px;line-height:1.35;border-bottom:1px solid #eee;color:#111}
 html.sheet{background:#7d7d82;height:100%;overflow:hidden}
+#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;transform-origin:50% 0;transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);border-radius:18px;background:#fff;z-index:0;animation:backIn .5s cubic-bezier(.2,.9,.2,1)}
+@keyframes backIn{from{transform:none;border-radius:0}}
+html.hasBack::before{display:none}
+html.hasBack::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;pointer-events:none;animation:dimIn .5s ease}
+@keyframes dimIn{from{opacity:0}}
+html.hasBack{background:#9a9a9f}
+html.hasBack body{z-index:2}
 html.sheet::before{content:"";position:fixed;left:12px;right:12px;top:max(30px,calc(env(safe-area-inset-top) - 40px));bottom:0;background:#a3a3a8;border-radius:16px 16px 0 0}
 @media(prefers-color-scheme:dark){html.sheet{background:#000}html.sheet::before{background:#1c1c1e}}
 html.sheet body{position:fixed;left:0;right:0;bottom:0;top:max(104px,calc(env(safe-area-inset-top) + 16px));margin:0 auto;padding-top:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;background:var(--bg,#fff);box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);animation:sheetUp .5s cubic-bezier(.2,.9,.2,1)}
@@ -2589,6 +2597,14 @@ function learnedLists(L) {
   }
 }
 
+// A still copy of Home, shown dimmed behind a review sheet so it really sits on top of Pocket Log.
+function snapHome() {
+  const d = document.documentElement.cloneNode(true)
+  d.querySelectorAll("section[hidden],script,#toast,#clipBar,#sheetWrap,#pickWrap,template").forEach(e => e.remove())
+  const b = d.querySelector("body"); if (b) b.classList.remove("toSheet", "noAnim")
+  d.classList.add("pcSnap")
+  return "<!DOCTYPE html>" + d.outerHTML
+}
 // ---- Settings screen ----
 async function openSettings(pending) {
   let S = pending ? pending.settings : loadSettings()
@@ -2604,7 +2620,9 @@ async function openSettings(pending) {
   const view = shown.then(() => { done = true })
   // Reviews open inside this same sheet; "‹ Home" brings you back here.
   async function inSheet(run) {
-    const r = await run({ web, view: shown })
+    let snap = ""
+    try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
+    const r = await run({ web, view: shown, snap })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
     await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true })
@@ -2746,7 +2764,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host }
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "" }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
