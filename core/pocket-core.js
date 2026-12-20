@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.8"
+const VERSION = "0.1.9"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1414,97 +1414,67 @@ details.drafts>summary small{color:var(--muted);margin-left:4px;flex:1}
 h2.sub{background:var(--bg);padding-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 
-/* ===== Pocket Log glass (home, setup, info), after TGC Access. Money Manager screens keep the styles above. ===== */
+/* ===== Home, setup and info screens in Money Manager's look (same markup classes, g-*). ===== */
 html{touch-action:manipulation}
-body.glass{--g-ink:#1c1c1e;--g-muted:rgba(60,60,67,.62);--g-hair:rgba(0,0,0,.08);--g-fill:rgba(118,118,128,.12);--g-accent:#e8472c;
-  --g-surface:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.1) 32%,transparent 60%),linear-gradient(160deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.36) 100%);
-  --g-edge:rgba(255,255,255,.95);--g-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 26px -12px rgba(0,0,0,.2);
-  --g-btn:linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.45) 100%);
-  --g-chroma:inset 1px 0 0 0 rgba(0,150,255,.16),inset -1px 0 0 0 rgba(255,80,180,.15),inset 0 1px 0 0 rgba(40,210,140,.12),inset 0 -1px 0 0 rgba(255,180,30,.14);
-  --g-ambient:radial-gradient(60% 42% at 12% 2%,rgba(122,150,255,.34),transparent 70%),radial-gradient(52% 40% at 100% 18%,rgba(255,176,128,.30),transparent 70%),radial-gradient(70% 46% at 60% 104%,rgba(188,148,255,.26),transparent 72%),linear-gradient(180deg,#f4f5f9 0%,#e8eaf1 100%);
-  background:transparent;color:var(--g-ink);font-size:17px;max-width:600px}
-@media(prefers-color-scheme:dark){body.glass{--g-ink:#f5f5f7;--g-muted:rgba(235,235,245,.6);--g-hair:rgba(255,255,255,.1);--g-fill:rgba(118,118,128,.24);--g-accent:#ff7a5f;
-  --g-surface:linear-gradient(135deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 40%,transparent 60%),linear-gradient(160deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.04) 100%);
-  --g-edge:rgba(255,255,255,.14);--g-shadow:0 1px 2px rgba(0,0,0,.3),0 12px 30px -14px rgba(0,0,0,.7);--g-btn:linear-gradient(180deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.07) 100%);
-  --g-ambient:radial-gradient(60% 42% at 12% 2%,rgba(64,92,220,.38),transparent 70%),radial-gradient(52% 40% at 100% 18%,rgba(196,124,60,.24),transparent 70%),radial-gradient(70% 46% at 60% 104%,rgba(140,70,170,.26),transparent 72%),linear-gradient(180deg,#0a0b10 0%,#050609 100%)}}
-body.glass::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--g-ambient)}
-.g-wrap{padding:0 16px calc(28px + env(safe-area-inset-bottom))}
-.g-title{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0;padding:18px 4px 14px}
-.g-bar{display:grid;grid-template-columns:48px 1fr 64px;align-items:center;gap:6px;height:auto;padding:12px 16px 10px}
-.g-bar h1{font-size:20px;font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-wrap{padding:0 0 calc(28px + env(safe-area-inset-bottom))}
+.g-title{font-size:17px;font-weight:600;text-align:center;margin:0;height:48px;line-height:48px}
+.g-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;height:48px}
+.g-bar h1{font-size:17px;font-weight:600;white-space:nowrap}
 .g-bar>:last-child{justify-self:end}
-.g-back,.g-btn,.g-icon-btn,.g-step{position:relative;background:var(--g-btn);-webkit-backdrop-filter:blur(10px) saturate(1.7);backdrop-filter:blur(10px) saturate(1.7);
-  box-shadow:inset 0 0 0 .5px var(--g-edge),inset 0 1px 0 var(--g-edge),var(--g-chroma),0 1px 2px rgba(0,0,0,.05),0 8px 20px -10px rgba(0,0,0,.25);
-  transition:transform .45s cubic-bezier(.32,.72,0,1)}
-.g-back:active,.g-btn:active,.g-icon-btn:active,.g-step:active{opacity:1;transform:scale(1.06);transition-duration:.2s}
-.g-back{width:40px;height:40px;min-height:0;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;padding-bottom:4px;color:var(--g-ink)}
-.g-btn{height:44px;min-height:0;border-radius:999px;padding:0 18px;font-weight:600;font-size:16px;color:var(--g-accent)}
-.g-btn.small{height:34px;padding:0 14px;font-size:15px}
-.g-btn.wide{display:block;width:100%;height:50px;margin-top:14px}
-.g-btn.danger,.g-icon-btn.danger{color:#e5332a}
-.g-icon-btn{width:36px;height:36px;min-height:0;border-radius:50%;display:grid;place-items:center;color:var(--g-ink);flex:none}
-.g-tile,.g-list{position:relative;border-radius:22px;background:var(--g-surface);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);
-  box-shadow:inset 0 1px 0 var(--g-edge),inset 0 0 0 .5px var(--g-edge),0 0 0 .5px var(--g-hair),var(--g-shadow)}
-.g-list{overflow:hidden;border-radius:20px}
-.g-pad{padding:14px 16px;font-size:15px;line-height:1.45}
-.g-label{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--g-muted);margin:24px 4px 8px}
-.g-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:9px 14px;text-align:left;color:inherit;position:relative}
-.g-list .g-row+.g-row::before,.g-list .g-draft::before,.g-list summary+div .g-row::before{content:"";position:absolute;top:0;left:56px;right:0;border-top:1px solid var(--g-hair)}
-.g-fold .g-row::before,#checkBody .g-row::before{left:16px!important}
-.g-list #rules .g-row:first-child::before{display:none}
-button.g-row:active{opacity:1;background:var(--g-fill)}
-.g-txt{flex:1;min-width:0;font-size:17px;text-align:left;color:inherit;min-height:0;padding:0}
-.g-txt small{display:block;font-size:13px;color:var(--g-muted);margin-top:2px;line-height:1.3;white-space:normal}
-.g-val{color:var(--g-muted)}
-.g-chev::after{content:"›";font-size:22px;color:var(--g-muted);display:inline-block;transition:transform .35s cubic-bezier(.32,.72,0,1)}
+.g-back{justify-self:start;font-size:17px;color:var(--ink);min-height:44px}
+.g-btn{min-height:0;height:44px;border:1px solid var(--accent);color:var(--accent);border-radius:6px;font-weight:600;font-size:16px;padding:0 14px;background:transparent}
+.g-btn.small{height:32px;font-size:14px;padding:0 12px}
+.g-btn.wide{display:block;width:calc(100% - 32px);margin:16px;height:48px}
+.g-tile .g-btn.wide{width:100%;margin:12px 0 0}
+.g-btn.danger{border-color:#f23d3d;color:#f23d3d}
+.g-card .g-btn{background:var(--accent);color:#fff}
+.g-icon-btn{min-height:0;width:38px;height:38px;display:grid;place-items:center;color:var(--muted);flex:none}
+.g-icon-btn.danger{color:#f23d3d}
+.g-label{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:18px 16px 6px;font-weight:500;background:var(--strip);border-bottom:1px solid var(--line)}
+.g-list{border-bottom:0}
+.g-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 16px;border-bottom:1px solid var(--line);text-align:left;color:inherit}
+.g-txt{flex:1;min-width:0;font-size:16px;text-align:left;color:inherit;min-height:0;padding:0}
+.g-txt small{display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.3}
+.g-val{color:var(--muted)}
+.g-chev::after{content:"›";font-size:22px;color:var(--muted);display:inline-block;transition:transform .2s}
 details[open]>summary .g-chev::after{transform:rotate(90deg)}
-.g-count{font-size:15px;color:var(--g-muted)}
-.g-ic{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
-.g-ic.big{width:42px;height:42px;border-radius:12px}
-.g-ic.coral{background:linear-gradient(180deg,#ff7d5e,#ee4a2f)}.g-ic.blue{background:linear-gradient(180deg,#5aa8ff,#2c7bf2)}
-.g-ic.purple{background:linear-gradient(180deg,#b47cff,#8a4ff0)}.g-ic.amber{background:linear-gradient(180deg,#ffc341,#f59e0b)}
-.g-ic.grey{background:linear-gradient(180deg,#a7a7ae,#7d7d85)}.g-ic.green{background:linear-gradient(180deg,#4cd775,#28b155)}.g-ic.red{background:linear-gradient(180deg,#ff6b63,#e5332a)}
-.g-cards{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
-.g-card{display:flex;flex-direction:column;gap:6px;padding:14px;min-width:0}
-.g-card b{font-size:17px;margin-top:6px}
-.g-card>small{font-size:13px;color:var(--g-muted);line-height:1.3;flex:1;margin-bottom:6px}
-.g-card .g-btn{width:100%;padding:0 8px}
-.g-link{color:var(--g-accent);font-size:13px;min-height:30px;text-align:center}
-.g-or{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--g-muted);
-  background:var(--g-btn);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 .5px var(--g-edge),0 4px 12px -6px rgba(0,0,0,.25);z-index:2}
-.g-step{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:14px;padding:6px 10px 6px 8px;font-size:14px;text-align:left;color:var(--g-ink)}
-.g-step svg{flex:none;color:var(--g-accent)}
+.g-count{font-size:15px;color:var(--muted)}
+.g-ic{flex:none;width:24px;height:24px;display:grid;place-items:center;color:var(--accent);background:none}
+.g-ic svg{stroke:currentColor}
+.g-ic.big{width:28px;height:28px}
+.g-ic.green{color:#2a9d4b}.g-ic.red{color:#f23d3d}
+.g-cards{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:16px;background:var(--strip);border-bottom:1px solid var(--line)}
+.g-card{display:flex;flex-direction:column;gap:6px;padding:12px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.g-card b{font-size:16px;margin-top:2px}
+.g-card>small{font-size:13px;color:var(--muted);line-height:1.3;flex:1;margin-bottom:6px}
+.g-card .g-btn{width:100%;padding:0 6px}
+.g-link{color:var(--link);font-size:13px;min-height:30px}
+.g-or{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--muted);background:var(--strip);border:1px solid var(--line);z-index:2}
+.g-step{display:flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;text-align:left}
+.g-step svg{flex:none;color:var(--accent)}
 .g-steptxt{flex:1;line-height:1.2}
-.g-num{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g-fill);color:var(--g-accent);font-size:12px;font-weight:700;display:grid;place-items:center}
-#draftsBox:not(:empty){margin-top:18px}
-.g-drafts summary,.g-fold summary{list-style:none;cursor:pointer}
-.g-drafts summary::-webkit-details-marker,.g-fold summary::-webkit-details-marker{display:none}
-.g-draft{padding-left:56px}
-.g-open{background:none;box-shadow:none}
-.g-fold{margin-bottom:12px}
-.g-fold summary .g-txt{font-weight:600}
-.g-searchrow{padding:2px 14px 10px}
-.g-search{display:block;width:100%;height:38px;border-radius:12px;background:var(--g-fill);padding:0 12px;font-size:16px;margin:0}
-.g-hint{font-size:13px;color:var(--g-muted);line-height:1.4;margin:10px 6px 0}
-.g-note{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:var(--g-surface);box-shadow:inset 0 0 0 .5px var(--g-edge),0 0 0 .5px var(--g-hair);font-size:15px;line-height:1.45}
-.g-note.warn{color:#9a5b00}
-.g-small{display:block;text-align:center;margin-top:8px;font-size:12px;color:var(--g-muted)}
-body.glass textarea{width:100%;margin:0;border:0;padding:0;min-height:220px;font-size:16px;line-height:1.5;background:transparent}
-body.glass .pill{background:var(--g-fill);color:var(--g-muted)}
-.g-scrim{position:fixed;inset:0;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;z-index:20;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-.g-sheet{width:100%;max-width:560px;margin:0 auto;padding:16px;border-radius:26px;background:rgba(247,247,250,.94);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);box-shadow:0 24px 48px -18px rgba(0,0,0,.4);animation:g-up .45s cubic-bezier(.32,.72,0,1)}
-@media(prefers-color-scheme:dark){.g-sheet{background:rgba(26,26,29,.94);color:#f5f5f7}}
-.g-sheethead{text-align:center;padding:4px 8px 4px}
-.g-sheethead small{display:block;margin-top:4px;font-size:13px;color:#8e8e93}
-.g-sheet .g-btn{color:#e8472c;background:rgba(118,118,128,.14);box-shadow:none}
-.g-sheet .g-btn.danger{color:#e5332a}
-@keyframes g-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
-section.g:not([hidden]){animation:g-in .5s cubic-bezier(.32,.72,0,1)}
-@keyframes g-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.g-num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
 details.g-list{border-bottom:0}
-details.g-list>summary{background:none;font-weight:inherit;padding:9px 14px;justify-content:flex-start}
-details.g-list>summary::after{display:none}
-body.glass #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background:rgba(30,30,32,.88);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+details.g-list>summary{background:var(--bg);font-weight:inherit;padding:8px 16px;justify-content:flex-start;list-style:none;cursor:pointer}
+details.g-list>summary::after,details.g-list>summary::-webkit-details-marker{display:none}
+.g-draft{padding-left:52px}
+.g-open{background:none}
+.g-fold summary .g-txt{font-weight:600}
+.g-searchrow{padding:8px 16px;border-bottom:1px solid var(--line)}
+.g-search{display:block;width:100%;height:36px;border-bottom:1px solid var(--line);margin:0;font-size:16px}
+.g-hint{margin:6px 16px 10px;font-size:12px;color:var(--muted);line-height:1.4}
+.g-note{margin:12px 16px;font-size:14px;line-height:1.45;border-radius:8px;padding:10px 12px;background:var(--tint)}
+.g-note.warn{background:var(--warnbg);color:var(--warnink)}
+.g-pad{padding:12px 16px;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}
+.g-small{display:block;text-align:center;margin:-6px 16px 10px;font-size:12px;color:var(--muted)}
+.g-tile .g-small{margin:8px 0 0}
+body.glass textarea{width:100%;margin:0;min-height:220px}
+.g-scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:20;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+.g-sheet{width:100%;max-width:520px;margin:0 auto;padding:16px;border-radius:14px;background:var(--bg)}
+.g-sheethead{text-align:center;padding:4px 8px 4px}
+.g-sheethead small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+.g-sheet .g-btn.wide{width:100%;margin:12px 0 0}
+.g-sheet .g-btn.danger{background:#f23d3d;color:#fff;border-color:#f23d3d}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1562,7 +1532,7 @@ body.glass #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;backgrou
 </section>
 
 <section id="about" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>Permissions &amp; privacy</h1><span></span></header>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Permissions &amp; privacy</h1><span></span></header>
   <div class="g-wrap">
     <div class="g-label">What is sent to ChatGPT</div>
     <div class="g-list">
@@ -1582,7 +1552,7 @@ body.glass #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;backgrou
 </section>
 
 <section id="style" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>Note style</h1><button class="g-btn small" id="saveStyle">Save</button></header>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Note style</h1><button class="g-btn small" id="saveStyle">Save</button></header>
   <div class="g-wrap">
     <p class="g-hint" style="margin:0 6px 10px">Examples of how you write notes, one per line. Your AI copies this style.</p>
     <div class="g-tile g-pad"><textarea id="examples"></textarea></div>
@@ -1590,7 +1560,7 @@ body.glass #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;backgrou
 </section>
 
 <section id="learned" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back aria-label="Back">‹</button><h1>What I've learned</h1><span></span></header>
+  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
     <p class="g-hint" style="margin:0 6px 12px">Learned from your entries and corrections. These are hints for your AI; what you say always wins.</p>
     <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><input class="g-search" id="ruleSearch" placeholder="Search"></div><div id="rules"></div></details>

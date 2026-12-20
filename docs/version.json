@@ -1,5 +1,5 @@
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "The share guide now looks like the real iPhone share menu (Money Mgr. highlighted)."
+  "notes": "Home and settings back in Money Manager style, keeping the new layout, share guide, reset and review deleting."
 }
