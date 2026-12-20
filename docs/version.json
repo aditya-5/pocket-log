@@ -1,14 +1,14 @@
 {
-  "version": "0.1.56",
+  "version": "0.1.57",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Review sheet sits lower over a dimmed background; pull down to close",
+    "Guide: ChatGPT sends the transactions back; back and next buttons",
     "Reviews open as a proper iPhone-style sheet",
     "Home never scrolls; the reviews list scrolls on its own",
     "Money Manager guide keeps its rounded bottom on screen",
-    "Reviews slide up as a sheet; swipe or tap the handle to close",
-    "Reviews open on the list",
-    "Clipboard replies offered from a bar at the bottom"
+    "Reviews slide up as a sheet; swipe or tap the handle to close"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
