@@ -1,5 +1,5 @@
 {
-  "version": "0.1.13",
+  "version": "0.1.14",
   "url": "https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js",
-  "notes": "Money Manager look, and a 4-step share guide that matches the real screens: share, Save, Settings → Backup → your file, Save."
+  "notes": "Siri and own-AI options stacked, Reset as a row, clearer ChatGPT settings path, tidier share guide."
 }

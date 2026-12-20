@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.13"
+const VERSION = "0.1.14"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1060,7 +1060,8 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
 .mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
 .tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
 .tipSteps small{color:var(--muted,#888)}
-.tipHide{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:var(--muted,#888);margin:6px 0 2px}
+.tipHide{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:var(--muted,#888);margin:14px 0 14px}
+#tipGo{margin-top:0}
 .tipHide input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px}
 @media(prefers-color-scheme:dark){.mock{background:#2c2c2e;color:#fff}.mockFile{background:#3a3a3c}.mockApps span{color:#ddd}}
 
@@ -1123,7 +1124,7 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
     </div></div></div>
   <div class="tipStep"><span class="tipN">2</span><div class="tipBody">A small window opens with your file name. Tap <b>Save</b>.
     <div class="ss ssSheet"><div class="shBar"><span class="shBtn">Close</span><span class="shBtn hl">Save</span></div><div class="shBody">import-2026-12-20_103346-885.tsv</div></div></div></div>
-  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Open Money Manager: <b>More → Settings → Backup</b>. Under <b>Backup File</b>, tap your new file.<small>It's named import-date_time.tsv. The list isn't always in date order.</small>
+  <div class="tipStep"><span class="tipN">3</span><div class="tipBody">Open Money Manager: <b>More → Settings → Backup</b>. Under <b>Backup File</b>, tap your new file.<small>Newest files are added at the bottom.</small>
     <div class="ss ssMM">
       <div class="mmBar"><span class="mmBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div>
       <div class="mmStrip">Export/Import</div>
@@ -1139,7 +1140,7 @@ footer{display:flex;justify-content:space-between;color:var(--link)}
       <div class="mmLine">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div>
     </div></div></div>
   <label class="tipHide"><input type="checkbox" id="tipHide"> Don't show again</label>
-  <button class="primary" id="tipGo">Open share menu</button>
+  <button class="primary" id="tipGo">Continue to Share</button>
 </div></div>
 </body></html>`
 // ==REVIEW END==
@@ -1530,6 +1531,21 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 .g-sheethead small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
 .g-sheet .g-btn.wide{width:100%;margin:12px 0 0}
 .g-sheet .g-btn.danger{background:#f23d3d;color:#fff;border-color:#f23d3d}
+.g-stack{padding:14px 16px 16px;background:var(--strip);border-bottom:1px solid var(--line)}
+.g-stack .g-card{gap:12px;padding:14px}
+.g-cardHead{display:flex;gap:12px;align-items:center}
+.g-cardHead b{font-size:17px}
+.g-cardHead small{font-size:13px}
+.g-ital{font-style:italic;font-size:12px!important}
+.g-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g-two .g-btn{width:100%;height:42px;padding:0 6px}
+.g-btn.fill{background:var(--accent);color:#fff}
+.g-card .g-two .g-btn:not(.fill){background:transparent;color:var(--accent)}
+.g-orline{display:flex;align-items:center;gap:10px;margin:10px 4px;color:var(--muted);font-size:12px}
+.g-orline::before,.g-orline::after{content:"";flex:1;border-top:1px solid var(--line)}
+.g-two .g-step{min-height:44px}
+.g-txt.danger{color:#f23d3d}
+.g-ic.red svg{stroke:#f23d3d}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1545,21 +1561,15 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
 <section id="settings" class="g" hidden>
   <div class="g-wrap">
     <h1 class="g-title">Pocket Log</h1>
-    <div class="g-cards">
-      <div class="g-tile g-card">
-        <span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span>
-        <b>Use Siri</b>
-        <small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small>
-        <button class="g-btn" id="getShortcut">Get shortcut</button>
-        <button class="g-link" id="openAbout">Permissions ›</button>
+    <div class="g-stack">
+      <div class="g-card">
+        <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small></div></div>
+        <div class="g-two"><button class="g-btn fill" id="getShortcut">Get shortcut</button><button class="g-btn" id="openAbout">Permissions</button></div>
       </div>
-      <span class="g-or">or</span>
-      <div class="g-tile g-card">
-        <span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span>
-        <b>Use your own AI</b>
-        <small>ChatGPT, Claude, Gemini, Muse…</small>
-        <button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
-        <button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button>
+      <div class="g-orline"><span>or</span></div>
+      <div class="g-card">
+        <div class="g-cardHead"><span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span><div class="g-txt"><b>Use your own AI</b><small class="g-ital">ChatGPT, Claude, Gemini, Muse…</small></div></div>
+        <div class="g-two"><button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button><button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button></div>
       </div>
     </div>
     <div id="draftsBox"></div>
@@ -1569,10 +1579,8 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
       <button class="g-row" id="openStyle"><span class="g-ic purple"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /> <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></svg></span><div class="g-txt">Note style<small id="noteSummary"></small></div><span class="g-chev"></span></button>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
+      <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and reviews</small></div></button>
     </div>
-    <p class="g-hint quiet">Folder: import a new backup. Pencil: edit by hand (names must match Money Manager).</p>
-    <button class="g-btn wide danger" id="resetAll" style="margin-top:32px">Reset Pocket Log</button>
-    <p class="g-small">Deletes this app's settings, rules and reviews. Money Manager isn't touched.</p>
   </div>
 </section>
 
@@ -1601,7 +1609,7 @@ body.glass textarea{width:100%;margin:0;min-height:220px}
     <div class="g-label">Your ChatGPT allowance</div>
     <div class="g-tile g-pad">No account, key or cost: it uses Apple's built-in ChatGPT, like Siri does. Signed in with ChatGPT Plus? Your plan's higher limits apply, and requests show in your ChatGPT history. Not signed in, Apple says OpenAI may not store them.
       <button class="g-btn wide" id="openIosSettings">Open iPhone Settings</button>
-      <small class="g-small">Then Apple Intelligence &amp; Siri → ChatGPT to turn it on or sign in.</small>
+      <small class="g-small">Then go to <b>Siri → ChatGPT</b> (under Extensions) to turn it on or sign in.</small>
     </div>
   </div>
 </section>
