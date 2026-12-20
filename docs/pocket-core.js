@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.18"
+const VERSION = "0.1.19"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -234,8 +234,7 @@ function parsePacket(packet, base) {
   // Keep only lines that look like transactions; ignore END, chatter and headers.
   const rows = lines.filter(l => !/^END\s*\|/i.test(l) && (l.match(/\|/g) || []).length >= 4 && /^\s*(\d{4}-\d\d-\d\d|-)\s*\|/.test(l))
   if (!rows.length) {
-    if (text.includes("POCKET LOG INSTRUCTIONS")) throw Error("That's the instructions you copied. Paste them into your AI chat first, then copy the block it sends back.")
-    throw Error(text.trim() ? "No transactions found in what you copied. In your AI chat, say “batch”, then copy the whole block it sends." : "Nothing was copied. Copy the block from your AI chat first.")
+    throw Error("No transactions could be found.")
   }
   return rows.map(line => {
     const f = line.split("|").map(x => x.trim()).map(x => x === "-" ? "" : x)
@@ -1875,11 +1874,11 @@ async function openSettings(pending) {
       } else if (action === "resetLearning") {
         L = emptyLearning(); writeJSON("learning.json", L)
       } else if (action === "copyPrompt") {
-        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: { title: "Instructions copied", sub: "Paste them into ChatGPT, Claude or any AI chat. It will walk you through the rest." } })
+        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: { title: "Instructions copied", sub: "Paste them into your favourite AI." } })
       } else if (action === "paste") {
         const t = Pasteboard.pasteString()
-        if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste", sub: "Copy the block from your AI chat first." } }); continue }
-        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "Not a valid reply", sub: t.includes("POCKET LOG INSTRUCTIONS") ? "Paste those instructions into your AI chat first." : "Copy the whole block from your AI chat." } }); continue }
+        if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste" } }); continue }
+        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "No transactions could be found" } }); continue }
         await startReview(t, "", S); L = loadLearning()
         await reply({ drafts: listDrafts() })
       } else if (action === "resume") {

@@ -1,8 +1,9 @@
 {
-  "version": "0.1.18",
+  "version": "0.1.19",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Home and Settings tabs, simpler permissions page, nicer messages.",
   "changes": [
+    "Shorter, friendlier messages",
     "Home and Settings tabs at the bottom",
     "Swipe right from the left edge to go back",
     "Simpler, more visual Permissions page",
