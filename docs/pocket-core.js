@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.65"
+const VERSION = "0.1.66"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -376,7 +376,7 @@ function runUI(s,cfg,makeFile,classic=false){
   cap.onclick=close
   const scrim=document.createElement("div");scrim.id="sheetScrim";de.insertBefore(scrim,b);scrim.addEventListener("click",close);scrim.addEventListener("touchend",e=>{e.preventDefault();close()})
   let y0=null,dy=0,pulling=false
-  b.addEventListener("touchstart",e=>{if(closing)return;y0=e.touches[0].clientY;dy=0;pulling=false},{passive:true})
+  b.addEventListener("touchstart",e=>{if(closing)return;if(document.querySelector("#tipWrap:not([hidden]),.g-scrim:not([hidden])")){y0=null;return}y0=e.touches[0].clientY;dy=0;pulling=false},{passive:true})
   b.addEventListener("touchmove",e=>{if(y0===null)return;const d=e.touches[0].clientY-y0;if(!pulling){if(d>6&&b.scrollTop<=0){pulling=true;b.style.transition="none"}else if(Math.abs(d)>6){y0=null;return}}if(pulling){dy=Math.max(0,d);b.style.transform="translateY("+dy+"px)";e.preventDefault()}},{passive:false})
   b.addEventListener("touchend",()=>{if(!pulling){y0=null;return}y0=null;pulling=false;if(dy>110)close();else{b.style.transition="transform .3s cubic-bezier(.2,.9,.2,1)";b.style.transform=""}})
  }
