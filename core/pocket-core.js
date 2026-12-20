@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.69"
+const VERSION = "0.1.70"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1656,14 +1656,15 @@ function settingsUI(state) {
     const list = R.filter(r => !q || r.key.includes(q) || r.category.toLowerCase().includes(q))
     $("ruleCount").textContent = R.length
     $("examples").value = (S.ai.noteExamples || []).join("\n"); $("styleCount").textContent = (S.ai.noteExamples || []).length
-    $("rules").innerHTML = list.slice(0, 80).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
+    $("rules").innerHTML = list.slice(0, 400).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
       '<small>' + r.catCount + ' of ' + r.n + (r.account ? ' · ' + esc(r.account) : "") + '</small></div><button class="g-icon-btn danger" data-key="' + esc(r.key) + '" aria-label="Delete rule">' + ICON.trash + '</button></div>').join("") +
-      (list.length > 80 ? '<div class="g-row"><small>' + (list.length - 80) + ' more. Search to find one.</small></div>' : "") || '<div class="g-row"><small>No rules yet.</small></div>'
+      (list.length > 400 ? '<div class="g-row"><small>' + (list.length - 400) + ' more. Search to find one.</small></div>' : "") || '<div class="g-row"><small>' + (q ? 'No rules match.' : 'No rules yet.') + '</small></div>'
     $("watchCount").textContent = W.length
-    $("watching").innerHTML = W.slice(0, 60).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + '<small>' + esc(r.mixed || ("seen " + r.n + " · needs 2 matching")) + '</small></div></div>').join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
+    $("watching").innerHTML = W.slice(0, 300).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + '<small>' + esc(r.mixed || ("seen " + r.n + " · needs 2 matching")) + '</small></div></div>').join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
     document.querySelectorAll("#rules [data-key]").forEach(b => b.onclick = () => { const key = b.dataset.key; R = R.filter(r => r.key !== key); send("deleteRule", key); renderLearned(); toast("Rule deleted") })
   }
   $("ruleSearch").oninput = renderLearned
+  document.querySelectorAll("#learned .g-fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) document.querySelectorAll("#learned .g-fold").forEach(o => { if (o !== d) o.open = false }) }))
   $("resetLearning").onclick = () => confirmSheet("Reset everything learned?", "All working rules and watched places are removed. Your Money Manager settings stay.", "Reset", () => { R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") })
 
   // ---- Edit (Money Manager style: saves as you go) ----
@@ -2479,6 +2480,15 @@ html,body{overflow:hidden!important}}
 .st-row b{font-weight:400;color:var(--muted);text-align:right}
 @keyframes rowFlash{0%,55%{background:var(--tint)}100%{background:transparent}}
 .flash{animation:rowFlash 2.8s ease-out}
+.g-box{max-height:392px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-bottom:1px solid var(--line)}
+.g-searchrow{padding:10px 16px;border-bottom:1px solid var(--line)}
+.g-sbox{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:var(--strip);color:var(--muted);border:1px solid transparent;transition:border-color .2s,background .2s}
+.g-sbox:focus-within{border-color:var(--accent);background:var(--bg)}
+.g-sbox .g-search{flex:1;height:36px;border:0;background:transparent;font-size:16px;color:var(--ink);min-width:0;outline:none}
+.g-sbox .g-search::-webkit-search-cancel-button{-webkit-appearance:none}
+#examples{width:100%;min-height:150px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.5;background:var(--strip);color:var(--ink);resize:vertical;outline:none;transition:border-color .2s,background .2s}
+#examples:focus{border-color:var(--accent);background:var(--bg)}
+#examples::placeholder{color:var(--muted);opacity:.7}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2564,9 +2574,9 @@ html,body{overflow:hidden!important}}
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
     <p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><textarea id="examples"></textarea><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><input class="g-search" id="ruleSearch" placeholder="Search"></div><div id="rules"></div></details>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching"></div></details>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details>
     <button class="g-btn wide danger" id="resetLearning">Reset everything learned</button>
   </div>
 </section>
