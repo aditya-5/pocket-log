@@ -1,55 +1,134 @@
 # Pocket Log
 
-Voice and receipt logging for **Realbyte Money Manager** on iPhone.
+**Log your spending by talking to Siri, and send it to Realbyte Money Manager on iPhone.**
 
-Say *"Coffee at Pret, 4.50 on Amex, and Tesco 23 quid"*, check the result on a review screen styled like Money Manager, and send it all to Money Manager in one go.
+Say *"Hey Siri, Pocket Log"*, then *"coffee at Pret 3.40 on Amex, and Tesco 23 quid"*. Pocket Log turns that into proper Money Manager entries with the right account, category, subcategory and note, shows them on a review screen that looks like Money Manager, and hands them over in one tap.
 
-> **Status: early development.** Nothing is ready to install yet. This repo is being built in the open.
+**Install:** <https://aditya-5.github.io/pocket-log/> (open it on your iPhone)
+
+> Status: early, but working day to day. Built in the open by one person. Expect rough edges.
+
+---
+
+## Why this exists
+
+Money Manager is a great ledger, but adding entries is slow: open the app, pick the account, find the category, type the amount, write a note, repeat. So in practice it gets left until the end of the day or the week, when you are trying to remember what that £8.40 was.
+
+Pocket Log is meant for logging *as you go*: one sentence to Siri right after you pay, by voice or in any AI chat, in your own words. You still check everything before it reaches Money Manager, so nothing is guessed silently.
+
+## What it does today
+
+- **Expenses and income only.** Transfers, recurring entries, splits and budgets aren't covered yet.
+- **Several transactions in one go.** One sentence can hold a whole afternoon of spending.
+- **Uses your real setup.** Accounts, categories and subcategories (unused ones included) come from your own Money Manager backup, read on your phone.
+- **Learns from your corrections.** Approve "Pret → Food / Coffee" a couple of times and it becomes a rule. You can see and delete every rule.
+- **Writes notes your way.** Give it a few example notes and it copies your style.
+- **Two ways in:** Siri (hands-free), or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
+- **Drafts, stats and updates.** Unfinished reviews are kept as drafts, Stats shows what you've logged, and updates install from inside the app without touching your data.
 
 ## How it works
 
 ```
-Siri → Pocket Log (you speak) ─┐
-                               ├→ ChatGPT reads it → Pocket Core review screen → Money Manager
-Receipt Log (photo/screenshot) ┘
+ "Hey Siri, Pocket Log"
+          │
+          ▼
+ ┌──────────────────┐   your words + your accounts,   ┌───────────┐
+ │ Shortcut         │   categories and learned rules  │ ChatGPT   │
+ │ (Pocket Log)     │ ──────────────────────────────▶ │ (Apple's  │
+ │ dictates, asks   │ ◀────────────────────────────── │ extension)│
+ │ Pocket Core for  │   transactions in a fixed       └───────────┘
+ │ the prompt       │   text format
+ └────────┬─────────┘
+          ▼
+ ┌──────────────────┐   import file (.tsv)   ┌──────────────────┐
+ │ Pocket Core      │ ─────────────────────▶ │ Money Manager    │
+ │ (Scriptable)     │   via the share sheet  │ Settings → Backup│
+ │ review screen    │                        │ → import         │
+ └──────────────────┘                        └──────────────────┘
 ```
 
-| Part | What it is |
-|---|---|
-| **Pocket Log** | Shortcut: dictate your spending |
-| **Receipt Log** | Shortcut: photo, screenshot or saved image of a receipt |
-| **Pocket Core** | One script in the free [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) app: your settings, what it has learned, and the review screen |
-| **Money Manager** | Stays your real ledger. Pocket Log only prepares an import file; you import it yourself. |
+1. **The Shortcut** listens to you and asks Pocket Core for a prompt.
+2. **Pocket Core** (one script in the free Scriptable app) builds that prompt from your Money Manager accounts and categories, your note style, and only the learned rules that match what you said.
+3. **ChatGPT**, through Apple's built-in extension, returns the transactions in a strict one-line-per-entry format.
+4. **Pocket Core** opens the review screen. You fix anything wrong, approve, and share the import file to Money Manager.
+5. **Money Manager** imports it. What you approved (corrections included) feeds back into the rules for next time.
 
-## Principles
+Using your own AI chat replaces steps 1 and 3: copy the instructions from Pocket Log, chat however you like (text, photos of receipts, anything your AI supports), and paste the reply back.
 
-- **Your data stays on your phone.** No server, no account, no analytics inside the app.
-- **Money Manager is the source of truth.** Accounts and categories are read from your own Money Manager backup, on your device.
-- **You approve everything.** Nothing reaches Money Manager without your review.
-- **Learns from your corrections**, using simple rules you can see and delete. Amounts and dates are never learned.
+## Why so many pieces?
 
-## Requirements (planned)
+Because there's no simple way in:
 
-- iPhone with Apple Intelligence and the ChatGPT extension enabled, in a supported region
+- **Money Manager has no official AI or automation integration** on iOS: no Shortcuts actions, no API you can write to from the phone.
+- **The community MCP server** ([money-manager-mcp](https://github.com/shahlaukik/money-manager-mcp)) talks to Money Manager's **PC Manager** web server. That means the app must be open with PC Manager started, a computer on the same Wi-Fi, and Node.js running. That's great at a desk, but no good when you're standing at a till.
+- **What Money Manager *does* offer** is backups (to read your setup from) and file import (to bring entries in). Pocket Log is built on those two, plus Siri Shortcuts, Scriptable and Apple's ChatGPT extension, all of which already live on your iPhone.
+
+No server, no account, nothing to host. If Realbyte ever ships an official integration, most of this can go.
+
+## Install
+
+Everything is on the install page: **<https://aditya-5.github.io/pocket-log/>**. In short:
+
+1. Install **[Scriptable](https://apps.apple.com/app/scriptable/id1405459188)** (free).
+2. Copy the installer from the page, paste it into a new Scriptable script, and tap ▶. It adds **Pocket Core** and opens it.
+3. Export a Money Manager backup and choose it in Pocket Core. Your accounts and categories are read on the phone.
+4. Tap **Get shortcut**, add it, and say *"Hey Siri, Pocket Log"*. Tap **Always Allow** on the one-off permission prompts.
+
+### Requirements
+
+- iPhone with Apple Intelligence and the **ChatGPT extension** turned on (Settings → Siri → ChatGPT), in a supported region. A ChatGPT account is optional; without one, Apple's free daily limit applies.
 - [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) (free)
 - Realbyte Money Manager for iOS
+
+Without Apple Intelligence you can still use the **Use your own AI** route with any AI chat.
+
+## Privacy
+
+- **No server, no analytics, no account.** Pocket Log has nothing to send your data to.
+- **Your backup never leaves the phone.** It's read on the device with [sql.js](https://github.com/sql-js/sql.js) to get account and category names. Past transactions are only *counted* to make rules.
+- **What goes to ChatGPT:** what you said, your account and category names, and the few learned rules that match it. Nothing else.
+- Settings, rules, drafts and stats live in Scriptable's `Pocket Core` folder on your phone.
+
+## Learning, in one paragraph
+
+At setup, past entries are counted per merchant. A **working rule** needs at least 2 matching entries that agree 80% of the time or more. Weaker patterns are sent as "usually…" hints the AI may override. Every approved review counts as well, so corrections teach it. It's plain counting, not AI, and amounts and dates are never learned.
+
+## Updates
+
+Pocket Core checks for a new version when you open Settings and installs it in place. Your settings, rules and drafts are kept, and the previous version is saved as `previous-version.js`.
+
+## Roadmap
+
+Ideas, roughly in order. Nothing is promised.
+
+- [ ] Receipt Log: photo or screenshot of a receipt instead of speaking (in testing)
+- [ ] Transfers between accounts
+- [ ] Better drafts list
+- [ ] Simpler first-time setup
+- [ ] Other languages and currencies by default
+- [ ] Android, if a similar path exists
+
+## Contributing
+
+Issues and pull requests are welcome, especially bug reports with steps to reproduce, and ideas from other Money Manager users about how they log.
+
+- Pocket Core is one plain JavaScript file built for Scriptable: [`core/pocket-core.js`](core/pocket-core.js). There's no build step to run it; paste it into Scriptable.
+- Try changes with the fictional data in [`examples/`](examples/).
+- **Never commit real financial data**: no Money Manager backups (`.mmbak`), exports (`.tsv`), or real account names. The `.gitignore` blocks the common cases. Check `git status` before every commit.
+- Keep it dependency-free and on-device. A feature that needs a server is probably out of scope.
 
 ## Repository layout
 
 | Folder | Contents |
 |---|---|
-| `core/` | Pocket Core (Scriptable JavaScript) |
-| `shortcuts/` | Shortcut sources and build notes |
-| `docs/` | Install page, served by GitHub Pages |
+| `core/` | Pocket Core, the Scriptable script, plus small test probes |
+| `shortcuts/` | How the Siri shortcut is built |
+| `docs/` | The install page and update feed (GitHub Pages) |
 | `examples/` | Fictional sample settings for testing |
-
-## Privacy note for contributors
-
-Never commit a Money Manager backup (`.mmbak`), an export (`.tsv`), or real account names. The `.gitignore` blocks the common cases; check `git status` before every commit.
 
 ## Not affiliated
 
-Pocket Log is an independent open-source project. It is not made by or affiliated with Realbyte Inc. "Money Manager" is their product.
+Pocket Log is an independent open-source project. It isn't made by, affiliated with or endorsed by Realbyte Inc. "Money Manager" is their product. ChatGPT is a product of OpenAI, and Siri and Apple Intelligence are Apple's.
 
 ## License
 

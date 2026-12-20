@@ -2,13 +2,13 @@
 
 The Scriptable script: settings, learned rules, prompt building and the review screen. One file: [`pocket-core.js`](pocket-core.js).
 
-## Install (testing)
+## Install
 
-1. In Safari, open the raw file: https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/pocket-core.js
-2. Select All → Copy → Scriptable → **+** → paste → name it **Pocket Core**
-3. Run it once in Scriptable: **Choose backup file** → pick your `.mmbak` → check the list → **Looks right**
+Easiest: follow <https://aditya-5.github.io/pocket-log/> on your iPhone. It gives you a short installer ([`docs/install.js`](../docs/install.js)) to paste into a new Scriptable script. Run it once and it downloads this file as **Pocket Core** and opens it.
 
-To get the backup into Files: in Money Manager, Settings → Backup → export the backup to your email, open the email, tap the attachment → Save to Files.
+By hand: open the raw file in Safari, Select All → Copy → Scriptable → **+** → paste → name it **Pocket Core**.
+
+First run: **Choose backup file** → pick your `.mmbak`. To get the backup into Files: Money Manager → Settings → Backup → export it to your email, open the email, tap the attachment → Save to Files.
 
 ## What it does
 

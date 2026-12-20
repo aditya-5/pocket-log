@@ -1,8 +1,121 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pocket Log</title></head>
-<body style="font:17px -apple-system,sans-serif;max-width:560px;margin:40px auto;padding:0 16px">
-<h1>Pocket Log</h1>
-<p>Voice and receipt logging for Realbyte Money Manager on iPhone.</p>
-<p><strong>Coming soon.</strong> Follow progress on <a href="https://github.com/aditya-5/pocket-log">GitHub</a>.</p>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pocket Log · Install</title>
+<meta name="description" content="Log your spending by talking to Siri, straight into Realbyte Money Manager on iPhone. Free and open source.">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--strip:#f7f7f9;--ink:#111;--muted:#747474;--line:#e5e5e6;--accent:#ff573d;--tint:#fff1ed}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--strip:#1b1b1d;--ink:#fafafa;--muted:#aaa;--line:#383838;--accent:#ff755d;--tint:#371f1b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--strip);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding:0 0 calc(40px + env(safe-area-inset-bottom))}
+header{background:var(--bg);padding:calc(28px + env(safe-area-inset-top)) 20px 24px;border-bottom:1px solid var(--line)}
+.logo{width:52px;height:52px;border-radius:13px;background:var(--accent);display:grid;place-items:center;margin-bottom:14px}
+h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px}
+.lead{margin:0;color:var(--muted);font-size:16px}
+.say{margin:16px 0 0;padding:12px 14px;background:var(--tint);border-radius:10px;font-size:15px}
+.say b{color:var(--accent)}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:22px 20px 8px;font-weight:500}
+.step{background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 20px;display:grid;grid-template-columns:28px 1fr;gap:0 12px}
+.step+.step{border-top:0}
+.n{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:600;font-size:14px;display:grid;place-items:center;margin-top:1px}
+.step h2{font-size:17px;margin:0 0 4px;font-weight:600}
+.step p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.step p:last-child{margin-bottom:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.btn{appearance:none;border:0;font:inherit;font-weight:600;font-size:15px;border-radius:8px;padding:11px 16px;text-decoration:none;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+.fill{background:var(--accent);color:#fff}
+.line{background:var(--bg);color:var(--accent);border:1px solid var(--accent)}
+.btn:active{opacity:.7}
+details{margin-top:10px}
+summary{color:var(--muted);font-size:13px;cursor:pointer}
+pre{background:var(--strip);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:8px 0 0}
+ol.sub{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
+ol.sub li{margin:2px 0}
+.note{background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 20px;font-size:14px;color:var(--muted)}
+.note b{color:var(--ink);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:12px;padding:13px 20px;background:var(--bg);border-bottom:1px solid var(--line);font-size:15px}
+.row:first-of-type{border-top:1px solid var(--line)}
+.row span:last-child{color:var(--muted);text-align:right}
+footer{padding:24px 20px 0;color:var(--muted);font-size:13px}
+footer a{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.25s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style></head>
+<body><div class="wrap">
+
+<header>
+  <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></div>
+  <h1>Pocket Log</h1>
+  <p class="lead">Log your spending by talking to Siri, straight into Realbyte Money Manager. Free, open source, and everything stays on your iPhone.</p>
+  <p class="say">“Hey Siri, <b>Pocket Log</b>” → “coffee at Pret 3.40 on Amex, and Tesco 23 quid”</p>
+</header>
+
+<div class="label">Set up · about 5 minutes, on your iPhone</div>
+
+<div class="step"><span class="n">1</span><div>
+  <h2>Install Scriptable</h2>
+  <p>A free app that runs Pocket Log's script on your phone.</p>
+  <div class="btns"><a class="btn fill" href="https://apps.apple.com/app/scriptable/id1405459188">Get Scriptable</a></div>
+</div></div>
+
+<div class="step"><span class="n">2</span><div>
+  <h2>Add Pocket Core</h2>
+  <p>Copy the installer, then in Scriptable:</p>
+  <ol class="sub"><li>Tap <b>+</b> (top right)</li><li>Paste, then tap <b>▶</b> (bottom right)</li></ol>
+  <p style="margin-top:8px">It adds a script called <b>Pocket Core</b> and opens it. You can delete the installer afterwards.</p>
+  <div class="btns"><button class="btn fill" id="copy">Copy installer</button><a class="btn line" href="scriptable://">Open Scriptable</a></div>
+  <details><summary>See what you're pasting</summary><pre id="code"></pre></details>
+</div></div>
+
+<div class="step"><span class="n">3</span><div>
+  <h2>Import your Money Manager settings</h2>
+  <p>So Pocket Log knows your accounts and categories. The backup is read on your phone and never uploaded.</p>
+  <ol class="sub">
+    <li>Money Manager → <b>Settings → Backup → Export</b> and email it to yourself</li>
+    <li>Open the email, tap the attachment → <b>Save to Files</b></li>
+    <li>In Pocket Core, tap <b>Choose backup file</b> and pick the <b>.mmbak</b> file</li>
+  </ol>
+</div></div>
+
+<div class="step"><span class="n">4</span><div>
+  <h2>Add the Siri shortcut</h2>
+  <p>Tap <b>Add Shortcut</b>, then say <b>“Hey Siri, Pocket Log”</b>. The first time, iOS asks a few one-off questions: tap <b>Always Allow</b> on each.</p>
+  <div class="btns"><a class="btn fill" href="https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075">Get shortcut</a></div>
+</div></div>
+
+<div class="label">Good to know</div>
+<div class="note"><b>Turn on ChatGPT first:</b> Settings → Siri → ChatGPT (older iOS: Settings → Apple Intelligence &amp; Siri → ChatGPT). No account needed: Apple's free daily limit applies. Sign in to use your own ChatGPT plan instead.</div>
+<div class="note" style="border-top:0"><b>No Apple Intelligence?</b> On Pocket Core's Home, use <b>Use your own AI</b>: copy the instructions into ChatGPT, Claude, Gemini or any chat, then paste the reply back.</div>
+<div class="note" style="border-top:0"><b>Expenses and income only</b> for now. Transfers aren't supported yet.</div>
+
+<div class="label">What goes where</div>
+<div class="row"><span>What you said, plus account and category names</span><span>ChatGPT</span></div>
+<div class="row"><span>Your backup and past transactions</span><span>Stays on iPhone</span></div>
+<div class="row"><span>Settings, learned rules, drafts</span><span>Stays on iPhone</span></div>
+<div class="row"><span>Analytics or tracking</span><span>None</span></div>
+
+<footer>
+  <p>Updates install from inside Pocket Core (Settings → Version). Your data is kept.</p>
+  <p>Open source (MIT) on <a href="https://github.com/aditya-5/pocket-log">GitHub</a>. Not affiliated with Realbyte Inc., OpenAI or Apple.</p>
+</footer>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const CODE = `// Pocket Log installer. Paste into a new Scriptable script and tap ▶ once.
+// It downloads Pocket Core, saves it next to this script, and opens it. You can delete this installer afterwards.
+const fm = module.filename.includes("Mobile Documents") ? FileManager.iCloud() : FileManager.local()
+const req = new Request("https://aditya-5.github.io/pocket-log/pocket-core.js?t=" + Date.now())
+const code = await req.loadString()
+if (!code.includes("// Pocket Core")) throw new Error("Download failed. Check your connection and try again.")
+fm.writeString(fm.joinPath(fm.documentsDirectory(), "Pocket Core.js"), code)
+Safari.open("scriptable:///run?scriptName=Pocket%20Core")
+`
+document.getElementById("code").textContent = CODE
+const toast = t => { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2200) }
+document.getElementById("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(CODE) }
+  catch (e) { const t = document.createElement("textarea"); t.value = CODE; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove() }
+  toast("Installer copied. Now open Scriptable and tap +")
+}
+</script>
 </body></html>
