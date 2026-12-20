@@ -1,14 +1,14 @@
 {
-  "version": "0.1.33",
+  "version": "0.1.34",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Home fits the screen, nothing hidden under the tabs",
     "Clearer ChatGPT limits, with Sign in right where you need it",
     "Reviews open inside Pocket Log, with ‹ Home to go back",
     "One animated Privacy illustration, including Always Allow",
     "Clear comparison of ChatGPT limits",
-    "Get shortcut opens the Shortcuts app directly",
-    "Setup names the .mmbak backup file"
+    "Get shortcut opens the Shortcuts app directly"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }

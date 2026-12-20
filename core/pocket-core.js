@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.33"
+const VERSION = "0.1.34"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1689,8 +1689,7 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 .pvTwo small{color:var(--muted);font-size:12px;line-height:1.35}
 .pvFoot{display:block;text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
 @media(prefers-color-scheme:dark){.pvShield,.chip.ok{background:#16301f;color:#7fd39a}.chip.no{color:#bbb}.pvAlert{background:#2c2c2e}.pvAlert span{border-color:#3a3a3c}.pvAlert span.hl{background:#10304f}}
-#settings .g-wrap{display:flex;flex-direction:column;min-height:calc(100vh - 70px - env(safe-area-inset-bottom));box-sizing:border-box}
-#settings .g-stack{flex:1;display:flex;flex-direction:column;justify-content:center;padding:12px 16px 16px;background:none;border:0}
+#settings .g-stack{display:flex;flex-direction:column;padding:8px 16px 16px;background:none;border:0}
 #settings .g-stack .g-card{padding:20px 16px 16px;gap:16px;border-radius:16px;box-shadow:0 2px 10px -6px rgba(0,0,0,.15)}
 #settings .g-cardHead{flex-direction:column;align-items:flex-start;gap:10px}
 #settings .g-cardHead .g-ic.big{width:40px;height:40px;border-radius:11px}
@@ -1698,7 +1697,7 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 #settings .g-cardHead small{font-size:14px;margin-top:2px;line-height:1.35}
 #settings .g-two .g-btn{height:44px;font-size:15px;border-radius:10px}
 #settings .g-two .g-step{min-height:48px;border-radius:10px}
-#settings .g-orline{margin:18px 8px;font-size:12px}
+#settings .g-orline{margin:12px 8px;font-size:12px}
 #settings #draftsBox{margin:0 16px 12px}
 #settings .g-cardHead .g-ic.big.coral{background:#fff1ee}
 #settings .g-cardHead .g-ic.big.blue{background:#eaf2ff;color:#2f6fdb}
