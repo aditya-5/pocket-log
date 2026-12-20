@@ -1,6 +1,8 @@
 # Pocket Log
 
-**Log your spending by talking to Siri, and send it to Realbyte Money Manager on iPhone.**
+**Log expenses and income in Realbyte Money Manager using AI, through Money Manager's own import.**
+
+It doesn't sync automatically: Pocket Log turns what you say into an import file, and you import it into Money Manager in a couple of taps.
 
 Say *"Hey Siri, Pocket Log"*, then *"coffee at Pret 3.40 on Amex, and Tesco 23 quid"*. Pocket Log turns that into proper Money Manager entries with the right account, category, subcategory and note, shows them on a review screen that looks like Money Manager, and hands them over in one tap.
 
@@ -126,9 +128,9 @@ Issues and pull requests are welcome, especially bug reports with steps to repro
 | `docs/` | The install page and update feed (GitHub Pages) |
 | `examples/` | Fictional sample settings for testing |
 
-## Not affiliated
+## Not affiliated with Realbyte
 
-Pocket Log is an independent open-source project. It isn't made by, affiliated with or endorsed by Realbyte Inc. "Money Manager" is their product. ChatGPT is a product of OpenAI, and Siri and Apple Intelligence are Apple's.
+**Pocket Log is not affiliated with, endorsed by or connected to Realbyte Inc.** It is an independent open-source project by a Money Manager user. "Money Manager" is their product. ChatGPT is a product of OpenAI, and Siri and Apple Intelligence are Apple's.
 
 ## License
 

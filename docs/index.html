@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pocket Log · Install</title>
-<meta name="description" content="Log your spending by talking to Siri, straight into Realbyte Money Manager on iPhone. Free and open source.">
+<meta name="description" content="Log expenses and income in Realbyte Money Manager using AI, through Money Manager's own import. Free and open source.">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--strip:#f7f7f9;--ink:#111;--muted:#747474;--line:#e5e5e6;--accent:#ff573d;--tint:#fff1ed}
 @media(prefers-color-scheme:dark){:root{--bg:#111;--strip:#1b1b1d;--ink:#fafafa;--muted:#aaa;--line:#383838;--accent:#ff755d;--tint:#371f1b}}
@@ -46,7 +46,7 @@ footer a{color:var(--accent)}
 <header>
   <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></div>
   <h1>Pocket Log</h1>
-  <p class="lead">Log your spending by talking to Siri, straight into Realbyte Money Manager. Free, open source, and everything stays on your iPhone.</p>
+  <p class="lead">Log expenses and income in Realbyte Money Manager using AI. Tell Siri (or any AI chat) what you spent, check the entries, then bring them into Money Manager with its own import. It doesn't sync automatically: Pocket Log makes an import file, and you import it.</p>
   <p class="say">“Hey Siri, <b>Pocket Log</b>” → “coffee at Pret 3.40 on Amex, and Tesco 23 quid”</p>
 </header>
 
@@ -75,28 +75,32 @@ footer a{color:var(--accent)}
     <li>Open the email, tap the attachment → <b>Save to Files</b></li>
     <li>In Pocket Core, tap <b>Choose backup file</b> and pick the <b>.mmbak</b> file</li>
   </ol>
+  <p style="margin-top:8px">Done. Pocket Core's Home takes it from there.</p>
 </div></div>
 
-<div class="step"><span class="n">4</span><div>
-  <h2>Add the Siri shortcut</h2>
-  <p>Tap <b>Add Shortcut</b>, then say <b>“Hey Siri, Pocket Log”</b>. The first time, iOS asks a few one-off questions: tap <b>Always Allow</b> on each.</p>
-  <div class="btns"><a class="btn fill" href="https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075">Get shortcut</a></div>
-</div></div>
+<div class="label">Eligibility</div>
+<div class="row" style="border-top:1px solid var(--line)"><span>iPhone</span><span>iOS 18.2 or later for Siri</span></div>
+<div class="row"><span>Money Manager</span><span>Realbyte, iOS app</span></div>
+<div class="row"><span>Scriptable</span><span>Free</span></div>
+<div class="row"><span>Siri route</span><span>Apple Intelligence + ChatGPT extension</span></div>
+<div class="row"><span>Any-AI route</span><span>Any AI chat</span></div>
+<div class="note" style="border-top:0">Turn on ChatGPT in <b>Settings → Siri → ChatGPT</b>. No account needed: Apple's free daily limit applies. Sign in to use your own ChatGPT plan instead.</div>
 
-<div class="label">Good to know</div>
-<div class="note"><b>Turn on ChatGPT first:</b> Settings → Siri → ChatGPT (older iOS: Settings → Apple Intelligence &amp; Siri → ChatGPT). No account needed: Apple's free daily limit applies. Sign in to use your own ChatGPT plan instead.</div>
-<div class="note" style="border-top:0"><b>No Apple Intelligence?</b> On Pocket Core's Home, use <b>Use your own AI</b>: copy the instructions into ChatGPT, Claude, Gemini or any chat, then paste the reply back.</div>
-<div class="note" style="border-top:0"><b>Expenses and income only</b> for now. Transfers aren't supported yet.</div>
+<div class="label">What it can do</div>
+<div class="row" style="border-top:1px solid var(--line)"><span>Expenses</span><span>Yes</span></div>
+<div class="row"><span>Income</span><span>Yes</span></div>
+<div class="row"><span>Several entries in one go</span><span>Yes</span></div>
+<div class="row"><span>Learns your categories and note style</span><span>Yes</span></div>
+<div class="row"><span>Transfers, recurring, splits</span><span>Not yet</span></div>
 
-<div class="label">What goes where</div>
-<div class="row"><span>What you said, plus account and category names</span><span>ChatGPT</span></div>
-<div class="row"><span>Your backup and past transactions</span><span>Stays on iPhone</span></div>
-<div class="row"><span>Settings, learned rules, drafts</span><span>Stays on iPhone</span></div>
-<div class="row"><span>Analytics or tracking</span><span>None</span></div>
+<div class="label">Privacy</div>
+<div class="note">No server, no account, no tracking. Your backup is read on your iPhone and never uploaded. Only what you say, plus your account and category names, goes to the AI.</div>
+
+<div class="label">Open source</div>
+<a class="row" href="https://github.com/aditya-5/pocket-log" style="text-decoration:none;color:inherit;border-top:1px solid var(--line)"><span>Source code, issues and ideas</span><span style="color:var(--accent)">GitHub ›</span></a>
 
 <footer>
-  <p>Updates install from inside Pocket Core (Settings → Version). Your data is kept.</p>
-  <p>Open source (MIT) on <a href="https://github.com/aditya-5/pocket-log">GitHub</a>. Not affiliated with Realbyte Inc., OpenAI or Apple.</p>
+  <p><b>Pocket Log is not affiliated with, endorsed by or connected to Realbyte Inc.</b>, the makers of Money Manager. It is an independent project by a Money Manager user. Also not affiliated with OpenAI or Apple. MIT licence.</p>
 </footer>
 </div>
 <div id="toast" role="status"></div>
