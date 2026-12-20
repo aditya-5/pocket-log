@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.67"
+const VERSION = "0.1.68"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -441,7 +441,10 @@ function runUI(s,cfg,makeFile,classic=false){
    displayType();displayChoice();changed()
    if(!r.category)picker("category")
  }
- function displayChoice(){
+ const UNV=cfg.unv||{acc:[],cat:[]}
+ function notInBackup(x){const out=[];if(x.account&&UNV.acc.includes(x.account))out.push(x.account);const t=x.type==="Income"?"Income":"Expense";if(x.category&&UNV.cat.includes(t+"|"+x.category))out.push(x.category);if(x.subcategory&&UNV.cat.includes(t+"|"+x.category+"|"+x.subcategory))out.push(x.subcategory);return out}
+ function updNib(){const e=document.getElementById("nib");if(!e||!rows[s.i])return;const l=notInBackup(rows[s.i]);e.hidden=!l.length;e.textContent=l.length?"⚠ Not in your last backup: "+l.join(", ")+". Check it's in Money Manager, or the import will fail.":""}
+ function displayChoice(){setTimeout(updNib,0);
    let r=rows[s.i]
    $("category").textContent=[r.category,r.subcategory].filter(Boolean).join(" / ")||"Select category"
    $("account").textContent=r.account||"Select account"
@@ -764,6 +767,7 @@ function runUI(s,cfg,makeFile,classic=false){
        b.className=status
        b.setAttribute("aria-label",[name,x.type,value,equivalent,x.account,x.category,x.subcategory,status,"Tap to edit"].filter(Boolean).join(", "))
        let cat=node(b,"span","cat","")
+       if(notInBackup(x).length)b.classList.add("nibRow")
        node(cat,"span","",x.category||"Category")
        if(x.subcategory)node(cat,"span","",x.subcategory)
        let title=node(b,"span","merchant","")
@@ -1366,6 +1370,9 @@ html.sheet body::before{display:none}
 html.pre.sheet body,html.pre #sheetScrim{animation:none}
 html.sheet::before{display:none}
 html.hasBack{background:var(--bg,#fff)}
+#nib{margin:10px 16px 0;font-size:13px;line-height:1.35;background:#fff4e0;color:#8a5a00;border-radius:8px;padding:8px 10px}
+#nib[hidden]{display:none}
+.nibRow .cat::after{content:"⚠ not in backup";display:block;color:#c27c00;font-size:11px;font-style:normal;margin-top:2px}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <main id="main"><div id="form">
@@ -1379,7 +1386,7 @@ html.hasBack{background:var(--bg,#fff)}
 <label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label>
 <label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label>
 </div>
-<div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div>
+<div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div>
 <section id="picker" hidden>
 <div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button>
 <button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div>
@@ -1676,7 +1683,7 @@ function settingsUI(state) {
   const persist = () => send("saveSettings", S)
   const clean = v => String(v || "").replace(/[|\t\n]/g, " ").trim()
   const dup = (list, n, skip) => list.some((x, j) => j !== skip && x.name.toLowerCase() === n.toLowerCase())
-  const tag = x => x.verified ? "" : ' <span class="pill warn">added by you</span>'
+  const tag = x => x.verified ? "" : ' <span class="pill warn">Not in your last backup</span>'
   const items = () => ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind]
 
   function renderEditor() {
@@ -2831,7 +2838,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "", pre: !!(host && host.pre) }
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "", pre: !!(host && host.pre), unv: { acc: S.accounts.filter(a => !a.verified).map(a => a.name), cat: ["Expense", "Income"].flatMap(k => ((S.cats || {})[k] || []).flatMap(c => [c.verified ? null : k + "|" + c.name].concat((c.subs || []).filter(x => !x.verified).map(x => k + "|" + c.name + "|" + x.name)))).filter(Boolean) } }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
