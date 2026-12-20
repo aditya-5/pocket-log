@@ -1,14 +1,14 @@
 {
-  "version": "0.1.61",
+  "version": "0.1.62",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Sideways phone shows a turn-upright screen",
     "Unfinished reviews are now called Drafts",
     "Draft saved message when you close a review",
     "Tap the dimmed area to close; no more resizing",
     "Rounded pop-ups are back",
-    "No black flash when opening or closing a review",
-    "Tap the dimmed area to close the review"
+    "No black flash when opening or closing a review"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }

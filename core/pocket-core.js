@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.61"
+const VERSION = "0.1.62"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -881,7 +881,14 @@ function runUI(s,cfg,makeFile,classic=false){
  go(initial)
 }
 const REVIEW_HTML=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{touch-action:manipulation}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{touch-action:manipulation}#upright{display:none}
+@media (orientation:landscape) and (max-height:540px){
+#upright{display:flex;position:fixed;inset:0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#fff);color:var(--ink,#111);font:17px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;text-align:center}
+#upright small{color:var(--muted,#888);font-size:14px}
+#upright svg{color:var(--accent,#ff573d);animation:uprightTurn 1.8s ease-in-out infinite}
+html,body{overflow:hidden!important}}
+@keyframes uprightTurn{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
+</style>
 <title>Expense Review</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed}
@@ -1356,7 +1363,7 @@ html.sheet body::before{display:none}
 #tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
 #tipWrap{padding:0 8px 8px}
 #tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px;clip-path:none}
-</style></head><body>
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <main id="main"><div id="form">
 <header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1>
@@ -2426,7 +2433,14 @@ html.noAnim::after{transition:none}
 @keyframes gNudge{0%,70%,100%{transform:none}80%{transform:translateX(3px)}90%{transform:translateX(0)}}
 #settings .g-two{display:flex;gap:10px;align-items:stretch}
 #settings .g-two>.g-step{flex:1 1 0;min-width:0;height:auto;min-height:48px;max-height:64px}
-</style></head><body>
+#upright{display:none}
+@media (orientation:landscape) and (max-height:540px){
+#upright{display:flex;position:fixed;inset:0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#fff);color:var(--ink,#111);font:17px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;text-align:center}
+#upright small{color:var(--muted,#888);font-size:14px}
+#upright svg{color:var(--accent,#ff573d);animation:uprightTurn 1.8s ease-in-out infinite}
+html,body{overflow:hidden!important}}
+@keyframes uprightTurn{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
   <div class="g-wrap">
