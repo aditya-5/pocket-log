@@ -1,0 +1,70 @@
+# Siri probe test
+
+**Question:** can Siri start a shortcut that runs a Scriptable script *in the background* (no app switch), share files with the Scriptable app, and get text back?
+
+If yes, Pocket Core can hold all settings and learning, and the shortcuts stay tiny.
+
+The probe only uses its own folder (`Pocket Probe`). It does not touch Money Manager, LedgerSix, or your existing shortcuts.
+
+## 1. Install the script (2 min)
+
+1. On your iPhone, open this link in Safari:
+   https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/probe/pocket-probe.js
+2. Tap and hold the text → **Select All** → **Copy**.
+3. Open **Scriptable** → tap **+** → paste.
+4. Tap the title at the top and rename it to exactly **`Pocket Probe`** → **Done**.
+
+## 2. Build the test shortcut (2 min)
+
+In **Shortcuts** → **+** → name it **`Probe Test`**.
+
+Add these 2 actions:
+
+| # | Action | Settings |
+|---|---|---|
+| 1 | **Run Script** (Scriptable) | Script: `Pocket Probe`. Tap the **▸** arrow: **Run In App: OFF**, **Show When Run: OFF**. In **Texts**, type: `coffee merchant12 4.50` |
+| 2 | **Show Result** | Input: **Script Result** |
+
+## 3. Run the tests
+
+Do them in order and note what you see.
+
+| Test | How | Write down |
+|---|---|---|
+| A | Open Scriptable, tap **Pocket Probe** once | The popup text (this is the baseline) |
+| B | In Shortcuts, tap **Probe Test** (phone unlocked) | Did Scriptable open? The result text |
+| C | Say **"Hey Siri, Probe Test"** (unlocked, on the Home Screen) | Did any app open? Did Siri show or read the result? |
+| D | Lock the phone, say **"Hey Siri, Probe Test"** | Did it run, or ask you to unlock? |
+| E | Open another app (e.g. Safari), then **"Hey Siri, Probe Test"** | Did it pull you out of Safari? |
+
+## 4. Optional: the real voice flow (test F)
+
+Duplicate **Probe Test** as **`Probe Voice`** and put these actions **before** Run Script:
+
+1. **Dismiss Siri**
+2. **Wait** 2 seconds
+3. **Dictate Text** (Stop Listening: **On Tap**)
+
+Then set Run Script's **Texts** to the **Dictated Text** variable. Say **"Hey Siri, Probe Voice"**, speak a sentence, tap to stop.
+Write down: did the result show your sentence?
+
+## 5. What to send back
+
+For each test: **app switched? (yes/no)** plus a screenshot or copy of the result.
+
+The lines that matter most:
+
+- `Ran from:` should say **Siri** or **Shortcuts (background)**, not **App**
+- `Local files: OK (app runs seen: 1 …)`: the background run can read what the app wrote. **This is the key one.**
+- `iCloud files:` a failure is fine if Scriptable's iCloud sync is off.
+
+## How to read the answers
+
+| Result | Meaning |
+|---|---|
+| No app switch, `app runs seen` ≥ 1 | ✅ The plan works: Pocket Core can serve settings and prompts silently |
+| No app switch, `app runs seen: 0` | ⚠️ Background and app have separate storage → settings must live in iCloud files |
+| Scriptable opens every time | ⚠️ Still usable but adds a jump. Fallback: keep prompts in the shortcut and refresh them from Pocket Core |
+| Fails when locked (D) | Normal for many shortcuts; we'd note "unlock first" |
+
+Afterwards you can delete **Pocket Probe** and the two test shortcuts.
