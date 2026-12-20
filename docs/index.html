@@ -10,7 +10,8 @@ body{margin:0;background:var(--strip);color:var(--ink);font:16px/1.45 -apple-sys
 .wrap{max-width:560px;margin:0 auto;padding:0 0 calc(40px + env(safe-area-inset-bottom))}
 header{background:var(--bg);padding:calc(28px + env(safe-area-inset-top)) 20px 24px;border-bottom:1px solid var(--line)}
 .logo{width:52px;height:52px;border-radius:13px;background:var(--accent);display:grid;place-items:center;margin-bottom:14px}
-h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px}
+h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.for{font:italic 400 14px/1.2 Georgia,'Times New Roman',serif;color:var(--muted);letter-spacing:0}
 .lead{margin:0;color:var(--muted);font-size:16px}
 .say{margin:16px 0 0;padding:12px 14px;background:var(--tint);border-radius:10px;font-size:15px}
 .say b{color:var(--accent)}
@@ -21,6 +22,7 @@ h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px}
 .step h2{font-size:17px;margin:0 0 4px;font-weight:600}
 .step p{margin:0 0 10px;color:var(--muted);font-size:14px}
 .step p:last-child{margin-bottom:0}
+.step p.small{font-size:13px}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .btn{appearance:none;border:0;font:inherit;font-weight:600;font-size:15px;border-radius:8px;padding:11px 16px;text-decoration:none;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
 .fill{background:var(--accent);color:#fff}
@@ -52,7 +54,7 @@ footer a{color:var(--accent)}
 
 <header>
   <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></div>
-  <h1>Pocket Log</h1>
+  <h1>Pocket Log <span class="for">for Realbyte Money Manager</span></h1>
   <p class="lead">Log expenses and income in Realbyte Money Manager using AI. Not automatic: Pocket Log makes an import file, and you import it.</p>
   <p class="say">“Hey Siri, <b>Pocket Log</b>” → “coffee at Pret 3.40 on Amex, and Tesco 23 quid”</p>
 </header>
@@ -74,17 +76,11 @@ footer a{color:var(--accent)}
   <details><summary>See what you're pasting</summary><pre id="code"></pre></details>
 </div></div>
 
+<details class="more"><summary>Next steps</summary>
 <div class="step"><span class="n">3</span><div>
   <h2>Import your Money Manager settings</h2>
-  <p>So Pocket Log knows your accounts and categories. The backup is read on your phone and never uploaded.</p>
-  <ol class="sub">
-    <li>Money Manager → <b>Settings → Backup → Export</b> and email it to yourself</li>
-    <li>Open the email, tap the attachment → <b>Save to Files</b></li>
-    <li>In Pocket Core, tap <b>Choose backup file</b> and pick the <b>.mmbak</b> file</li>
-  </ol>
+  <p class="small">Pocket Core asks for a Money Manager backup so it knows your accounts and categories, and shows you how. It's read on your phone and never uploaded.</p>
 </div></div>
-
-<details class="more"><summary>Then, every time you log</summary>
 <div class="step"><span class="n">4</span><div>
   <h2>Tell it what you spent</h2>
   <p>Add the Siri shortcut from Pocket Core's Home and say <b>“Hey Siri, Pocket Log”</b>, <b>or</b> copy the instructions into any AI chat and paste its reply back.</p>
@@ -99,7 +95,7 @@ footer a{color:var(--accent)}
 </div></div>
 <div class="step"><span class="n">7</span><div>
   <h2>Import it in Money Manager</h2>
-  <p>Pick Money Manager in the share sheet and save, then in Money Manager open <b>Settings → Backup</b>, tap the file at the bottom and save again.</p>
+  <p>Pick Money Manager in the share sheet and save, then in Money Manager open <b>Settings → Backup</b>, tap the file with today's date and save again.</p>
 </div></div>
 </details>
 
