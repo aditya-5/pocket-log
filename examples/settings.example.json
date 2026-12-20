@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "source": "example",
+  "baseCurrency": "GBP",
+  "accounts": [
+    { "name": "Cash", "group": "Cash", "verified": true },
+    { "name": "Current Account", "group": "Accounts", "verified": true },
+    { "name": "Credit Card", "group": "Card", "verified": true },
+    { "name": "Savings", "group": "Savings", "verified": true }
+  ],
+  "categories": {
+    "Expense": {
+      "Food": ["Eating out", "Coffee"],
+      "Groceries": [],
+      "Transport": ["Bus", "Train", "Taxi"],
+      "Health": ["Pharmacy", "Gym"],
+      "Shopping": [],
+      "Bills": ["Phone", "Internet", "Energy"],
+      "Other": []
+    },
+    "Income": {
+      "Salary": [],
+      "Refund": [],
+      "Other": []
+    }
+  },
+  "noteExamples": [
+    "Coffee @ Corner Cafe",
+    "Lunch @ Noodle Bar",
+    "Supermarket",
+    "Train to Riverside"
+  ]
+}

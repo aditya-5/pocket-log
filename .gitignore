@@ -1,0 +1,23 @@
+# Never commit personal financial data
+*.mmbak
+*.sqlite
+*.sqlite3
+*.db
+*.tsv
+*.xls
+*.xlsx
+private/
+personal/
+*-private.*
+*.personal.*
+
+# Unsigned / signed shortcut builds (share via iCloud links instead)
+*.shortcut
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+node_modules/
