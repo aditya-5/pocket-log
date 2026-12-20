@@ -104,3 +104,7 @@ The backup is read on your phone only and never uploaded. The script downloads t
 5. Screenshot the report (scroll for all of it) and the time line at the top.
 
 Checked on a PC against a real iOS backup first: the same extraction found every live account and category, ignored deleted ones, and flagged unused ones.
+
+## Result (iPhone, 20 Dec 2026)
+
+✅ **Passed.** Scriptable read a fresh 1.3 MB iOS backup on the phone: base currency, all 11 live accounts (7 deleted ignored), and the full category/subcategory tree, matching Money Manager. Reading took about 0.1 s after the file was picked (3.8 s total, mostly the picker).
