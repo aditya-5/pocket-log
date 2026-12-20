@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.68"
+const VERSION = "0.1.69"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1798,6 +1798,11 @@ function settingsUI(state) {
   renderSettings()
   renderDrafts(state.drafts)
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
+  if (state.saved) setTimeout(() => {
+    const el = CUR === "draftsPage" ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved) : $("openDrafts")
+    const row = el && (el.closest(".g-row") || el)
+    if (row) { row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 3000) }
+  }, 150)
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
   if (!state.check && state.reopen && (state.drafts || []).length) { show(state.reopen); $(state.reopen).classList.remove("a-fade", "a-push", "a-pop") }
 }
@@ -2472,6 +2477,8 @@ html,body{overflow:hidden!important}}
 .st-card{background:var(--bg)}
 .st-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:16px}
 .st-row b{font-weight:400;color:var(--muted);text-align:right}
+@keyframes rowFlash{0%,55%{background:var(--tint)}100%{background:transparent}}
+.flash{animation:rowFlash 2.8s ease-out}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2691,6 +2698,7 @@ async function openSettings(pending) {
   const shown = web.present(true)
   const view = shown.then(() => { done = true })
   // Reviews open inside this same sheet; "‹ Home" brings you back here.
+  const savedDraft = t0 => { const d = listDrafts().find(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }); return d ? d.file : "" }
   async function inSheet(run, pre, reopen) {
     let snap = ""
     try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
@@ -2698,7 +2706,7 @@ async function openSettings(pending) {
     const r = await run({ web, view: shown, snap, pre: !!pre })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
-    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, reopen: reopen || "", toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
+    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, reopen: reopen || "", toast: savedDraft(t0) ? "Draft saved" : "", saved: savedDraft(t0) }, true)
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")

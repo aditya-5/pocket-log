@@ -1,12 +1,14 @@
 # Pocket Log
 
+> **TL;DR:** Tell Siri (or any AI chat) what you spent. Pocket Log turns it into Money Manager entries, you check them, and it hands you an import file for Money Manager. iPhone only, free, open source, no server, and **not affiliated with Realbyte**. Expenses and income only for now.
+>
+> **Install on your iPhone:** <https://aditya-5.github.io/pocket-log/>
+
 **Log expenses and income in Realbyte Money Manager using AI, through Money Manager's own import.**
 
 It doesn't sync automatically: Pocket Log turns what you say into an import file, and you import it into Money Manager in a couple of taps.
 
 Say *"Hey Siri, Pocket Log"*, then *"coffee at Pret 3.40 on Amex, and Tesco 23 quid"*. Pocket Log turns that into proper Money Manager entries with the right account, category, subcategory and note, shows them on a review screen that looks like Money Manager, and hands them over in one tap.
-
-**Install:** <https://aditya-5.github.io/pocket-log/> (open it on your iPhone)
 
 > Status: early, but working day to day. Built in the open by one person. Expect rough edges.
 
