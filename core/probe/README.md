@@ -76,6 +76,8 @@ Afterwards you can delete **Pocket Probe** and the two test shortcuts.
 | A: in app | ✅ `Ran from: App`, local and iCloud files written |
 | B/C: from a shortcut | ✅ Ran in the background with **no app switch**. Read the file the app wrote (`app runs seen: 1`) in **both** local and iCloud storage. 9 ms. |
 | Siri voice trigger | ❌ "Probe Test" was misheard as "protest" or a song request. **Lesson: shortcut names must be distinct, easy-to-hear words.** Renamed to "Money Probe". |
-| D/E: locked / from another app | Not tested yet |
+| C: "Hey Siri" on Home Screen | ✅ Ran by voice, result shown in Siri, no app opened (12 ms) |
+| E: "Hey Siri" while in another app | ✅ Ran over the open browser page without leaving it (9 ms) |
+| D: phone locked | Not tested yet |
 
 Note: Scriptable reported `Ran from: Siri` even when started from the Shortcuts app, so that line can't tell Siri apart from a tapped shortcut.
