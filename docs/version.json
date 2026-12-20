@@ -1,14 +1,14 @@
 {
-  "version": "0.1.72",
+  "version": "0.1.73",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Currency picker looks like Money Manager: search, A to Z, country and symbol",
     "Note style box fades at the bottom when there is more",
     "The open section in What I've learned stands out",
     "New import files appear first in Money Manager's Backup list",
     "What I've learned: one section open at a time, scrollable rules, nicer search and note box",
-    "The draft you just saved is highlighted",
-    "Warns about names not in your last backup"
+    "The draft you just saved is highlighted"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }

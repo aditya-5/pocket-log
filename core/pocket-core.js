@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.72"
+const VERSION = "0.1.73"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -542,7 +542,7 @@ function runUI(s,cfg,makeFile,classic=false){
  const common=["GBP","EUR","USD","INR","AED","EGP","SAR","TRY","CHF","CAD","AUD","JPY","CNY","SGD","HKD","THB","QAR","KWD","BHD","OMR","ZAR","NZD","SEK","NOK","DKK","PLN","CZK","HUF","IDR","MYR","PKR","BRL","MXN","KRW"]
  let codes=[...new Set([BASE,...common])]
  try{codes=[...new Set([BASE,...common,...Intl.supportedValuesOf("currency")])]}catch(e){}
- const digits=c=>{try{return new Intl.NumberFormat("en",{style:"currency",currency:c}).resolvedOptions().maximumFractionDigits}catch(e){return 2}}
+ const digits=c=>{try{return new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).resolvedOptions().maximumFractionDigits}catch(e){return 2}}
  const symbol=c=>c===BASE?SYM.trim():SYMBOLS[c]||c
  const formatAmount=r=>symbol(r.currency)+" "+(r.amount||"0.00")
  function refreshAmount(){
@@ -625,18 +625,29 @@ function runUI(s,cfg,makeFile,classic=false){
    chooseCode(code)
  }
  $("amount").onclick=()=>$("amount").getAttribute("aria-expanded")==="true"?closePicker():openCalc()
+
+ // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
+ function curList(box,current,pick,list){
+   const rn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"region"})}catch(e){return null}})(),cn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"currency"})}catch(e){return null}})()
+   const SPECIAL={EUR:"Euro",XAF:"Central Africa",XOF:"West Africa",XCD:"East Caribbean",XPF:"CFP Franc",BTC:"Bitcoin"}
+   const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
+   const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
+   const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
+   box.innerHTML='<div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div><div class="cl-list"></div>'
+   const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
+   const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
+   inp.oninput=draw;draw()
+   out.onclick=e=>{const b=e.target.closest("[data-c]");if(b)pick(b.dataset.c)}
+   setTimeout(()=>{const on=out.querySelector(".on");if(on)on.scrollIntoView({block:"center"})},30)
+ }
  $("world").onclick=()=>{
-   let open=$("currencies").hidden
-   $("currencies").hidden=!open;$("keyboard").hidden=open
-   if(open){
-     $("currencies").replaceChildren()
-     for(let c of codes){
-       let b=btn("currencies",c,()=>chooseCode(c))
-       b.setAttribute("aria-pressed",String(c===code))
-     }
-     $("currencies").scrollTop=0
-   }
-   reveal()
+   let ov=document.getElementById("curPage")
+   if(!ov){ov=document.createElement("div");ov.id="curPage";document.body.appendChild(ov)}
+   ov.innerHTML='<header class="cl-bar"><button class="cl-back">‹ Back</button><h1>Currency Setting</h1><span></span></header><div class="cl-body"></div>'
+   const shut=()=>{ov.classList.remove("in");setTimeout(()=>ov.hidden=true,260)}
+   ov.querySelector(".cl-back").onclick=shut
+   curList(ov.querySelector(".cl-body"),code,c=>{shut();chooseCode(c)},codes)
+   ov.hidden=false;requestAnimationFrame(()=>ov.classList.add("in"))
  }
  $("fxMode").onclick=()=>{fxMode=fxMode==="rate"?"paid":"rate";fxInput="";draw();$("fxInput").focus()}
  $("fxInput").oninput=()=>{
@@ -1384,6 +1395,22 @@ html.hasBack{background:var(--bg,#fff)}
 #nib{margin:10px 16px 0;font-size:13px;line-height:1.35;background:#fff4e0;color:#8a5a00;border-radius:8px;padding:8px 10px}
 #nib[hidden]{display:none}
 .nibRow .cat::after{content:"⚠ not in backup";display:block;color:#c27c00;font-size:11px;font-style:normal;margin-top:2px}
+.cl-search{display:flex;align-items:center;gap:8px;margin:8px 16px 10px;height:40px;padding:0 12px;border-radius:10px;background:#e8e8ed;color:#8e8e93}
+.cl-search input{flex:1;border:0;background:transparent;font:inherit;font-size:17px;color:var(--ink,#111);outline:none;min-width:0;-webkit-appearance:none}
+.cl-search input::-webkit-search-cancel-button{-webkit-appearance:none}
+.cl-head{background:#f6f6f8;color:#8e8e93;font-size:15px;padding:8px 16px 6px;border-top:1px solid #e5e5ea;border-bottom:1px solid #e5e5ea}
+.cl-row{display:block;width:100%;text-align:left;background:var(--bg,#fff);border:0;border-bottom:1px solid #e5e5ea;padding:0 16px;min-height:50px;font:inherit;font-size:17px;color:var(--ink,#111);border-radius:0}
+.cl-row.on{color:var(--accent,#ff573d);font-weight:600}
+.cl-empty{padding:24px 16px;color:#8e8e93}
+@media(prefers-color-scheme:dark){.cl-search{background:#2c2c2e}.cl-head{background:#1c1c1e;border-color:#38383a}.cl-row{border-color:#38383a}}
+#curPage{position:fixed;inset:0;z-index:60;background:var(--bg,#fff);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .26s cubic-bezier(.2,.9,.2,1)}
+#curPage.in{transform:none}
+#curPage[hidden]{display:none}
+html.sheet #curPage{top:max(150px,calc(env(safe-area-inset-top) + 64px));border-radius:22px 22px 0 0}
+.cl-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 12px 6px;font-size:17px}
+.cl-bar h1{font-size:17px;margin:0;font-weight:600}
+.cl-back{justify-self:start;background:none;border:0;font:inherit;font-size:17px;color:var(--ink,#111);min-height:40px}
+.cl-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <main id="main"><div id="form">
@@ -1706,19 +1733,35 @@ function settingsUI(state) {
   const items = () => ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind]
 
   function renderEditor() {
-    $("baseInput").value = S.base
+    $("baseInput").textContent = S.base + " ›"
     $("countAccounts").textContent = S.accounts.length
     $("countExpense").textContent = S.cats.Expense.length
     $("countIncome").textContent = S.cats.Income.length
   }
   $("edit").onclick = () => { renderEditor(); show("editor") }
-  $("baseInput").onchange = () => {
-    const b = $("baseInput").value.trim().toUpperCase()
-    if (!/^[A-Z]{3}$/.test(b)) { $("baseInput").value = S.base; return toast("Use a 3-letter code, like GBP") }
-    S.base = b; if (!S.currencies.includes(b)) S.currencies.unshift(b); persist(); toast("Saved")
+
+  // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
+  function curList(box,current,pick,list){
+    const rn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"region"})}catch(e){return null}})(),cn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"currency"})}catch(e){return null}})()
+    const SPECIAL={EUR:"Euro",XAF:"Central Africa",XOF:"West Africa",XCD:"East Caribbean",XPF:"CFP Franc",BTC:"Bitcoin"}
+    const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
+    const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
+    const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
+    box.innerHTML='<div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div><div class="cl-list"></div>'
+    const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
+    const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
+    inp.oninput=draw;draw()
+    out.onclick=e=>{const b=e.target.closest("[data-c]");if(b)pick(b.dataset.c)}
+    setTimeout(()=>{const on=out.querySelector(".on");if(on)on.scrollIntoView({block:"center"})},30)
+  }
+  $("baseBtn").onclick = () => {
+    let codes = ["GBP", "USD", "EUR", "INR", "JPY", "AUD", "CAD"]; try { codes = codes.concat(Intl.supportedValuesOf("currency")) } catch (e) {}
+    curList($("curBody"), S.base, c => { S.base = c; if (!S.currencies.includes(c)) S.currencies.unshift(c); persist(); renderEditor(); show("editor"); toast("Saved") }, codes.concat(S.currencies))
+    show("curPage")
   }
   document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { ctx = { kind: b.dataset.kind, i: -1 }; renderList(); show("list") })
   $("listBack").onclick = () => { renderEditor(); show("editor") }
+  $("curBack").onclick = () => { renderEditor(); show("editor") }
 
   function rowHTML(x, i, sub, pencilAction) {
     return '<div class="mmrow" data-i="' + i + '"><button class="minus" data-del="' + i + '" aria-label="Delete">' + ICON.minus + '</button>' +
@@ -2519,6 +2562,14 @@ html,body{overflow:hidden!important}}
 #learned .g-fold[open]{box-shadow:inset 3px 0 0 var(--accent)}
 #learned{scroll-margin-top:0}
 #learned .g-fold{scroll-margin-top:max(60px,env(safe-area-inset-top))}
+.cl-search{display:flex;align-items:center;gap:8px;margin:8px 16px 10px;height:40px;padding:0 12px;border-radius:10px;background:#e8e8ed;color:#8e8e93}
+.cl-search input{flex:1;border:0;background:transparent;font:inherit;font-size:17px;color:var(--ink,#111);outline:none;min-width:0;-webkit-appearance:none}
+.cl-search input::-webkit-search-cancel-button{-webkit-appearance:none}
+.cl-head{background:#f6f6f8;color:#8e8e93;font-size:15px;padding:8px 16px 6px;border-top:1px solid #e5e5ea;border-bottom:1px solid #e5e5ea}
+.cl-row{display:block;width:100%;text-align:left;background:var(--bg,#fff);border:0;border-bottom:1px solid #e5e5ea;padding:0 16px;min-height:50px;font:inherit;font-size:17px;color:var(--ink,#111);border-radius:0}
+.cl-row.on{color:var(--accent,#ff573d);font-weight:600}
+.cl-empty{padding:24px 16px;color:#8e8e93}
+@media(prefers-color-scheme:dark){.cl-search{background:#2c2c2e}.cl-head{background:#1c1c1e;border-color:#38383a}.cl-row{border-color:#38383a}}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2611,11 +2662,15 @@ html,body{overflow:hidden!important}}
   </div>
 </section>
 
+<section id="curPage" hidden>
+  <header><button class="back" id="curBack">‹ Back</button><h1>Currency Setting</h1><span></span></header>
+  <div id="curBody"></div>
+</section>
 <section id="editor" hidden>
   <header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header>
   <div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div>
   <div class="gap"></div>
-  <label class="item"><div>Base currency</div><input id="baseInput" class="right" maxlength="3" autocapitalize="characters"></label>
+  <button class="item" id="baseBtn" style="width:100%;text-align:left"><div>Base currency</div><span class="right" id="baseInput"></span></button>
   <button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button>
   <button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button>
   <button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button>
