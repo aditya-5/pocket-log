@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.46"
+const VERSION = "0.1.47"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -2214,6 +2214,7 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .pGrey{fill:#c9c9ce}.pBlue{fill:#2f7cf6}.pPress{fill:#000;fill-opacity:.22}
 .flow .aP{font-size:6.8px;font-weight:500;fill:#111}.flow .aP.w{fill:#fff}
 @media(prefers-color-scheme:dark){.alert{fill:rgba(58,58,62,.97)}.pGrey{fill:#636366}.flow .aP{fill:#f2f2f7}.flow .aP.w{fill:#fff}}
+#settings .g-title,#prefs .g-title{margin-bottom:8px}
 </style></head><body>
 
 <section id="check" class="g" hidden>
