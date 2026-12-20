@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.21"
+const VERSION = "0.1.22"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1240,7 +1240,7 @@ function settingsUI(state) {
   // ---- Settings home ----
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
-    $("lastUpdated").innerHTML = (S.source === "backup" ? "Updated " + fmtDate(S.updated) : "Set up manually") + ' · ' + esc(S.base) + ' · ' + S.accounts.length + ' accounts · ' + k + ' categories'
+    $("lastUpdated").textContent = "Last updated " + fmtDate(S.updated)
     $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
     $("refresh").innerHTML = ICON.importFile; $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
@@ -1751,7 +1751,7 @@ body{overflow-x:hidden}
   <div class="g-wrap">
     <h1 class="g-title">Settings</h1>
     <div class="g-list g-first">
-      <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
+      <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
       <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and reviews</small></div></button>
