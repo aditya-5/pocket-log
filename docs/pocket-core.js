@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.30"
+const VERSION = "0.1.31"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -368,6 +368,7 @@ async function readBackupFile() {
 // ==REVIEW START== (ported from LedgerSix)
 // The page only changes a draft. Export requires an explicit request.
 function runUI(s,cfg,makeFile,classic=false){
+ if(cfg.home){const hb=document.getElementById("homeBar");hb.hidden=false;document.getElementById("goHome").onclick=()=>{window.goHome="1"}}
  const $=id=>document.getElementById(id), rows=s.rows
  const accounts=cfg.accounts, cats=cfg.expense, incomeCats=cfg.income, BASE=cfg.base, SYM=cfg.symbol
  const SYMBOLS={GBP:"£",EUR:"€",USD:"$",INR:"₹",JPY:"¥",AUD:"A$",CAD:"C$",SGD:"S$",HKD:"HK$",NZD:"NZ$",KRW:"₩",CNY:"¥",ZAR:"R"}
@@ -1094,7 +1095,11 @@ details[open]>*:not(summary){animation:foldIn .28s ease-out}
 #summary[inert]{pointer-events:none}
 @media(max-width:350px){#counts{font-size:12px}#total{font-size:17px}}
 @media(max-height:670px){.fields{padding-top:0}.field,.row{min-height:44px}.field{padding-block:6px}#picker{margin-top:10px;border-top-width:6px}#grid button{min-height:45px}}
+#homeBar{display:flex;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line,#e5e5ea)}
+#homeBar[hidden]{display:none}
+#goHome{background:none;border:0;font:inherit;font-size:16px;color:var(--ink,#111);padding:6px 4px}
 </style></head><body>
+<div id="homeBar" hidden><button id="goHome">‹ Home</button></div>
 <main id="main"><div id="form">
 <header><button class="chevron" id="prev" aria-label="Previous transaction">Previous</button><h1 id="position">Expense</h1>
 <button id="batch" aria-label="Transaction list"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header>
@@ -1674,7 +1679,6 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;border-radius:20px;padding:5px 10px}
 .chip.ok{background:#eaf6ee;color:#1d6b35}
 .chip.no{background:var(--strip);color:#555}
-.pvMock{padding:4px 16px 16px;border-bottom:1px solid var(--line)}
 .pvAlert{width:230px;margin:0 auto;background:#f2f2f4;border-radius:14px;overflow:hidden;text-align:center;font-size:13px}
 .pvAlert b{display:block;padding:14px 14px 12px;font-size:13px;line-height:1.3}
 .pvAlert span{display:block;border-top:1px solid #d9d9de;padding:9px;color:#0a7aff}
@@ -1762,6 +1766,23 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .flow .ri{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .flow .lock rect{fill:#aeaeb2}.flow .lock path{fill:none;stroke:#aeaeb2;stroke-width:1.1}
 .flow .sbI .bat{fill:none;stroke:var(--ink);stroke-width:.8}
+.flow .dimBg{fill:var(--bg)}
+.flow .ghost{fill:var(--strip)}
+.flow .dim{fill:#000;opacity:.28}
+.flow .alert{fill:#f2f2f4;filter:drop-shadow(0 4px 10px rgba(0,0,0,.18))}
+.flow .aTi{font-size:6.8px;font-weight:600;fill:#111}
+.flow .aSep{stroke:#d1d1d6;stroke-width:.6}
+.flow .aBt{font-size:7.4px;fill:#0a7aff}.flow .aBt.b{font-weight:700}
+.flow .aHl{fill:#dfeaff}
+.flow .tap{fill:#0a7aff}.flow .tapDot{fill:#0a7aff;opacity:.85}
+.flow .pc{fill:var(--bg);stroke:var(--line)}
+.flow .pT{font-size:12px;font-weight:600;fill:var(--ink)}
+.flow .pS{font-size:9.5px;fill:var(--muted)}
+.flow .trk{fill:var(--strip)}
+.flow .fill{fill:#aeaeb2}.flow .fill.hi{fill:var(--accent)}
+.flow .avBg{fill:var(--accent);stroke:var(--bg);stroke-width:1.5}.flow .av{fill:none;stroke:#fff;stroke-width:1.3}
+.flow.ill{max-width:400px}
+@media(prefers-color-scheme:dark){.flow .alert{fill:#2c2c2e}.flow .aTi{fill:#f2f2f7}.flow .aSep{stroke:#3a3a3c}.flow .aHl{fill:#10304f}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1844,10 +1865,61 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
       <div class="flowKey"><span><i class="kOut"></i>Sent to ChatGPT</span><span><i class="kIn"></i>Stays on your iPhone</span></div>
     </div>
     <div class="g-label">First run</div>
-    <div class="g-list"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span><div class="g-txt">Tap <b>Always Allow</b><small>Your iPhone asks once per shortcut.</small></div></div>
-      <div class="pvMock"><div class="pvAlert"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><span>Allow Once</span><span class="hl">Always Allow</span><span>Don't Allow</span></div></div></div>
+    <div class="flowCard">
+      <svg class="flow ill" viewBox="0 0 340 264" role="img" aria-label="When iPhone asks to share with ChatGPT, tap Always Allow."><defs><linearGradient id="frG2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
+<linearGradient id="aiG2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
+<filter id="sh2" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".16"/></filter></defs><g transform="translate(90 0)">
+  <rect x="17.5" y="50" width="2.5" height="12" rx="1.2" class="btn"/><rect x="17.5" y="72" width="2.5" height="22" rx="1.2" class="btn"/><rect x="17.5" y="100" width="2.5" height="22" rx="1.2" class="btn"/><rect x="140" y="80" width="2.5" height="34" rx="1.2" class="btn"/>
+  <rect x="20" y="6" width="120" height="252" rx="24" fill="url(#frG2)" filter="url(#sh2)"/>
+  <rect x="24" y="10" width="112" height="244" rx="20.5" class="screen"/>
+  <rect x="24" y="10" width="112" height="244" rx="20.5" class="dimBg"/>
+  <rect x="34" y="44" width="60" height="8" rx="4" class="ghost"/><rect x="34" y="62" width="92" height="22" rx="6" class="ghost"/><rect x="34" y="90" width="92" height="22" rx="6" class="ghost"/><rect x="34" y="190" width="92" height="22" rx="6" class="ghost"/>
+  <rect x="24" y="10" width="112" height="244" rx="20.5" class="dim"/>
+  <rect x="33" y="92" width="94" height="96" rx="11" class="alert"/>
+  <text x="80" y="108" text-anchor="middle" class="aTi">Allow “Pocket Log” to</text>
+  <text x="80" y="117" text-anchor="middle" class="aTi">share with ChatGPT?</text>
+  <line x1="33" y1="126" x2="127" y2="126" class="aSep"/>
+  <text x="80" y="138" text-anchor="middle" class="aBt">Allow Once</text>
+  <line x1="33" y1="146" x2="127" y2="146" class="aSep"/>
+  <rect x="33" y="146" width="94" height="20" class="aHl"/>
+  <text x="80" y="159" text-anchor="middle" class="aBt b">Always Allow</text>
+  <line x1="33" y1="166" x2="127" y2="166" class="aSep"/>
+  <text x="80" y="180" text-anchor="middle" class="aBt">Don't Allow</text>
+  <circle cx="112" cy="156" r="6" class="tap"><animate attributeName="r" values="4;16" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".55;0" dur="1.6s" repeatCount="indefinite"/></circle>
+  <circle cx="112" cy="156" r="5" class="tapDot"><animate attributeName="r" values="5;4;5" dur="1.6s" repeatCount="indefinite"/></circle>
+  <rect x="62" y="16" width="36" height="10.5" rx="5.25" class="island"/>
+  <text x="38" y="24.5" class="sb">9:41</text>
+  <g class="sbI" transform="translate(106 18.5)"><rect x="0" y="3.5" width="1.6" height="2.5" rx=".4"/><rect x="2.4" y="2.3" width="1.6" height="3.7" rx=".4"/><rect x="4.8" y="1" width="1.6" height="5" rx=".4"/><rect x="9" y="1" width="9" height="5" rx="1.4" class="bat"/><rect x="10.2" y="2.2" width="6" height="2.6" rx=".6"/></g>
+  <rect x="62" y="247" width="36" height="3" rx="1.5" class="home"/>
+</g></svg>
+      <div class="flowKey"><span>Tap <b style="color:var(--ink)">Always Allow</b>. Your iPhone asks once per shortcut.</span></div>
+    </div>
     <div class="g-label">Your ChatGPT limits</div>
-    <div class="g-list"><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /> <path d="M12 18h.01" /></svg></span><div class="g-txt">No account<small>Free, built into iPhone. Not stored by OpenAI.</small></div></div><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></svg></span><div class="g-txt">Signed in<small>Your plan's limits. Saved in your ChatGPT history.</small></div></div>
+    <div class="flowCard">
+      <svg class="flow ill" viewBox="0 0 340 162" role="img" aria-label="No account: free daily use, not stored by OpenAI. Signed in: your plan's higher limits, saved in your ChatGPT history.">
+  <defs><linearGradient id="aiG3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs>
+  <rect x="12" y="8" width="152" height="146" rx="14" class="pc"/>
+  <rect x="26" y="22" width="32" height="32" rx="9" fill="url(#aiG3)"/>
+  <g transform="translate(42 38) scale(.55)" class="aiMark"><path d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></g>
+  
+  <text x="26" y="76" class="pT">No account</text>
+  <text x="26" y="92" class="pS">Free daily use</text>
+  <rect x="26" y="102" width="124" height="7" rx="3.5" class="trk"/>
+  <rect x="26" y="102" width="47" height="7" rx="3.5" class="fill"><animate attributeName="width" values="0;47" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>
+  <text x="26" y="128" class="pS">Not stored by OpenAI</text>
+  <rect x="176" y="8" width="152" height="146" rx="14" class="pc"/>
+  <rect x="190" y="22" width="32" height="32" rx="9" fill="url(#aiG3)"/>
+  <g transform="translate(206 38) scale(.55)" class="aiMark"><path d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></g>
+  <circle cx="220" cy="44" r="7" class="avBg"/><circle cx="220" cy="42" r="2.4" class="av"/><path d="M215.5 48.5a4.5 4 0 0 1 9 0" class="av"/>
+  <text x="190" y="76" class="pT">Signed in</text>
+  <text x="190" y="92" class="pS">Your plan's limits</text>
+  <rect x="190" y="102" width="124" height="7" rx="3.5" class="trk"/>
+  <rect x="190" y="102" width="107" height="7" rx="3.5" class="fill hi"><animate attributeName="width" values="0;107" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>
+  <text x="190" y="128" class="pS">Saved in your history</text>
+</svg>
+      <div class="flowKey"><span>Apple doesn't publish the exact limits.</span></div>
+    </div>
+    <div class="g-list">
       <button class="g-row" id="openIosSettings"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></span><div class="g-txt">Open Settings<small>Then Siri → ChatGPT</small></div><span class="g-chev"></span></button></div>
   </div>
 </section>
@@ -1960,10 +2032,19 @@ async function openSettings(pending) {
   const lists = learnedLists(L)
   const state = { drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
   const web = new WebView()
-  await web.loadHTML(SETTINGS_HTML)
-  await web.evaluateJavaScript("(" + settingsUI.toString() + ")(" + JSON.stringify(state) + ");true")
+  const boot = async st => { await web.loadHTML(SETTINGS_HTML); await web.evaluateJavaScript("(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ");true") }
+  await boot(state)
   let done = false, waiting = pending
-  const view = web.present(true).then(() => { done = true })
+  const shown = web.present(true)
+  const view = shown.then(() => { done = true })
+  // Reviews open inside this same sheet; "‹ Home" brings you back here.
+  async function inSheet(run) {
+    const r = await run({ web, view: shown })
+    if (done || (r && r.closed)) { done = true; return }
+    const ls = learnedLists(L)
+    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings" })
+    lastReq = ""; updateSent = false
+  }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
   let lastReq = "", update = null, updateSent = false
   const updateCheck = pending ? null : latestUpdate().then(v => { update = v; return true })
@@ -2002,12 +2083,10 @@ async function openSettings(pending) {
         const t = Pasteboard.pasteString()
         if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste" } }); continue }
         try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "No transactions could be found" } }); continue }
-        await startReview(t, "", S); L = loadLearning()
-        await reply({ drafts: listDrafts() })
+        await inSheet(h => startReview(t, "", S, h)); L = loadLearning()
       } else if (action === "resume") {
         const f = fm.joinPath(draftsDir, data)
-        if (fm.fileExists(f)) { await review(JSON.parse(fm.readString(f)), data, S); L = loadLearning() }
-        await reply({ drafts: listDrafts() })
+        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), data, S, h)); L = loadLearning() }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
       } else if (action === "openIosSettings") {
@@ -2091,19 +2170,20 @@ function learnApproved(L, file, rows) {
   return n
 }
 
-async function review(s, file, S) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: !(S.ui && S.ui.hideShareTip) }
+async function review(s, file, S, host) {
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: !(S.ui && S.ui.hideShareTip), home: !!host }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
-  const web = new WebView()
+  const web = host ? host.web : new WebView()
   await web.loadHTML(REVIEW_HTML)
   await web.evaluateJavaScript("(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false);true")
-  let done = false, afterClose = "", handling = false
-  const view = web.present(false).then(() => { done = true })
+  let done = false, home = false, afterClose = "", handling = false
+  const view = (host ? host.view : web.present(false)).then(() => { done = true })
   const call = code => web.evaluateJavaScript(code + ";true")
   async function release(msg) { if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")") }
   async function sync() {
-    const [snapshot, request, filename, hideTip] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||""])'))
+    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.goHome||""])'))
+    if (goHome) home = true
     if (hideTip && !(S.ui && S.ui.hideShareTip)) { S.ui = Object.assign({}, S.ui, { hideShareTip: true }); writeJSON("settings.json", S) }
     if (snapshot && snapshot !== last) { fm.writeString(fm.joinPath(draftsDir, file), snapshot); last = snapshot }
     if (!request || handling) return
@@ -2127,15 +2207,16 @@ async function review(s, file, S) {
     }
     await release(""); handling = false
   }
-  while (!done) {
+  while (!done && !home) {
     await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
     if (!done) { try { await sync() } catch (err) { if (!done) throw err } }
   }
-  try { await sync() } catch (e) { console.log(String(e)) }
+  if (!home) { try { await sync() } catch (e) { console.log(String(e)) } }
   if (afterClose) await ShareSheet.present([afterClose])
   // Learn from what you approved (your corrections included).
   const L = loadLearning()
   if (learnApproved(L, file, JSON.parse(last).rows)) writeJSON("learning.json", L)
+  return { closed: done }
 }
 
 // Reviews with entries still waiting, newest first.
@@ -2157,14 +2238,14 @@ function draftLabel(f) {
 }
 function stamp() { const d = new Date(), p = (v, n = 2) => String(v).padStart(n, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + p(d.getMilliseconds(), 3) }
 
-async function startReview(packet, id, S) {
+async function startReview(packet, id, S, host) {
   const file = (id || stamp()) + ".json"
   const existing = fm.joinPath(draftsDir, file)
-  if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S)
+  if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S, host)
   let rows
   try { rows = parsePacket(packet, S.base) } catch (e) { await tell("Pocket Core", String(e.message || e)); return }
   rows = applyRules(loadLearning(), rows)
-  await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S)
+  return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
 }
 
 // ---- Entry point ----
