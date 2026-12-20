@@ -81,3 +81,26 @@ Afterwards you can delete **Pocket Probe** and the two test shortcuts.
 | D: phone locked | Not tested yet |
 
 Note: Scriptable reported `Ran from: Siri` even when started from the Shortcuts app, so that line can't tell Siri apart from a tapped shortcut.
+
+---
+
+# Backup probe test
+
+**Question:** can Scriptable read a Money Manager backup **on the iPhone** and list every account, category, subcategory and the base currency, including unused ones?
+
+The backup is read on your phone only and never uploaded. The script downloads the open-source SQLite reader [sql.js](https://github.com/sql-js/sql.js) (MIT) from jsDelivr, so you need internet the first time.
+
+## Steps
+
+1. **Make a backup** in Money Manager and save it to **Files** (e.g. iCloud Drive or On My iPhone).
+2. In Safari, open:
+   https://raw.githubusercontent.com/aditya-5/pocket-log/main/core/probe/backup-probe.js
+   → Select All → Copy → Scriptable → **+** → paste → name it **`Backup Probe`**.
+3. Run **Backup Probe** in Scriptable → pick the `.mmbak` file.
+4. A report opens. Compare it with Money Manager:
+   - Are all your accounts there (and no deleted ones)?
+   - All categories and subcategories, with unused ones marked?
+   - Correct base currency?
+5. Screenshot the report (scroll for all of it) and the time line at the top.
+
+Checked on a PC against a real iOS backup first: the same extraction found every live account and category, ignored deleted ones, and flagged unused ones.
