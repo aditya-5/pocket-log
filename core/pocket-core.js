@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.60"
+const VERSION = "0.1.61"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -374,7 +374,7 @@ function runUI(s,cfg,makeFile,classic=false){
   const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.insertBefore(cap,b.firstChild)
   let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";setTimeout(()=>{window.pcHome="1"},280)}
   cap.onclick=close
-  de.addEventListener("click",e=>{if(e.target===de)close()})
+  const scrim=document.createElement("div");scrim.id="sheetScrim";de.insertBefore(scrim,b);scrim.addEventListener("click",close);scrim.addEventListener("touchend",e=>{e.preventDefault();close()})
   let y0=null,dy=0,pulling=false
   b.addEventListener("touchstart",e=>{if(closing)return;y0=e.touches[0].clientY;dy=0;pulling=false},{passive:true})
   b.addEventListener("touchmove",e=>{if(y0===null)return;const d=e.touches[0].clientY-y0;if(!pulling){if(d>6&&b.scrollTop<=0){pulling=true;b.style.transition="none"}else if(Math.abs(d)>6){y0=null;return}}if(pulling){dy=Math.max(0,d);b.style.transform="translateY("+dy+"px)";e.preventDefault()}},{passive:false})
@@ -1337,14 +1337,14 @@ const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...r
 .exEntN{padding:14px 16px;font-size:17px;border-bottom:1px solid #eee}
 .exLn{padding:14px 16px;font-size:15px;line-height:1.35;border-bottom:1px solid #eee;color:#111}
 html.sheet{background:#7d7d82;height:100%;overflow:hidden}
-#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;transform-origin:50% 0;transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);border-radius:18px;background:#fff;z-index:0}
+#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;background:#fff;z-index:0}
 @keyframes backIn{from{transform:none;border-radius:0}}
 html.hasBack::before{display:none}
-html.hasBack::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;pointer-events:none}
+#sheetScrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
 html.sheet.waiting body{animation:none;transform:translateY(100vh)}
 @keyframes dimIn{from{opacity:0}}
 html.hasBack{background:#9a9a9f}
-html.hasBack body{z-index:2}
+html.sheet body{z-index:2}
 html.sheet::before{content:"";position:fixed;left:12px;right:12px;top:max(30px,calc(env(safe-area-inset-top) - 40px));bottom:0;background:#a3a3a8;border-radius:16px 16px 0 0}
 @media(prefers-color-scheme:dark){html.sheet{background:#000}html.sheet::before{background:#1c1c1e}}
 html.sheet body{position:fixed;left:0;right:0;bottom:0;top:max(104px,calc(env(safe-area-inset-top) + 16px));margin:0 auto;padding-top:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;background:var(--bg,#fff);box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);animation:sheetUp .5s cubic-bezier(.2,.9,.2,1)}
@@ -1354,6 +1354,8 @@ html.sheet body::before{display:none}
 @keyframes sheetUp{from{transform:translateY(100vh)}to{transform:none}}
 #tipWrap{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
 #tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
+#tipWrap{padding:0 8px 8px}
+#tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px;clip-path:none}
 </style></head><body>
 
 <main id="main"><div id="form">
@@ -1556,19 +1558,19 @@ function settingsUI(state) {
   $("getShortcut").onclick = () => send("getShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
-  $("resetAll").onclick = () => confirmSheet("Reset Pocket Log?", "Your settings, learned rules and unfinished reviews are deleted, and setup starts again. Money Manager isn't touched.", "Reset Everything", () => send("resetAll"))
+  $("resetAll").onclick = () => confirmSheet("Reset Pocket Log?", "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.", "Reset Everything", () => send("resetAll"))
   $("freshPick").onclick = () => send("refresh")
   let draftsOpen = false
   function renderDrafts(list) {
     const box = $("draftsBox")
     if (!list || !list.length) { box.innerHTML = ""; return }
-    box.innerHTML = '<details class="g-list g-drafts"' + (draftsOpen ? " open" : "") + '><summary class="g-row"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Unfinished reviews<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></summary><div class="g-dscroll">' +
-      list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete review">' + ICON.trash + '</button></div>').join("") + '</div></details>'
+    box.innerHTML = '<details class="g-list g-drafts"' + (draftsOpen ? " open" : "") + '><summary class="g-row"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></summary><div class="g-dscroll">' +
+      list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete draft">' + ICON.trash + '</button></div>').join("") + '</div></details>'
     const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(64, room) + "px"; scrollTo(0, 0) }
     box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open; if (draftsOpen) requestAnimationFrame(fitList) }
     if (draftsOpen) requestAnimationFrame(fitList)
     box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 320) })
-    box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this review?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Review", () => send("deleteDraft", b.dataset.deldraft)))
+    box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this draft?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Draft", () => send("deleteDraft", b.dataset.deldraft)))
   }
   let UPD = null
   $("installUpdate").onclick = () => {
@@ -1762,7 +1764,7 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
-  if (state.fromSheet) { const de = document.documentElement; de.classList.add("toSheet", "noAnim"); setTimeout(() => { de.classList.remove("noAnim"); void document.body.offsetWidth; de.classList.remove("toSheet") }, 30) }
+  if (state.fromSheet) { const de = document.documentElement; de.classList.add("toSheet", "noAnim"); setTimeout(() => { de.classList.remove("noAnim"); void document.body.offsetWidth; de.classList.remove("toSheet"); if (state.toast) setTimeout(() => toast({ title: state.toast }), 250) }, 30) }
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
 
@@ -2355,8 +2357,8 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .hA i{display:grid;place-items:center;width:64px;height:64px;border-radius:15px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.25)}
 .hA b{font-weight:500;font-size:12.5px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .hDock{position:absolute;left:14px;right:14px;bottom:20px;padding:14px 16px;border-radius:38px;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}
-.g-scrim{padding:0 10px 10px}
-.g-sheet{border-radius:16px;padding:22px 18px 18px}
+.g-scrim{padding:0 8px 8px}
+.g-sheet{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
 .gRun .exPh{opacity:1;transition:none}
 .gSeg{display:flex;gap:4px;width:220px;margin:0 auto 12px}
 .gSeg i{flex:1;height:3px;border-radius:2px;background:#e3e3e6;overflow:hidden;cursor:pointer}
@@ -2408,13 +2410,9 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 body:not(:has(#settings:not([hidden]))) #clipBar{display:none}
 .g-clipGo{color:var(--accent);font-size:24px;line-height:1;padding:0 4px}
 .g-dscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-html.toSheet{background:#9a9a9f}
-@media(prefers-color-scheme:dark){html.toSheet{background:#000}}
-body{transition:transform .32s cubic-bezier(.2,.9,.2,1),border-radius .32s}
-html.toSheet body{transform:translateY(max(10px,calc(env(safe-area-inset-top) - 60px))) scale(.92);transform-origin:50% 0;border-radius:18px;overflow:hidden;height:100vh}
 html::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .32s ease;z-index:100}
 html.toSheet::after{opacity:1}
-html.noAnim body,html.noAnim::after{transition:none}
+html.noAnim::after{transition:none}
 .gRk{fill:#34c759;opacity:0;transition:opacity .3s}
 .gRun.back .gRk{opacity:1}.gRun.back .gLanes{opacity:1}
 .gRun.back .gBadge span{animation:gPulse 1.2s ease-in-out infinite}
@@ -2464,7 +2462,7 @@ html.noAnim body,html.noAnim::after{transition:none}
       <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
-      <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and reviews</small></div></button>
+      <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and drafts</small></div></button>
     </div>
   </div>
 </section>
@@ -2537,7 +2535,7 @@ html.noAnim body,html.noAnim::after{transition:none}
 <div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd">
   <div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div>
   <ul id="updList"></ul>
-  <p class="updKeep">Your settings, rules and reviews are kept.</p>
+  <p class="updKeep">Your settings, rules and drafts are kept.</p>
   <button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button>
 </div></div>
 <nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav>
@@ -2632,10 +2630,11 @@ async function openSettings(pending) {
   async function inSheet(run) {
     let snap = ""
     try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
+    const t0 = Date.now()
     const r = await run({ web, view: shown, snap })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
-    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true }, true)
+    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
