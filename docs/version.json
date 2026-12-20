@@ -1,14 +1,14 @@
 {
-  "version": "0.1.37",
+  "version": "0.1.38",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Bigger, life-size backup guide screens",
+    "After import, points you to Get shortcut next",
+    "Fixed the white strip under pop-ups",
     "Fixed: reviews closed straight away when opened from Home",
     "Step-by-step screens for exporting your backup",
-    "Home and Settings no longer scroll when everything fits",
-    "Picture guide for exporting your Money Manager backup",
-    "Home fits the screen, nothing hidden under the tabs",
-    "Clearer ChatGPT limits, with Sign in right where you need it"
+    "Home and Settings no longer scroll when everything fits"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
