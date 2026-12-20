@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.34"
+const VERSION = "0.1.35"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1813,6 +1813,22 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 .cmpBtn{display:block;width:100%;height:36px;border-radius:9px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:600}
 .cmpA .on small{display:block;font-size:10px;color:var(--muted);text-align:center;margin-top:6px;font-weight:400;line-height:1.3}
 @media(prefers-color-scheme:dark){.cmp .on{background:#2a1714}.cmpR>span.on{border-top-color:#4a2620}}
+.flow.exp{max-width:420px}
+.flow .xT{font-size:7.5px;font-weight:700;fill:var(--ink)}
+.flow .xStrip{fill:var(--strip)}
+.flow .xS{font-size:4.8px;fill:var(--muted)}
+.flow .xR{font-size:5.1px;fill:var(--ink)}.flow .xB{font-weight:600}
+.flow .xHl{fill:#ffe3dd}
+.flow .mail{fill:var(--bg);stroke:#c7c7cc;stroke-width:1.4}
+.flow .mailF{fill:none;stroke:#c7c7cc;stroke-width:1.4;stroke-linejoin:round}
+.flow .att{fill:#fff1ee;stroke:#ffc9bf}
+.flow .attI{fill:var(--accent)}
+.flow .attT{font-size:7.4px;fill:var(--ink);font-weight:600}
+.flow .fold{fill:#5aa9f6}.flow .foldF{fill:#7cbcf9}
+.flow .ok{fill:#fff}.flow .okT{fill:none;stroke:#2a9d4b;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.flow .xL{font-size:10px;fill:var(--muted)}
+.g-sheet.pick .flow.exp{margin:4px 0 6px}
+@media(prefers-color-scheme:dark){.flow .xHl{fill:#4a2620}.flow .att{fill:#3a1f1a;stroke:#6b3328}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -1858,7 +1874,52 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
   <div class="g-wrap">
     <h1 class="g-title">Set up Pocket Log</h1>
     <div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.
-      <ol style="padding-left:20px;margin:10px 0 0;line-height:1.5"><li>Money Manager → Settings → Backup → <b>Export backup files to e-mail</b>.</li><li>Open the email, tap the <b>.mmbak</b> attachment → Save to Files.</li><li>Tap below and choose that file.</li></ol>
+      <svg class="flow exp" viewBox="0 0 340 196" role="img" aria-label="In Money Manager, go to Settings, Backup, Export backup files to e-mail. Open the email and save the .mmbak attachment to Files.">
+  <defs><linearGradient id="frX2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
+  <filter id="shX2" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".16"/></filter></defs>
+  <!-- 1. Money Manager's Backup screen -->
+  <rect x="8" y="6" width="80" height="164" rx="16" fill="url(#frX2)" filter="url(#shX2)"/>
+  <rect x="11" y="9" width="74" height="158" rx="13.5" class="screen"/>
+  <rect x="36" y="13" width="24" height="7" rx="3.5" class="island"/>
+  <text x="48" y="36" text-anchor="middle" class="xT">Backup</text>
+  <rect x="11" y="42" width="74" height="11" class="xStrip"/><text x="16" y="50" class="xS">Export/Import</text>
+  <text x="16" y="64" class="xR">iCloud</text><line x1="16" y1="69" x2="85" y2="69" class="sep"/>
+  <text x="16" y="80" class="xR">Backup/restore on device</text><line x1="16" y1="85" x2="85" y2="85" class="sep"/>
+  <rect x="11" y="86" width="74" height="16" class="xHl"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.08;.12;.3;.36;1" dur="5.5s" repeatCount="indefinite"/></rect>
+  <text x="15" y="96.5" class="xR xB" textLength="66" lengthAdjust="spacingAndGlyphs">Export backup files to e-mail</text><line x1="16" y1="102" x2="85" y2="102" class="sep"/>
+  <text x="16" y="113" class="xR">Export data to Excel</text>
+  <circle cx="62" cy="94" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;13;13" keyTimes="0;.1;.2;1" dur="5.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.09;.1;.2;1" dur="5.5s" repeatCount="indefinite"/></circle>
+  <rect x="36" y="161" width="24" height="2" rx="1" class="home"/>
+  <!-- arrow 1 -->
+  <path id="xa1b" d="M96 86 L130 86" class="lane"/>
+  <circle r="3" class="pk" opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.22;.34;1" calcMode="linear"><mpath href="#xa1b"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.22;.24;.32;.34;1" dur="5.5s" repeatCount="indefinite"/></circle>
+  <!-- 2. the email with the .mmbak attachment -->
+  <g transform="translate(170 78)"><g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
+    <rect x="-34" y="-24" width="68" height="46" rx="7" class="mail"/>
+    <path d="M-34 -18 L0 4 L34 -18" class="mailF"/>
+  </g></g>
+  <g transform="translate(170 118)">
+    <rect x="-44" y="-9" width="88" height="18" rx="9" class="att"/>
+    <g transform="translate(-34 0)"><rect x="-4" y="-5.5" width="8" height="11" rx="1.5" class="attI"/></g>
+    <text x="-26" y="3.2" class="attT">MoneyManager.mmbak</text>
+  </g>
+  <!-- arrow 2 + the file moving to Files -->
+  <path id="xa2b" d="M210 104 C226 96 236 96 252 96" class="lane"/>
+  <g opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.5;.7;1" calcMode="spline" keySplines="0 0 1 1;.4 0 .2 1;0 0 1 1"><mpath href="#xa2b"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.5;.52;.68;.7;1" dur="5.5s" repeatCount="indefinite"/>
+    <rect x="-5" y="-6.5" width="10" height="13" rx="2" class="attI"/></g>
+  <!-- 3. Files -->
+  <g transform="translate(290 92)">
+    <g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
+      <path d="M-28 -16 h18 l5 6 h33 a4 4 0 0 1 4 4 v28 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 v-34 a4 4 0 0 1 4 -4 z" class="fold"/>
+      <path d="M-32 -4 h64 v24 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 z" class="foldF"/>
+      <circle cx="0" cy="8" r="7" class="ok" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></circle>
+      <path d="M-3 8 l2.2 2.2 L3.6 5.6" class="okT" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></path>
+    </g>
+  </g>
+  <text x="48" y="186" text-anchor="middle" class="xL">Export to e-mail</text>
+  <text x="170" y="186" text-anchor="middle" class="xL">Open the email</text>
+  <text x="290" y="186" text-anchor="middle" class="xL">Save to Files</text>
+</svg>
       <button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button>
     </div>
   </div>
@@ -1969,8 +2030,53 @@ html:has(.g-scrim:not([hidden])){background:#a6a6a6}
 <div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick">
   <span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span>
   <b>Choose your Money Manager backup</b>
-  <p>Next, pick the <b>.mmbak</b> file you emailed yourself from Money Manager and saved to Files.</p>
-  <p class="pickHow">Money Manager → Settings → Backup → Export backup files to e-mail</p>
+  <svg class="flow exp" viewBox="0 0 340 196" role="img" aria-label="In Money Manager, go to Settings, Backup, Export backup files to e-mail. Open the email and save the .mmbak attachment to Files.">
+  <defs><linearGradient id="frX" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3a3c"/><stop offset=".5" stop-color="#1c1c1e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
+  <filter id="shX" x="-30%" y="-20%" width="160%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".16"/></filter></defs>
+  <!-- 1. Money Manager's Backup screen -->
+  <rect x="8" y="6" width="80" height="164" rx="16" fill="url(#frX)" filter="url(#shX)"/>
+  <rect x="11" y="9" width="74" height="158" rx="13.5" class="screen"/>
+  <rect x="36" y="13" width="24" height="7" rx="3.5" class="island"/>
+  <text x="48" y="36" text-anchor="middle" class="xT">Backup</text>
+  <rect x="11" y="42" width="74" height="11" class="xStrip"/><text x="16" y="50" class="xS">Export/Import</text>
+  <text x="16" y="64" class="xR">iCloud</text><line x1="16" y1="69" x2="85" y2="69" class="sep"/>
+  <text x="16" y="80" class="xR">Backup/restore on device</text><line x1="16" y1="85" x2="85" y2="85" class="sep"/>
+  <rect x="11" y="86" width="74" height="16" class="xHl"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.08;.12;.3;.36;1" dur="5.5s" repeatCount="indefinite"/></rect>
+  <text x="15" y="96.5" class="xR xB" textLength="66" lengthAdjust="spacingAndGlyphs">Export backup files to e-mail</text><line x1="16" y1="102" x2="85" y2="102" class="sep"/>
+  <text x="16" y="113" class="xR">Export data to Excel</text>
+  <circle cx="62" cy="94" r="4" class="tap" opacity="0"><animate attributeName="r" values="4;4;13;13" keyTimes="0;.1;.2;1" dur="5.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.5;0;0" keyTimes="0;.09;.1;.2;1" dur="5.5s" repeatCount="indefinite"/></circle>
+  <rect x="36" y="161" width="24" height="2" rx="1" class="home"/>
+  <!-- arrow 1 -->
+  <path id="xa1" d="M96 86 L130 86" class="lane"/>
+  <circle r="3" class="pk" opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.22;.34;1" calcMode="linear"><mpath href="#xa1"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.22;.24;.32;.34;1" dur="5.5s" repeatCount="indefinite"/></circle>
+  <!-- 2. the email with the .mmbak attachment -->
+  <g transform="translate(170 78)"><g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
+    <rect x="-34" y="-24" width="68" height="46" rx="7" class="mail"/>
+    <path d="M-34 -18 L0 4 L34 -18" class="mailF"/>
+  </g></g>
+  <g transform="translate(170 118)">
+    <rect x="-44" y="-9" width="88" height="18" rx="9" class="att"/>
+    <g transform="translate(-34 0)"><rect x="-4" y="-5.5" width="8" height="11" rx="1.5" class="attI"/></g>
+    <text x="-26" y="3.2" class="attT">MoneyManager.mmbak</text>
+  </g>
+  <!-- arrow 2 + the file moving to Files -->
+  <path id="xa2" d="M210 104 C226 96 236 96 252 96" class="lane"/>
+  <g opacity="0"><animateMotion dur="5.5s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;.5;.7;1" calcMode="spline" keySplines="0 0 1 1;.4 0 .2 1;0 0 1 1"><mpath href="#xa2"/></animateMotion><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.5;.52;.68;.7;1" dur="5.5s" repeatCount="indefinite"/>
+    <rect x="-5" y="-6.5" width="10" height="13" rx="2" class="attI"/></g>
+  <!-- 3. Files -->
+  <g transform="translate(290 92)">
+    <g><animate attributeName="transform" values="0;0" keyTimes="0;1" dur="5.5s" repeatCount="indefinite"/>
+      <path d="M-28 -16 h18 l5 6 h33 a4 4 0 0 1 4 4 v28 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 v-34 a4 4 0 0 1 4 -4 z" class="fold"/>
+      <path d="M-32 -4 h64 v24 a4 4 0 0 1 -4 4 h-56 a4 4 0 0 1 -4 -4 z" class="foldF"/>
+      <circle cx="0" cy="8" r="7" class="ok" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></circle>
+      <path d="M-3 8 l2.2 2.2 L3.6 5.6" class="okT" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.72;.76;.95;1" dur="5.5s" repeatCount="indefinite"/></path>
+    </g>
+  </g>
+  <text x="48" y="186" text-anchor="middle" class="xL">Export to e-mail</text>
+  <text x="170" y="186" text-anchor="middle" class="xL">Open the email</text>
+  <text x="290" y="186" text-anchor="middle" class="xL">Save to Files</text>
+</svg>
+  <p class="pickHow">Then pick that <b>.mmbak</b> file.</p>
   <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button>
 </div></div>
 <div id="toast" hidden></div>
