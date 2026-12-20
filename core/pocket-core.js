@@ -1011,7 +1011,6 @@ function settingsUI(state) {
   const $ = id => document.getElementById(id)
   const esc = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
   let S = state.settings, R = state.rules, W = state.watching, info = state.info || {}
-  let draft = null
   window.req = ""
   const send = (action, data) => { window.req = JSON.stringify({ action, data, t: Date.now() }) }
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, 2600) }
@@ -1054,7 +1053,6 @@ function settingsUI(state) {
     $("version").textContent = "Version " + info.version
   }
   $("refresh").onclick = () => send("refresh")
-  $("edit").onclick = () => { draft = JSON.parse(JSON.stringify(S)); renderEdit(); show("editor") }
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
   $("openStyle").onclick = () => { $("examples").value = (S.ai.noteExamples || []).join("\n"); $("languages").value = S.ai.languages || "English"; show("style") }
   $("openLang").onclick = $("openStyle").onclick
@@ -1084,39 +1082,107 @@ function settingsUI(state) {
   $("ruleSearch").oninput = renderLearned
   $("resetLearning").onclick = () => { if (!$("resetLearning").dataset.armed) { $("resetLearning").dataset.armed = 1; $("resetLearning").textContent = "Tap again to reset everything learned"; return } R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") }
 
-  // ---- Edit manually ----
-  function renderEdit() {
-    const d = draft
-    $("baseInput").value = d.base
-    $("editAccounts").innerHTML = d.accounts.map((a, i) => '<div class="item"><div>' + esc(a.name) + (a.verified ? "" : ' <span class="pill warn">added by you</span>') + '</div>' + (a.verified ? '<span class="tick">✓</span>' : '<button class="del" data-acc="' + i + '">Delete</button>') + '</div>').join("")
-    for (const k of ["Expense", "Income"]) {
-      $("edit" + k).innerHTML = d.cats[k].map((c, i) => '<div class="item"><div>' + esc(c.name) + (c.verified ? "" : ' <span class="pill warn">added by you</span>') +
-        (c.subs.length ? '<br><small>' + c.subs.map((x, j) => esc(x.name) + (x.verified ? "" : ' <button class="mini" data-sub="' + k + '|' + i + '|' + j + '">✕</button>')).join(" · ") + '</small>' : "") + '</div>' +
-        (c.verified ? '<span class="tick">✓</span>' : '<button class="del" data-cat="' + k + '|' + i + '">Delete</button>') + '</div>').join("")
-      $("parent" + k).innerHTML = '<option value="">New category</option>' + d.cats[k].map((c, i) => '<option value="' + i + '">Sub of ' + esc(c.name) + '</option>').join("")
-    }
-    document.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => { d.accounts.splice(+b.dataset.acc, 1); renderEdit() })
-    document.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { const [k, i] = b.dataset.cat.split("|"); d.cats[k].splice(+i, 1); renderEdit() })
-    document.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { const [k, i, j] = b.dataset.sub.split("|"); d.cats[k][+i].subs.splice(+j, 1); renderEdit() })
+  // ---- Edit (Money Manager style: saves as you go) ----
+  const ICON = {
+    minus: '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
+    pencil: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19 4 20z"/><path d="M14.5 6l3.5 3.5"/></svg>'
   }
+  const KIND_TITLE = { accounts: "Accounts", Expense: "Exp.", Income: "Income" }
+  let ctx = { kind: "Expense", i: -1 }
+  const persist = () => send("saveSettings", S)
   const clean = v => String(v || "").replace(/[|\t\n]/g, " ").trim()
-  $("addAccount").onclick = () => { const n = clean($("newAccount").value); if (!n) return; if (draft.accounts.some(a => a.name.toLowerCase() === n.toLowerCase())) return toast("Already there"); draft.accounts.push({ name: n, group: "", verified: false }); $("newAccount").value = ""; renderEdit() }
-  for (const k of ["Expense", "Income"]) $("add" + k).onclick = () => {
-    const n = clean($("new" + k).value), p = $("parent" + k).value
-    if (!n) return
-    if (p === "") { if (draft.cats[k].some(c => c.name.toLowerCase() === n.toLowerCase())) return toast("Already there"); draft.cats[k].push({ name: n, verified: false, subs: [] }) }
-    else { const c = draft.cats[k][+p]; if (c.subs.some(x => x.name.toLowerCase() === n.toLowerCase())) return toast("Already there"); c.subs.push({ name: n, verified: false }) }
-    $("new" + k).value = ""; renderEdit()
+  const dup = (list, n, skip) => list.some((x, j) => j !== skip && x.name.toLowerCase() === n.toLowerCase())
+  const tag = x => x.verified ? "" : ' <span class="pill warn">added by you</span>'
+  const items = () => ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind]
+
+  function renderEditor() {
+    $("baseInput").value = S.base
+    $("countAccounts").textContent = S.accounts.length
+    $("countExpense").textContent = S.cats.Expense.length
+    $("countIncome").textContent = S.cats.Income.length
   }
-  $("saveEdit").onclick = () => {
+  $("edit").onclick = () => { renderEditor(); show("editor") }
+  $("baseInput").onchange = () => {
     const b = $("baseInput").value.trim().toUpperCase()
-    if (!/^[A-Z]{3}$/.test(b)) return toast("Base currency must be a 3-letter code, like GBP")
-    draft.base = b
-    if (!draft.currencies.includes(b)) draft.currencies.unshift(b)
-    if (!draft.accounts.length) return toast("Add at least one account")
-    if (!draft.cats.Expense.length) return toast("Add at least one expense category")
-    S = draft; send("saveSettings", S); renderSettings(); show("settings"); toast("Saved")
+    if (!/^[A-Z]{3}$/.test(b)) { $("baseInput").value = S.base; return toast("Use a 3-letter code, like GBP") }
+    S.base = b; if (!S.currencies.includes(b)) S.currencies.unshift(b); persist(); toast("Saved")
   }
+  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { ctx = { kind: b.dataset.kind, i: -1 }; renderList(); show("list") })
+  $("listBack").onclick = () => { renderEditor(); show("editor") }
+
+  function rowHTML(x, i, sub, pencilAction) {
+    return '<div class="mmrow" data-i="' + i + '"><button class="minus" data-del="' + i + '" aria-label="Delete">' + ICON.minus + '</button>' +
+      '<div class="mmtext"><div class="mmname">' + esc(x.name) + (sub && sub.length ? '(' + sub.length + ')' : "") + tag(x) + '</div>' +
+      (sub && sub.length ? '<small class="mmsub">' + sub.map(s => esc(s.name)).join(", ") + '</small>' : (x.group ? '<small class="mmsub">' + esc(x.group) + '</small>' : "")) + '</div>' +
+      '<button class="pencil" data-edit="' + i + '" aria-label="Edit">' + ICON.pencil + '</button><button class="confirm" data-yes="' + i + '" hidden>Delete</button></div>'
+  }
+  function wireRows(box, onDelete, onEdit) {
+    box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+      const row = b.closest(".mmrow"), armed = row.classList.toggle("armed")
+      row.querySelector(".confirm").hidden = !armed; row.querySelector(".pencil").hidden = armed
+    })
+    box.querySelectorAll("[data-yes]").forEach(b => b.onclick = () => onDelete(+b.dataset.yes))
+    box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => onEdit(+b.dataset.edit))
+  }
+
+  // List: Accounts / Exp. / Income
+  function renderList() {
+    $("listTitle").textContent = KIND_TITLE[ctx.kind]
+    $("addBox").hidden = true
+    const list = items()
+    $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, ctx.kind === "accounts" ? null : x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, i => {
+      if (ctx.kind === "accounts") return renameInline($("listBody"), i, list, renderList)
+      ctx.i = i; renderItem(); show("item")
+    })
+  }
+  function renameInline(box, i, list, done) {
+    const row = box.querySelector('.mmrow[data-i="' + i + '"] .mmname')
+    row.innerHTML = '<input class="inline" value="' + esc(list[i].name) + '">'
+    const inp = row.querySelector("input"); inp.focus(); inp.select()
+    const finish = () => {
+      const n = clean(inp.value)
+      if (n && n !== list[i].name) { if (dup(list, n, i)) toast("Already there"); else { list[i].name = n; list[i].verified = false; persist(); toast("Saved. Make sure Money Manager uses the same name") } }
+      done()
+    }
+    inp.onblur = finish; inp.onkeydown = e => { if (e.key === "Enter") inp.blur() }
+  }
+  function openAdd(placeholder, onAdd) {
+    $("addBox").hidden = false; $("addInput").value = ""; $("addInput").placeholder = placeholder; $("addInput").focus()
+    $("addOk").onclick = () => { const n = clean($("addInput").value); if (!n) return; if (onAdd(n) !== false) { $("addBox").hidden = true } }
+    $("addInput").onkeydown = e => { if (e.key === "Enter") $("addOk").onclick() }
+  }
+  $("addCancel").onclick = () => { $("addBox").hidden = true }
+  $("listAdd").onclick = () => openAdd(ctx.kind === "accounts" ? "New account" : "New category", n => {
+    const list = items()
+    if (dup(list, n)) { toast("Already there"); return false }
+    list.push(ctx.kind === "accounts" ? { name: n, group: "", verified: false } : { name: n, verified: false, subs: [] })
+    persist(); renderList(); toast("Added. Add it in Money Manager too")
+  })
+
+  // One category: name + subcategories
+  function renderItem() {
+    const c = S.cats[ctx.kind][ctx.i]
+    $("itemTitle").textContent = c.name
+    $("itemBack").textContent = "‹ " + KIND_TITLE[ctx.kind]
+    $("itemName").value = c.name
+    $("subAddBox").hidden = true
+    $("subBody").innerHTML = c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
+    wireRows($("subBody"), j => { c.subs.splice(j, 1); persist(); renderItem() }, j => renameInline($("subBody"), j, c.subs, renderItem))
+  }
+  $("itemBack").onclick = () => { renderList(); show("list") }
+  $("itemName").onchange = () => {
+    const list = S.cats[ctx.kind], c = list[ctx.i], n = clean($("itemName").value)
+    if (!n || n === c.name) { $("itemName").value = c.name; return }
+    if (dup(list, n, ctx.i)) { $("itemName").value = c.name; return toast("Already there") }
+    c.name = n; c.verified = false; persist(); $("itemTitle").textContent = n; toast("Saved. Make sure Money Manager uses the same name")
+  }
+  $("itemAdd").onclick = () => {
+    $("subAddBox").hidden = false; $("subAddInput").value = ""; $("subAddInput").focus()
+    const add = () => { const c = S.cats[ctx.kind][ctx.i], n = clean($("subAddInput").value); if (!n) return; if (dup(c.subs, n)) return toast("Already there"); c.subs.push({ name: n, verified: false }); persist(); renderItem(); toast("Added. Add it in Money Manager too") }
+    $("subAddOk").onclick = add; $("subAddInput").onkeydown = e => { if (e.key === "Enter") add() }
+  }
+  $("subAddCancel").onclick = () => { $("subAddBox").hidden = true }
 
   // ---- Replies from the script ----
   window.reply = msg => {
@@ -1173,6 +1239,24 @@ details:not([open]) summary:after{transform:none}
 .add button{color:var(--accent);font-weight:600}
 .search{display:block;width:calc(100% - 32px);margin:8px 16px}
 textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:150px;line-height:1.4}
+.gap{height:28px;background:var(--strip);border-bottom:1px solid var(--line)}
+.right{text-align:right;width:40%;color:var(--muted)}
+header .back,header [data-back]{justify-self:start;font-size:17px;color:var(--ink)}
+.item.chev .val{margin-left:auto}
+.item.chev{gap:8px}
+header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width:44px}
+.mmrow{display:flex;align-items:center;min-height:62px;border-bottom:1px solid var(--line);padding:6px 12px 6px 14px;gap:12px}
+.minus{min-height:0;width:30px;display:grid;place-items:center;flex:0 0 auto}
+.mmtext{flex:1;min-width:0}
+.mmname{font-size:17px}
+.mmsub{display:block;font-size:15px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.pencil{min-height:0;width:40px;color:var(--muted);display:grid;place-items:center}
+.confirm{background:#f23d3d;color:#fff;border-radius:6px;padding:0 14px;min-height:36px;font-size:15px}
+.inline{border-bottom:1px solid var(--accent);width:100%;height:30px;font-size:17px}
+.addbox{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.addbox input{flex:1;border-bottom:1px solid var(--accent);height:36px}
+.addbox button{color:var(--accent);font-weight:600}
+.addbox .muted{color:var(--muted);font-weight:400}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
 </style></head><body>
 
@@ -1200,7 +1284,7 @@ textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid 
 </section>
 
 <section id="style" hidden>
-  <header><button class="link" data-back>‹ Settings</button><h1>Your AI</h1><button class="link" id="saveStyle">Save</button></header>
+  <header><button class="back" data-back>‹ Settings</button><h1>Your AI</h1><button class="link" id="saveStyle">Save</button></header>
   <h2>Note style</h2>
   <p class="hint">Examples of how you write notes, one per line. The AI copies this style.</p>
   <textarea id="examples"></textarea>
@@ -1210,7 +1294,7 @@ textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid 
 </section>
 
 <section id="learned" hidden>
-  <header><button class="link" data-back>‹ Settings</button><h1>What I've learned</h1><span></span></header>
+  <header><button class="back" data-back>‹ Settings</button><h1>What I've learned</h1><span></span></header>
   <p class="hint">Learned from your entries and corrections. These are hints for your AI, and what you say always wins. Amounts and dates are never learned.</p>
   <details open><summary>Working rules <small id="ruleCount"></small></summary><input class="search" id="ruleSearch" placeholder="Search"><div id="rules"></div></details>
   <details><summary>Watching <small id="watchCount"></small></summary><div id="watching"></div></details>
@@ -1218,17 +1302,30 @@ textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid 
 </section>
 
 <section id="editor" hidden>
-  <header><button class="link" data-back>‹ Settings</button><h1>Edit</h1><button class="link" id="saveEdit">Save</button></header>
+  <header><button class="back" data-back>‹ Settings</button><h1>Edit</h1><span></span></header>
   <div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div>
-  <h2>Base currency</h2>
-  <div class="add"><input id="baseInput" maxlength="3" autocapitalize="characters" placeholder="GBP"></div>
-  <h2>Accounts</h2><div id="editAccounts"></div>
-  <div class="add"><input id="newAccount" placeholder="Add account"><button id="addAccount">Add</button></div>
-  <h2>Expense</h2><div id="editExpense"></div>
-  <div class="add"><select id="parentExpense"></select><input id="newExpense" placeholder="Name"><button id="addExpense">Add</button></div>
-  <h2>Income</h2><div id="editIncome"></div>
-  <div class="add"><select id="parentIncome"></select><input id="newIncome" placeholder="Name"><button id="addIncome">Add</button></div>
-  <p class="hint">✓ = found in your Money Manager backup</p>
+  <div class="gap"></div>
+  <label class="item"><div>Base currency</div><input id="baseInput" class="right" maxlength="3" autocapitalize="characters"></label>
+  <button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button>
+  <button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button>
+  <button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button>
+  <p class="hint">Changes save straight away. Anything marked “added by you” isn't in your Money Manager backup yet.</p>
+</section>
+
+<section id="list" hidden>
+  <header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><button class="plus" id="listAdd" aria-label="Add">＋</button></header>
+  <div class="addbox" id="addBox" hidden><input id="addInput"><button id="addOk">Add</button><button id="addCancel" class="muted">Cancel</button></div>
+  <div class="gap"></div>
+  <div id="listBody"></div>
+</section>
+
+<section id="item" hidden>
+  <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></header>
+  <div class="gap"></div>
+  <label class="item"><div>Name</div><input id="itemName" class="right"></label>
+  <h2>Subcategories</h2>
+  <div class="addbox" id="subAddBox" hidden><input id="subAddInput" placeholder="New subcategory"><button id="subAddOk">Add</button><button id="subAddCancel" class="muted">Cancel</button></div>
+  <div id="subBody"></div>
 </section>
 
 <div id="toast" hidden></div>
