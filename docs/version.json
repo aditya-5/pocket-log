@@ -1,9 +1,9 @@
 {
-  "version": "0.1.29",
+  "version": "0.1.30",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Smooth transitions, swipe back that follows your finger, plainer Permissions page.",
   "changes": [
-    "A more realistic Privacy illustration",
+    "Redrawn Privacy illustration",
     "Setup names the .mmbak backup file",
     "Privacy page shows what is sent, as an animation",
     "Fixes the review screen sitting under the close button",
