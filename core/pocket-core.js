@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.36"
+const VERSION = "0.1.37"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -368,7 +368,7 @@ async function readBackupFile() {
 // ==REVIEW START== (ported from LedgerSix)
 // The page only changes a draft. Export requires an explicit request.
 function runUI(s,cfg,makeFile,classic=false){
- if(cfg.home){const hb=document.getElementById("homeBar");hb.hidden=false;document.getElementById("goHome").onclick=()=>{window.goHome="1"}}
+ if(cfg.home){const hb=document.getElementById("homeBar");hb.hidden=false;document.getElementById("goHome").onclick=()=>{window.pcHome="1"}}
  const $=id=>document.getElementById(id), rows=s.rows
  const accounts=cfg.accounts, cats=cfg.expense, incomeCats=cfg.income, BASE=cfg.base, SYM=cfg.symbol
  const SYMBOLS={GBP:"£",EUR:"€",USD:"$",INR:"₹",JPY:"¥",AUD:"A$",CAD:"C$",SGD:"S$",HKD:"HK$",NZD:"NZ$",KRW:"₩",CNY:"¥",ZAR:"R"}
@@ -2287,7 +2287,7 @@ async function review(s, file, S, host) {
   const call = code => web.evaluateJavaScript(code + ";true")
   async function release(msg) { if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")") }
   async function sync() {
-    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.goHome||""])'))
+    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'))
     if (goHome) home = true
     if (hideTip && !(S.ui && S.ui.hideShareTip)) { S.ui = Object.assign({}, S.ui, { hideShareTip: true }); writeJSON("settings.json", S) }
     if (snapshot && snapshot !== last) { fm.writeString(fm.joinPath(draftsDir, file), snapshot); last = snapshot }
