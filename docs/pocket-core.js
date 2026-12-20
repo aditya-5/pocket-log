@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.19"
+const VERSION = "0.1.20"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://github.com/aditya-5/pocket-log/tree/main/shortcuts"
 
@@ -1649,6 +1649,21 @@ body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))
 .pvTwo small{color:var(--muted);font-size:12px;line-height:1.35}
 .pvFoot{display:block;text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
 @media(prefers-color-scheme:dark){.pvShield,.chip.ok{background:#16301f;color:#7fd39a}.chip.no{color:#bbb}.pvAlert{background:#2c2c2e}.pvAlert span{border-color:#3a3a3c}.pvAlert span.hl{background:#10304f}}
+#settings .g-stack{padding:22px 16px 24px;background:none;border:0}
+#settings .g-stack .g-card{padding:22px 18px 18px;gap:18px;border-radius:18px;box-shadow:0 2px 10px -6px rgba(0,0,0,.15)}
+#settings .g-cardHead{flex-direction:column;align-items:flex-start;gap:12px}
+#settings .g-cardHead .g-ic.big{width:52px;height:52px;border-radius:14px}
+#settings .g-cardHead .g-ic.big svg{width:28px;height:28px}
+#settings .g-cardHead b{font-size:22px}
+#settings .g-cardHead small{font-size:15px;margin-top:4px;line-height:1.4}
+#settings .g-cardHead small.g-ital{font-size:13.5px!important}
+#settings .g-two .g-btn{height:50px;font-size:16px;border-radius:12px}
+#settings .g-two .g-step{min-height:58px;border-radius:12px;font-size:15px}
+#settings .g-orline{margin:16px 8px;font-size:13px}
+#settings #draftsBox{margin:0 16px}
+#settings .g-cardHead .g-ic.big.coral{background:#fff1ee}
+#settings .g-cardHead .g-ic.big.blue{background:#eaf2ff;color:#2f6fdb}
+@media(prefers-color-scheme:dark){#settings .g-cardHead .g-ic.big.coral{background:#3a1f1a}#settings .g-cardHead .g-ic.big.blue{background:#16263f}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
