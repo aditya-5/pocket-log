@@ -28,7 +28,14 @@ h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px}
 .btn:active{opacity:.7}
 details{margin-top:10px}
 summary{color:var(--muted);font-size:13px;cursor:pointer}
-pre{background:var(--strip);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:8px 0 0}
+pre{background:var(--strip);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto;-webkit-overflow-scrolling:touch;max-height:60vh;margin:8px 0 0}
+.step>div{min-width:0}
+.more{margin:0}
+.more>summary{list-style:none;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 20px;color:var(--accent);font-size:15px;font-weight:600;display:flex;justify-content:space-between}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary::after{content:'›';transition:transform .2s}
+.more[open]>summary::after{transform:rotate(90deg)}
+.more .step:first-of-type{border-top:0}
 ol.sub{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
 ol.sub li{margin:2px 0}
 .note{background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 20px;font-size:14px;color:var(--muted)}
@@ -46,7 +53,7 @@ footer a{color:var(--accent)}
 <header>
   <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></div>
   <h1>Pocket Log</h1>
-  <p class="lead">Log expenses and income in Realbyte Money Manager using AI. Tell Siri (or any AI chat) what you spent, check the entries, then bring them into Money Manager with its own import. It doesn't sync automatically: Pocket Log makes an import file, and you import it.</p>
+  <p class="lead">Log expenses and income in Realbyte Money Manager using AI. Not automatic: Pocket Log makes an import file, and you import it.</p>
   <p class="say">“Hey Siri, <b>Pocket Log</b>” → “coffee at Pret 3.40 on Amex, and Tesco 23 quid”</p>
 </header>
 
@@ -75,8 +82,26 @@ footer a{color:var(--accent)}
     <li>Open the email, tap the attachment → <b>Save to Files</b></li>
     <li>In Pocket Core, tap <b>Choose backup file</b> and pick the <b>.mmbak</b> file</li>
   </ol>
-  <p style="margin-top:8px">Done. Pocket Core's Home takes it from there.</p>
 </div></div>
+
+<details class="more"><summary>Then, every time you log</summary>
+<div class="step"><span class="n">4</span><div>
+  <h2>Tell it what you spent</h2>
+  <p>Add the Siri shortcut from Pocket Core's Home and say <b>“Hey Siri, Pocket Log”</b>, <b>or</b> copy the instructions into any AI chat and paste its reply back.</p>
+</div></div>
+<div class="step"><span class="n">5</span><div>
+  <h2>Check it in Pocket Log</h2>
+  <p>The entries open in a review screen like Money Manager's. Fix anything, then approve.</p>
+</div></div>
+<div class="step"><span class="n">6</span><div>
+  <h2>Pocket Log prepares a file</h2>
+  <p>Tap <b>Share to Money Manager</b>. It makes an import file of what you approved.</p>
+</div></div>
+<div class="step"><span class="n">7</span><div>
+  <h2>Import it in Money Manager</h2>
+  <p>Pick Money Manager in the share sheet and save, then in Money Manager open <b>Settings → Backup</b>, tap the file at the bottom and save again.</p>
+</div></div>
+</details>
 
 <div class="label">Eligibility</div>
 <div class="row" style="border-top:1px solid var(--line)"><span>iPhone</span><span>iOS 18.2 or later for Siri</span></div>
@@ -84,13 +109,9 @@ footer a{color:var(--accent)}
 <div class="row"><span>Scriptable</span><span>Free</span></div>
 <div class="row"><span>Siri route</span><span>Apple Intelligence + ChatGPT extension</span></div>
 <div class="row"><span>Any-AI route</span><span>Any AI chat</span></div>
-<div class="note" style="border-top:0">Turn on ChatGPT in <b>Settings → Siri → ChatGPT</b>. No account needed: Apple's free daily limit applies. Sign in to use your own ChatGPT plan instead.</div>
 
 <div class="label">What it can do</div>
-<div class="row" style="border-top:1px solid var(--line)"><span>Expenses</span><span>Yes</span></div>
-<div class="row"><span>Income</span><span>Yes</span></div>
-<div class="row"><span>Several entries in one go</span><span>Yes</span></div>
-<div class="row"><span>Learns your categories and note style</span><span>Yes</span></div>
+<div class="row" style="border-top:1px solid var(--line)"><span>Log several expenses and income at once, using AI</span><span>Yes</span></div>
 <div class="row"><span>Transfers, recurring, splits</span><span>Not yet</span></div>
 
 <div class="label">Privacy</div>
@@ -100,7 +121,7 @@ footer a{color:var(--accent)}
 <a class="row" href="https://github.com/aditya-5/pocket-log" style="text-decoration:none;color:inherit;border-top:1px solid var(--line)"><span>Source code, issues and ideas</span><span style="color:var(--accent)">GitHub ›</span></a>
 
 <footer>
-  <p><b>Pocket Log is not affiliated with, endorsed by or connected to Realbyte Inc.</b>, the makers of Money Manager. It is an independent project by a Money Manager user. Also not affiliated with OpenAI or Apple. MIT licence.</p>
+  <p><b>Pocket Log is not affiliated with, endorsed by or connected to Realbyte Inc.</b>, the makers of Money Manager. It is an independent project by a Money Manager user. MIT licence.</p>
 </footer>
 </div>
 <div id="toast" role="status"></div>
