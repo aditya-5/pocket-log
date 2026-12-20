@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.42"
+const VERSION = "0.1.43"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -752,7 +752,9 @@ function runUI(s,cfg,makeFile,classic=false){
    closePicker()
    s.i=i
    let r=rows[i]
+   const wasForm=!$("form").hidden, first=go.n===undefined; go.n=(go.n||0)+1
    $("form").hidden=!r;$("summary").hidden=!!r
+   if(!first){const el=r?$("form"):$("summary"),c=r&&!wasForm?"a-push":!r&&wasForm?"a-pop":r?"a-next":"";el.classList.remove("a-push","a-pop","a-next");if(c){void el.offsetWidth;el.classList.add(c)}}
    $("error").textContent=""
    if(r){
      displayType()
@@ -1101,6 +1103,14 @@ details[open]>*:not(summary){animation:foldIn .28s ease-out}
 #goHome[hidden]{display:none}
 #countsLine{text-align:center;margin:0 0 10px;color:var(--muted,#8e8e93)}
 #batch{visibility:hidden}
+body{overflow-x:hidden}
+@keyframes rvPush{from{transform:translateX(28%);opacity:0}}
+@keyframes rvPop{from{transform:translateX(-22%);opacity:0}}
+@keyframes rvNext{from{transform:translateX(18px);opacity:0}}
+.a-push{animation:rvPush .34s cubic-bezier(.2,.8,.2,1)}
+.a-pop{animation:rvPop .34s cubic-bezier(.2,.8,.2,1)}
+.a-next{animation:rvNext .28s cubic-bezier(.2,.8,.2,1)}
+@media(prefers-reduced-motion:reduce){.a-push,.a-pop,.a-next{animation:none}}
 </style></head><body>
 
 <main id="main"><div id="form">
@@ -2000,6 +2010,14 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 .exS figcaption{display:none}
 .exCap{display:flex;gap:7px;align-items:flex-start;justify-content:center;margin:10px 20px 8px;min-height:36px;font-size:14px;line-height:1.3;color:var(--ink)}
 .exCap .exN{margin-top:0}
+.opts{padding:14px 16px 18px;gap:12px}
+.opt,.opt.on{border-color:var(--line);background:var(--bg)}
+.opt li svg,.opt.on li svg{color:#8e8e93}
+.opt li span small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.opt li{align-items:flex-start}.opt li svg{margin-top:3px}
+.optSet{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--ink)}
+.optSet i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(#a5a5aa,#6d6d72);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.optSet:active i{filter:brightness(.85)}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -2098,12 +2116,11 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
     </div>
     <div class="g-label">Your ChatGPT limits</div>
     <div class="opts">
-      <div class="opt"><div class="optH"><div><b>No account</b><small>Built into your iPhone</small></div><span class="optTag">Works now</span></div>
-        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Basic daily limit*</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div>
-      <div class="opt on"><div class="optH"><div><b>Signed in</b><small>Your ChatGPT plan</small></div><button class="optBtn" id="openIosSettings">Sign in ›</button></div>
-        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Higher daily limit*</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul>
+      <div class="opt"><div class="optH"><div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div></div>
+        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Basic daily limit<small>Apple doesn't publish exact numbers</small></span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div>
+      <div class="opt"><div class="optH"><div><b>With your ChatGPT account</b><small>If you already use ChatGPT, you can sign in.</small></div><button class="optSet" id="openIosSettings"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i>Settings</button></div>
+        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Higher daily limit</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul>
         <small class="optWhere">Settings → Siri → ChatGPT</small></div>
-      <p class="optNote">*Apple doesn't publish exact numbers.</p>
     </div>
   </div>
 </section>
