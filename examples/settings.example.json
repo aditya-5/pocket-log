@@ -1,33 +1,141 @@
 {
   "schema": 1,
-  "source": "example",
-  "baseCurrency": "GBP",
-  "accounts": [
-    { "name": "Cash", "group": "Cash", "verified": true },
-    { "name": "Current Account", "group": "Accounts", "verified": true },
-    { "name": "Credit Card", "group": "Card", "verified": true },
-    { "name": "Savings", "group": "Savings", "verified": true }
+  "source": "backup",
+  "updated": "2026-12-20T12:00:00.000Z",
+  "base": "GBP",
+  "currencies": [
+    "GBP",
+    "EUR"
   ],
-  "categories": {
-    "Expense": {
-      "Food": ["Eating out", "Coffee"],
-      "Groceries": [],
-      "Transport": ["Bus", "Train", "Taxi"],
-      "Health": ["Pharmacy", "Gym"],
-      "Shopping": [],
-      "Bills": ["Phone", "Internet", "Energy"],
-      "Other": []
+  "accounts": [
+    {
+      "name": "Cash",
+      "group": "Cash",
+      "verified": true
     },
-    "Income": {
-      "Salary": [],
-      "Refund": [],
-      "Other": []
+    {
+      "name": "Current Account",
+      "group": "Accounts",
+      "verified": true
+    },
+    {
+      "name": "Credit Card",
+      "group": "Card",
+      "verified": true
+    },
+    {
+      "name": "Savings",
+      "group": "Savings",
+      "verified": true
     }
+  ],
+  "cats": {
+    "Expense": [
+      {
+        "name": "Food",
+        "verified": true,
+        "subs": [
+          {
+            "name": "Eating out",
+            "verified": true
+          },
+          {
+            "name": "Coffee",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "name": "Groceries",
+        "verified": true,
+        "subs": []
+      },
+      {
+        "name": "Transport",
+        "verified": true,
+        "subs": [
+          {
+            "name": "Bus",
+            "verified": true
+          },
+          {
+            "name": "Train",
+            "verified": true
+          },
+          {
+            "name": "Taxi",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "name": "Health",
+        "verified": true,
+        "subs": [
+          {
+            "name": "Pharmacy",
+            "verified": true
+          },
+          {
+            "name": "Gym",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "name": "Shopping",
+        "verified": true,
+        "subs": []
+      },
+      {
+        "name": "Bills",
+        "verified": true,
+        "subs": [
+          {
+            "name": "Phone",
+            "verified": true
+          },
+          {
+            "name": "Internet",
+            "verified": true
+          },
+          {
+            "name": "Energy",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "name": "Other",
+        "verified": true,
+        "subs": []
+      }
+    ],
+    "Income": [
+      {
+        "name": "Salary",
+        "verified": true,
+        "subs": []
+      },
+      {
+        "name": "Refund",
+        "verified": true,
+        "subs": []
+      },
+      {
+        "name": "Other",
+        "verified": true,
+        "subs": []
+      }
+    ]
   },
-  "noteExamples": [
-    "Coffee @ Corner Cafe",
-    "Lunch @ Noodle Bar",
-    "Supermarket",
-    "Train to Riverside"
-  ]
+  "ai": {
+    "noteExamples": [
+      "Coffee @ Corner Cafe",
+      "Lunch @ Noodle Bar",
+      "Supermarket",
+      "Train to Riverside"
+    ],
+    "languages": "English"
+  }
 }

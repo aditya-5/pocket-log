@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Log — clickable demo</title>
+<style>
+:root{--bg:#fff;--ink:#111;--muted:#777;--line:#e6e6e8;--strip:#f6f6f8;--accent:#ed5039;--in:#167bd9;--out:#ed593f;--tint:#fff1ed;--ok:#1a8f3a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:#e9e9ee;font:15px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);display:flex;flex-direction:column;align-items:center;min-height:100vh}
+.note{max-width:420px;padding:14px 16px 6px;color:#555;font-size:13px;text-align:center}
+.phone{width:min(390px,100vw);height:min(780px,calc(100vh - 120px));min-height:560px;background:var(--bg);border-radius:34px;box-shadow:0 10px 40px #0003;overflow:hidden;position:relative;display:flex;flex-direction:column;margin:6px 0 10px}
+@media(max-width:430px){.phone{border-radius:0;height:calc(100vh - 110px);box-shadow:none}}
+.screen{display:none;flex:1;overflow-y:auto;flex-direction:column}
+.screen.on{display:flex}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px;min-height:50px}
+header h1{font-size:17px;margin:0;font-weight:600}
+.link{color:var(--accent);font-size:15px}
+.primary{display:block;width:calc(100% - 32px);margin:12px 16px;background:var(--accent);color:#fff;border-radius:8px;height:46px;font-weight:600}
+.primary.blue{background:var(--in)}
+.ghost{display:block;width:calc(100% - 32px);margin:6px 16px;border:1px solid var(--line);border-radius:8px;height:42px}
+.pad{padding:0 18px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:0;padding:18px 16px 6px;font-weight:500;background:var(--strip);border-bottom:1px solid var(--line)}
+p{line-height:1.45}
+.card{margin:8px 16px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line)}
+.row small,.muted{color:var(--muted);font-size:13px}
+.tick{color:var(--ok);font-weight:600}
+.pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:10px;background:var(--strip);color:var(--muted);margin-left:6px}
+.pill.rule{background:#eaf3ff;color:var(--in)}
+.pill.warn{background:#fff3e0;color:#b86e00}
+/* Siri */
+#speak{background:linear-gradient(160deg,#1d1d2b,#0d0d14);color:#fff}
+.siri{margin:auto 20px 40px;text-align:center}
+.orb{width:84px;height:84px;margin:24px auto;border-radius:50%;background:conic-gradient(#ff5f6d,#ffc371,#47e5bc,#4facfe,#a66cff,#ff5f6d);filter:blur(1px);animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bubble{background:#ffffff1a;border-radius:16px;padding:14px;text-align:left;font-size:17px;line-height:1.4;min-height:80px}
+.step{font-size:13px;color:#aaa;margin-top:14px;min-height:18px}
+/* Review list (LedgerSix style) */
+.totals{display:flex;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px;text-align:center;font-size:13px;color:#555}
+.totals div{flex:1}.totals strong{display:block;font-size:16px;font-weight:500;margin-top:3px}
+.day{display:flex;align-items:center;gap:6px;padding:7px 15px;border-bottom:1px solid var(--line);border-top:9px solid var(--strip);font-size:13px}
+.day b{font-size:20px}.wd{font-size:11px;color:#fff;background:#8a8a8a;padding:2px 5px;border-radius:3px}
+.day .fig{margin-left:auto;color:var(--out)}
+.tx{width:100%;display:grid;grid-template-columns:22% 1fr auto;column-gap:9px;align-items:center;text-align:left;padding:8px 15px;min-height:54px;border-bottom:1px solid #f2f2f2}
+.tx .cat{font-size:13px;color:#555}.tx .cat span{display:block;font-size:12px;color:#999;margin-top:2px}
+.tx .mer{font-weight:600}.tx .mer small{display:block;font-weight:400;font-size:12px;color:#999;margin-top:2px}
+.tx strong{font-weight:500;color:var(--out)}
+.tx.Pending{opacity:.5;font-style:italic}
+.tx.Excluded .cat,.tx.Excluded .mer,.tx.Excluded strong{text-decoration:line-through;color:#aaa}
+/* Edit form */
+.types{display:flex;gap:7px;margin:4px 15px}
+.types button{flex:1;border:1px solid var(--line);border-radius:6px;min-height:34px;color:var(--muted);background:var(--strip)}
+.types .on{color:var(--accent);border-color:var(--accent);background:#fff}
+.f{display:grid;grid-template-columns:76px 1fr;align-items:center;padding:0 16px}
+.f span{color:var(--muted);font-size:14px}
+.f .v{border-bottom:1px solid var(--line);padding:13px 6px;text-align:left;width:100%}
+.f .v.open{border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);background:var(--strip);margin-top:12px}
+.grid button{border:solid var(--line);border-width:0 1px 1px 0;min-height:52px;font-size:14px;background:#fff}
+.grid button.on{background:var(--tint);color:#ba3924;font-weight:600}
+.why{margin:10px 16px;font-size:13px;background:#eaf3ff;color:#1a5ea8;border-radius:8px;padding:9px 11px}
+.dec{display:grid;grid-template-columns:36% 1fr;gap:10px;padding:16px}
+.dec button{height:46px;border-radius:6px}
+.dec .ex{border:1px solid var(--line)}.dec .ok{background:#d64630;color:#fff;font-weight:600}
+/* Settings */
+.sw{width:44px;height:26px;border-radius:13px;background:var(--ok);position:relative}
+.sw:after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+nav{display:flex;gap:4px;justify-content:center;padding:4px 6px 14px;max-width:460px}
+nav button{background:#fff;border-radius:16px;padding:7px 9px;font-size:12px;box-shadow:0 1px 3px #0002;white-space:nowrap}
+nav button.on{background:var(--accent);color:#fff}
+details.sec{margin:10px 16px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+details.sec summary{padding:13px 14px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+details.sec summary::-webkit-details-marker{display:none}
+details.sec summary:after{content:"›";color:var(--muted);transform:rotate(90deg);transition:.2s}
+details.sec:not([open]) summary:after{transform:none}
+details.sec .row:last-child{border-bottom:0}
+.warnbox{margin:8px 16px;font-size:13px;line-height:1.4;background:#fff6e5;color:#8a5a00;border-radius:8px;padding:10px 12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px 4px}
+.mmbtn{height:44px;border:1px solid var(--accent);color:var(--accent);border-radius:6px;font-weight:600;background:#fff}
+.hint2{margin:4px 16px 10px;font-size:12px;color:var(--muted);line-height:1.4}
+.addrow{display:block;width:100%;text-align:left;padding:12px 16px;color:var(--accent);border-bottom:1px solid var(--line)}
+.tree li{margin:4px 0}.tree{margin:4px 0 0;padding-left:20px}.tree ul{padding-left:16px;color:#666}
+</style>
+</head>
+<body>
+<p class="note"><b>Pocket Log demo</b>, made-up data. Tap through it like the real thing, or jump between screens with the buttons below.</p>
+
+<div class="phone">
+
+<!-- 1. FIRST-TIME SETUP -->
+<section class="screen on" id="setup">
+  <div id="setup1">
+    <header><span></span><h1>Pocket Log</h1><span></span></header>
+    <div class="pad">
+      <p style="font-size:22px;font-weight:700;margin:18px 0 6px">Welcome 👋</p>
+      <p style="font-size:17px;font-weight:600;margin:0 0 4px">Import your Money Manager settings</p>
+      <p class="muted" style="margin-top:0">Note: nothing leaves your device. Full privacy.</p>
+    </div>
+    <div class="card"><b>1.</b> In Money Manager, go to <i>Settings → Backup</i> and <b>export the backup file to your email</b>.</div>
+    <div class="card"><b>2.</b> Open that email, tap the attachment → <b>Save to Files</b>.</div>
+    <div class="card"><b>3.</b> Choose that file below.</div>
+    <button class="primary" onclick="pickBackup()">Choose backup file</button>
+    <p class="muted pad" style="text-align:center">No backup? <span class="link">Set up manually</span></p>
+  </div>
+  <div id="setup2" hidden>
+    <header><button class="link" onclick="show('setup1','setup2')">Back</button><h1>Check your setup</h1><span></span></header>
+    <p class="pad tick">✓ Read from your Money Manager backup</p>
+    <h2>Base currency</h2><div class="row">GBP £ <small>also: EUR</small></div>
+    <h2>Accounts (6)</h2>
+    <div class="row">Cash</div><div class="row">Current Account <small>Accounts</small></div><div class="row">Credit Card <small>Card</small></div><div class="row">Savings <small>Savings</small></div><div class="row">Travel Card <small>Card</small></div><div class="row">Gift Card <small>Prepaid</small></div>
+    <h2>Expense categories</h2>
+    <ul class="tree pad"><li>Food<ul><li>Eating out</li><li>Coffee</li></ul></li><li>Groceries</li><li>Transport<ul><li>Bus</li><li>Train</li><li>Taxi</li></ul></li><li>Health<ul><li>Pharmacy</li><li>Gym <span class="pill">never used</span></li></ul></li><li>Shopping</li><li>Bills</li><li>Other</li></ul>
+    <h2>Learned from your past entries</h2>
+    <div class="card">Found <b>1,240</b> past entries → <b>23 rules</b>, e.g.<br><span class="muted">Supermart → Groceries · Uber → Transport / Taxi · Coffee @ … style notes</span></div>
+    <button class="primary" onclick="go('speak');toast('Setup done. Say “Hey Siri, Pocket Log”')">Looks right</button>
+    <p class="muted pad" style="text-align:center;margin-top:0">You can change anything later in Settings.</p>
+  </div>
+</section>
+
+<!-- 2. SPEAKING (Siri) -->
+<section class="screen" id="speak">
+  <div class="siri">
+    <p style="font-size:12px;color:#999;margin:16px 0 0">This part is Apple's Siri. We only make the small shortcut it runs.</p>
+    <div class="orb"></div>
+    <div class="bubble" id="said">“Hey Siri, Pocket Log”</div>
+    <div class="step" id="sstep">Tap below to play</div>
+    <button class="primary" id="playBtn" onclick="playSiri()" style="width:100%;margin:16px 0 0">▶ Play</button>
+  </div>
+</section>
+
+<!-- 3a. REVIEW LIST -->
+<section class="screen" id="review">
+  <header><h1>Transactions</h1><small class="muted" id="counts"></small></header>
+  <div class="totals"><div>Exp.<strong style="color:var(--out)" id="tExp"></strong></div><div>Total<strong id="tNet"></strong></div></div>
+  <div id="list"></div>
+  <div style="display:flex;justify-content:space-between;padding:8px 16px" id="revActs"><button class="link" style="font-weight:600" onclick="openTx(firstPending())">Review next</button><button class="muted" onclick="approveAll()">Approve all pending</button></div>
+  <button class="primary" id="shareBtn" hidden onclick="toast('Share sheet → Money Manager → Import → Save')">Share to Money Manager</button>
+  <p class="muted pad" id="hint" style="text-align:center;font-size:13px"></p>
+</section>
+
+<!-- 3b. EDIT ONE -->
+<section class="screen" id="edit">
+  <header><button class="link" onclick="go('review')">‹ List</button><h1 id="eTitle">Expense</h1><span style="width:40px"></span></header>
+  <div class="types"><button>Income</button><button class="on">Expense</button></div>
+  <div class="f"><span>Date</span><button class="v" id="eDate"></button></div>
+  <div class="f"><span>Amount</span><button class="v" id="eAmt"></button></div>
+  <div class="f"><span>Category</span><button class="v" id="eCat" onclick="toggleGrid()"></button></div>
+  <div class="f"><span>Account</span><button class="v" id="eAcc"></button></div>
+  <div class="f"><span>Note</span><button class="v" id="eNote" style="font-weight:600"></button></div>
+  <div class="why" id="eWhy"></div>
+  <div class="grid" id="grid" hidden></div>
+  <div class="dec"><button class="ex" onclick="decide('Excluded')">Exclude</button><button class="ok" onclick="decide('Approved')">Approve &amp; next</button></div>
+</section>
+
+<!-- 4b. SETTINGS → WHAT I'VE LEARNED -->
+<section class="screen" id="learned">
+  <header><button class="link" onclick="go('settings')">‹ Settings</button><h1>What I've learned</h1><span style="width:60px"></span></header>
+  <p class="pad muted" style="margin-top:0">Learned from your corrections. These are hints for Siri, and what you say always wins. Amounts and dates are never learned.</p>
+  <details open class="sec"><summary>Working rules <span class="muted" id="ruleCount"></span></summary><div id="rules"></div></details>
+  <details class="sec"><summary>Watching <span class="muted">2</span></summary>
+    <div class="row"><div>Bean Bar → Food / Coffee<br><small>seen once · needs 2 matching corrections</small></div></div>
+    <div class="row"><div>Station Kiosk<br><small>mixed: Groceries 1, Food 1 · not used yet</small></div></div>
+  </details>
+  <button class="ghost" style="margin-top:18px" onclick="toast('All rules cleared (demo)')">Reset everything learned</button>
+</section>
+
+<!-- 5b. SETTINGS → EDIT MONEY MANAGER SETTINGS -->
+<section class="screen" id="mmedit">
+  <header><button class="link" onclick="go('settings')">‹ Settings</button><h1>Edit</h1><button class="link" onclick="toast('Saved');go('settings')">Save</button></header>
+  <p class="warnbox">⚠️ Names must match Money Manager exactly. A typo or a category that doesn't exist in Money Manager will make the import fail. Refreshing from a backup is safer.</p>
+  <h2>Base currency</h2>
+  <div class="row"><div>Currency</div><span class="muted">GBP ›</span></div>
+  <h2>Accounts</h2>
+  <div class="row"><div>Cash</div><span class="tick">✓</span></div>
+  <div class="row"><div>Current Account</div><span class="tick">✓</span></div>
+  <div class="row"><div>Credit Card</div><span class="tick">✓</span></div>
+  <div class="row"><div>Pocket Money <span class="pill warn">added by you</span></div><span class="link">Delete</span></div>
+  <button class="addrow">＋ Add account</button>
+  <h2>Expense</h2>
+  <div class="row"><div>Food<br><small>Eating out · Coffee</small></div><span class="muted">›</span></div>
+  <div class="row"><div>Groceries</div><span class="muted">›</span></div>
+  <div class="row"><div>Transport<br><small>Bus · Train · Taxi</small></div><span class="muted">›</span></div>
+  <button class="addrow">＋ Add category</button>
+  <h2>Income</h2>
+  <div class="row"><div>Salary</div><span class="muted">›</span></div>
+  <div class="row"><div>Refund</div><span class="muted">›</span></div>
+  <button class="addrow">＋ Add category</button>
+  <p class="pad muted" style="font-size:12px">✓ = found in your Money Manager backup</p>
+</section>
+
+<!-- 5. SETTINGS -->
+<section class="screen" id="settings">
+  <header><span></span><h1>Settings</h1><span></span></header>
+  <h2>Money Manager</h2>
+  <div class="row"><div>Last updated<br><small>17 Dec 2026 · GBP · 6 accounts · 9 categories</small></div></div>
+  <div class="two"><button class="mmbtn" onclick="pickRefresh()">↻ Refresh</button><button class="mmbtn" onclick="go('mmedit')">✎ Edit</button></div>
+  <p class="hint2">Refresh reads a new Money Manager backup file. Recommended: names must match Money Manager exactly, or the import will be rejected.</p>
+  <h2>Your AI</h2>
+  <div class="row"><div>Note style<br><small>“Coffee @ Bean Bar”, “Supermart”, “Train to Riverside”</small></div><span class="muted">›</span></div>
+  <div class="row"><div>Languages &amp; slang<br><small>English · “quid”, “pence”</small></div><span class="muted">›</span></div>
+  <button class="row" style="width:100%;text-align:left" onclick="go('learned')"><div>What I've learned<br><small>5 working rules · 2 watching</small></div><span class="muted">›</span></button>
+  <button class="row" style="width:100%;text-align:left" onclick="toast('Prompt copied. Paste into ChatGPT or Muse')"><div>Copy prompt for ChatGPT / Muse<br><small>Built from your settings and rules</small></div><span class="link">Copy</span></button>
+  <h2>App</h2>
+  <div class="row"><div>Check for updates weekly</div><div class="sw"></div></div>
+  <div class="row"><div>Version 1.0.0<br><small>Your settings, rules and drafts are kept when updating</small></div><button class="link" onclick="toast('Up to date')">Check</button></div>
+</section>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<nav id="nav">
+  <button data-s="setup" class="on">1 Setup</button><button data-s="speak">2 Speak</button><button data-s="review">3 Review</button><button data-s="settings">4 Settings</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id)
+function go(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.s===id||(id==="edit"&&b.dataset.s==="review")||((id==="learned"||id==="mmedit")&&b.dataset.s==="settings")));if(id==="review")drawList()}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.s))
+function show(a,b){$(a).hidden=false;$(b).hidden=true}
+let tt;function toast(m){$("toast").textContent=m;$("toast").classList.add("on");clearTimeout(tt);tt=setTimeout(()=>$("toast").classList.remove("on"),2600)}
+function pickRefresh(){toast('Choose your new backup file…');setTimeout(()=>toast('Read ✓ 1 new category found: “Pets”. Added.'),1400)}
+function pickBackup(){toast("Reading backup on this phone…");setTimeout(()=>show("setup2","setup1"),900)}
+
+// Siri sequence
+function playSiri(){
+  const said=$("said"),step=$("sstep");$("playBtn").hidden=true
+  const seq=[
+    [0,"“Hey Siri, Pocket Log”","Siri starts the shortcut"],
+    [1300,"🎙 Listening… (tap to stop)","Dictation: pauses are fine, it waits for your tap"],
+    [2600,"“Coffee at Bean Bar three forty on credit card, Supermart twenty three quid, and an Uber home twelve fifty”","You tap to stop"],
+    [4400,null,"Pocket Core adds your settings + matching habits (silently)"],
+    [5600,null,"ChatGPT turns it into entries…"],
+    [6800,null,"✓ 3 entries. Opening review"]]
+  seq.forEach(([t,s,st])=>setTimeout(()=>{if(s)said.textContent=s;step.textContent=st},t))
+  setTimeout(()=>{reset();go("review");$("playBtn").hidden=false;step.textContent="Tap below to play again"},8000)
+}
+
+// Review data
+const cats={Food:["Eating out","Coffee"],Groceries:[],Transport:["Bus","Train","Taxi"],Health:["Pharmacy","Gym"],Shopping:[],Bills:[],Other:[]}
+let rows
+function reset(){rows=[
+  {date:"Sat 20 Dec",note:"Coffee @ Bean Bar",amt:3.40,cat:"Food",sub:"Coffee",acc:"Credit Card",status:"Pending",why:"Rule: Bean Bar → Food / Coffee (seen 1×, so the AI guessed)"},
+  {date:"Sat 20 Dec",note:"Supermart",amt:23.00,cat:"Groceries",sub:"",acc:"Current Account",status:"Pending",why:"Rule: Supermart → Groceries (14 of 14). Account: your usual for Supermart"},
+  {date:"Sat 20 Dec",note:"Uber",amt:12.50,cat:"Transport",sub:"Taxi",acc:"Current Account",status:"Pending",why:"Rule: Uber → Transport / Taxi (9 of 10). You said “home”, kept in description"}]}
+reset()
+const money=n=>"£"+n.toFixed(2)
+const firstPending=()=>rows.findIndex(r=>r.status==="Pending")
+function drawList(){
+  const ok=rows.filter(r=>r.status==="Approved"),pend=rows.filter(r=>r.status==="Pending").length
+  const sum=ok.reduce((n,r)=>n+r.amt,0)
+  $("tExp").textContent=money(sum);$("tNet").textContent="−"+money(sum)
+  $("counts").textContent=ok.length+" approved"+(pend?" · "+pend+" pending":"")
+  let h='<div class="day"><b>20</b><span class="wd" style="background:#529cf2">Sat</span><small class="muted">Dec 2026</small><span class="fig">'+money(sum)+'</span></div>'
+  rows.forEach((r,i)=>{h+=`<button class="tx ${r.status}" onclick="openTx(${i})"><span class="cat">${r.cat}${r.sub?`<span>${r.sub}</span>`:""}</span><span class="mer">${r.note}<small>${r.acc}</small></span><strong>${money(r.amt)}</strong></button>`})
+  $("list").innerHTML=h
+  $("revActs").hidden=!pend;$("shareBtn").hidden=!!pend||!ok.length
+  $("hint").textContent=pend?"Pending = lighter and italic. Tap one to check it.":ok.length?"All checked. One tap sends them to Money Manager.":""
+}
+let cur=0
+function openTx(i){if(i<0)return;cur=i;const r=rows[i];$("eTitle").textContent="Expense "+(i+1)+"/"+rows.length;$("eDate").textContent="Sat, 12/20/2026";$("eAmt").textContent=money(r.amt);$("eAcc").textContent=r.acc;$("eNote").textContent=r.note;$("eWhy").textContent="💡 "+r.why;drawCat();$("grid").hidden=true;$("eCat").classList.remove("open");go("edit")}
+function drawCat(){const r=rows[cur];$("eCat").textContent=r.cat+(r.sub?" / "+r.sub:"")}
+function toggleGrid(parent){const g=$("grid");if(!parent&&!g.hidden){g.hidden=true;$("eCat").classList.remove("open");return}
+  g.hidden=false;$("eCat").classList.add("open");const r=rows[cur];const items=parent?cats[parent]:Object.keys(cats)
+  g.innerHTML="";items.forEach(n=>{const b=document.createElement("button");b.textContent=n;if((parent?r.sub:r.cat)===n)b.className="on"
+    b.onclick=()=>{if(!parent&&cats[n].length){toggleGrid(n);return}
+      const old=r.cat+"/"+r.sub;if(parent){r.cat=parent;r.sub=n}else{r.cat=n;r.sub=""}
+      if(old!==r.cat+"/"+r.sub)toast("Correction noted. Twice the same way = new rule")
+      g.hidden=true;$("eCat").classList.remove("open");drawCat()};g.append(b)})}
+function decide(s){rows[cur].status=s;const n=firstPending();if(n>=0)openTx(n);else go("review")}
+function approveAll(){rows.forEach(r=>{if(r.status==="Pending")r.status="Approved"});drawList()}
+
+// Learned rules
+const rules=[["Supermart","Groceries","14 of 14"],["Uber","Transport / Taxi","9 of 10"],["Corner Deli","Food / Eating out","usually · but “with the team” → Other"],["City Rail","Transport / Train","22 of 22"],["Pharma+","Health / Pharmacy","5 of 5"]]
+$("ruleCount").textContent=rules.length;$("rules").innerHTML=rules.map((r,i)=>`<div class="row" id="r${i}"><div>${r[0]} → ${r[1]}<br><small>${r[2]}</small></div><button class="link" onclick="this.parentNode.remove();toast('Rule deleted')">Delete</button></div>`).join("")
+</script>
+</body>
+</html>
