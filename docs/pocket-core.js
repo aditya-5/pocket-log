@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.62"
+const VERSION = "0.1.63"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -370,9 +370,9 @@ async function readBackupFile() {
 function runUI(s,cfg,makeFile,classic=false){
  if(cfg.home){
   const de=document.documentElement,b=document.body;de.classList.add("sheet")
-  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;de.classList.add("hasBack","waiting");const go=()=>de.classList.remove("waiting");f.onload=go;setTimeout(go,450);f.srcdoc=cfg.snap;de.insertBefore(f,b)}
+  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;de.classList.add("hasBack");if(cfg.pre)de.classList.add("pre");f.srcdoc=cfg.snap;de.insertBefore(f,b)}
   const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.insertBefore(cap,b.firstChild)
-  let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";setTimeout(()=>{window.pcHome="1"},280)}
+  let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";const sc=document.getElementById("sheetScrim");if(sc){sc.style.transition="opacity .3s ease";sc.style.opacity="0"}setTimeout(()=>{window.pcHome="1"},300)}
   cap.onclick=close
   const scrim=document.createElement("div");scrim.id="sheetScrim";de.insertBefore(scrim,b);scrim.addEventListener("click",close);scrim.addEventListener("touchend",e=>{e.preventDefault();close()})
   let y0=null,dy=0,pulling=false
@@ -1347,14 +1347,14 @@ html.sheet{background:#7d7d82;height:100%;overflow:hidden}
 #sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;background:#fff;z-index:0}
 @keyframes backIn{from{transform:none;border-radius:0}}
 html.hasBack::before{display:none}
-#sheetScrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#sheetScrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;animation:dimIn .38s ease;cursor:pointer;-webkit-tap-highlight-color:transparent}
 html.sheet.waiting body{animation:none;transform:translateY(100vh)}
 @keyframes dimIn{from{opacity:0}}
 html.hasBack{background:#9a9a9f}
 html.sheet body{z-index:2}
 html.sheet::before{content:"";position:fixed;left:12px;right:12px;top:max(30px,calc(env(safe-area-inset-top) - 40px));bottom:0;background:#a3a3a8;border-radius:16px 16px 0 0}
 @media(prefers-color-scheme:dark){html.sheet{background:#000}html.sheet::before{background:#1c1c1e}}
-html.sheet body{position:fixed;left:0;right:0;bottom:0;top:max(104px,calc(env(safe-area-inset-top) + 16px));margin:0 auto;padding-top:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;background:var(--bg,#fff);box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);animation:sheetUp .5s cubic-bezier(.2,.9,.2,1)}
+html.sheet body{position:fixed;left:0;right:0;bottom:0;top:max(150px,calc(env(safe-area-inset-top) + 64px));margin:0 auto;padding-top:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;background:var(--bg,#fff);box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);animation:sheetUp .38s cubic-bezier(.22,1,.36,1)}
 html.sheet body::before{display:none}
 #sheetCap{position:sticky;top:0;display:block;width:100%;height:26px;border:0;padding:0;margin:0;background:var(--bg,#fff);z-index:21;-webkit-tap-highlight-color:transparent}
 #sheetCap i{position:absolute;left:50%;top:8px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#c7c7cc}
@@ -1363,6 +1363,9 @@ html.sheet body::before{display:none}
 #tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
 #tipWrap{padding:0 8px 8px}
 #tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px;clip-path:none}
+html.pre.sheet body,html.pre #sheetScrim{animation:none}
+html.sheet::before{display:none}
+html.hasBack{background:var(--bg,#fff)}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <main id="main"><div id="form">
@@ -1559,9 +1562,25 @@ function settingsUI(state) {
   for (const id of ["pickWrap", "sheetWrap"]) $(id).addEventListener("click", e => { if (e.target.id === id) $(id).hidden = true })
   $("pickWrap").onclick = e => { if (e.target.id === "pickWrap") $("pickWrap").hidden = true }
   $("openLearned").onclick = () => { renderLearned(); show("learned") }
+  const ST = state.stats || {}
+  const num = n => Number(n || 0).toLocaleString()
+  const money = () => { const t = ST.totals || {}, ks = Object.keys(t); if (!ks.length) return "—"; return ks.sort((a, b) => (b === S.base) - (a === S.base)).map(c => { try { return Number(t[c]).toLocaleString(undefined, { style: "currency", currency: c }) } catch (e) { return c + " " + t[c] } }).join(" · ") }
+  if ($("statsSummary")) $("statsSummary").textContent = ST.imported ? num(ST.imported) + " transactions imported" : "Nothing imported yet"
+  $("openStats").onclick = () => {
+    const judged = (ST.kept || 0) + (ST.corrected || 0), pct = judged ? Math.round(100 * ST.kept / judged) + "%" : "—"
+    const since = ST.since ? new Date(ST.since + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Today"
+    const grp = (t, rows) => '<div class="g-label">' + t + '</div><div class="st-card">' + rows.map(r => '<div class="st-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join("") + '</div>'
+    $("statsBody").innerHTML =
+      grp("Logging", [["With Siri", num(ST.siri)], ["From your AI", num(ST.ai)], ["Transactions received", num(ST.received)]]) +
+      grp("Money Manager", [["Files shared", num(ST.files)], ["Transactions imported", num(ST.imported)], ["Excluded", num(ST.excluded)], ["Total logged", money()]]) +
+      grp("Learning", [["Kept as suggested", pct], ["Corrected by you", num(ST.corrected)], ["Working rules", num(R.length)], ["Watching", num(W.length)]]) +
+      grp("Pocket Log", [["Using since", since], ["Drafts open", num((state.drafts || []).length)]]) +
+      '<p class="g-hint quiet" style="margin:12px 16px 24px">Counted on this iPhone only. Nothing is sent anywhere.</p>'
+    show("stats")
+  }
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
-  $("clipBar").onclick = e => { $("clipBar").hidden = true; if (e.target.closest("#clipX")) { send("dismissClip") } else send("paste") }
+  $("clipBar").onclick = e => { $("clipBar").hidden = true; if (e.target.closest("#clipX")) { send("dismissClip") } else { document.documentElement.classList.add("toSheet"); setTimeout(() => send("paste", "pre"), 400) } }
   $("getShortcut").onclick = () => send("getShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
@@ -1576,7 +1595,7 @@ function settingsUI(state) {
     const fitList = () => { const sc = box.querySelector(".g-dscroll"); if (!sc) return; sc.style.maxHeight = ""; const room = innerHeight - sc.getBoundingClientRect().top - ($("tabbar") ? $("tabbar").offsetHeight : 0) - 16; sc.style.maxHeight = Math.max(64, room) + "px"; scrollTo(0, 0) }
     box.querySelector("details").ontoggle = e => { draftsOpen = e.target.open; if (draftsOpen) requestAnimationFrame(fitList) }
     if (draftsOpen) requestAnimationFrame(fitList)
-    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 320) })
+    box.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", b.dataset.draft), 400) })
     box.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this draft?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Draft", () => send("deleteDraft", b.dataset.deldraft)))
   }
   let UPD = null
@@ -1756,7 +1775,7 @@ function settingsUI(state) {
 
   // ---- Replies from the script ----
   window.reply = msg => {
-    if (msg.toast) toast(msg.toast)
+    if (msg.toast) { document.documentElement.classList.remove("toSheet"); toast(msg.toast) }
     if (msg.drafts) renderDrafts(msg.drafts)
     if (msg.clip) { $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"; $("clipBar").hidden = false; fitLock() }
     if (msg.fresh) { R = []; W = []; renderDrafts([]); show("fresh") }
@@ -1771,7 +1790,7 @@ function settingsUI(state) {
 
   renderSettings()
   renderDrafts(state.drafts)
-  if (state.fromSheet) { const de = document.documentElement; de.classList.add("toSheet", "noAnim"); setTimeout(() => { de.classList.remove("noAnim"); void document.body.offsetWidth; de.classList.remove("toSheet"); if (state.toast) setTimeout(() => toast({ title: state.toast }), 250) }, 30) }
+  if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
   if (state.check) renderCheck(state.check, state.diff); else show("settings")
 }
 
@@ -2417,15 +2436,17 @@ body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset
 body:not(:has(#settings:not([hidden]))) #clipBar{display:none}
 .g-clipGo{color:var(--accent);font-size:24px;line-height:1;padding:0 4px}
 .g-dscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-html::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .32s ease;z-index:100}
+html::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .38s ease;z-index:100}
+html::before{content:"";position:fixed;left:0;right:0;bottom:0;top:max(150px,calc(env(safe-area-inset-top) + 64px));background:linear-gradient(#c7c7cc,#c7c7cc) 50% 8px/38px 5px no-repeat,var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);transform:translateY(105vh);transition:transform .38s cubic-bezier(.22,1,.36,1);z-index:101;pointer-events:none}
+html.toSheet::before{transform:none}
 html.toSheet::after{opacity:1}
-html.noAnim::after{transition:none}
+html.noAnim::after,html.noAnim::before{transition:none}
 .gRk{fill:#34c759;opacity:0;transition:opacity .3s}
 .gRun.back .gRk{opacity:1}.gRun.back .gLanes{opacity:1}
 .gRun.back .gBadge span{animation:gPulse 1.2s ease-in-out infinite}
 .gNav{display:flex;align-items:center;gap:6px;margin:22px 4px 0}
 .gNav .exCap{flex:1;margin:0 4px;min-height:40px;align-items:center}
-.gPrev,.gNext{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center;padding:0;transition:opacity .2s,transform .12s}
+.gPrev,.gNext{flex:none;width:40px;height:40px;min-height:0;min-width:40px;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center;padding:0;transition:opacity .2s,transform .12s}
 .gPrev:active,.gNext:active{transform:scale(.9)}
 .gPrev:disabled{opacity:.3}
 .gRun.manual .gNext{border-color:var(--line)}
@@ -2440,6 +2461,9 @@ html.noAnim::after{transition:none}
 #upright svg{color:var(--accent,#ff573d);animation:uprightTurn 1.8s ease-in-out infinite}
 html,body{overflow:hidden!important}}
 @keyframes uprightTurn{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
+.st-card{background:var(--bg)}
+.st-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:16px}
+.st-row b{font-weight:400;color:var(--muted);text-align:right}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2475,6 +2499,7 @@ html,body{overflow:hidden!important}}
     <div class="g-list g-first">
       <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
       <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
+      <button class="g-row" id="openStats"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><div class="g-txt">Stats<small id="statsSummary"></small></div><span class="g-chev"></span></button>
       <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
       <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and drafts</small></div></button>
     </div>
@@ -2508,6 +2533,10 @@ html,body{overflow:hidden!important}}
 </section>
 
 
+<section id="stats" class="g" hidden>
+  <header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header>
+  <div class="g-wrap" id="statsBody"></div>
+</section>
 <section id="learned" class="g" hidden>
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
@@ -2572,6 +2601,9 @@ const draftsDir = fm.joinPath(dir, "Drafts")
 for (const d of [dir, draftsDir]) if (!fm.fileExists(d)) fm.createDirectory(d, true)
 const P = n => fm.joinPath(dir, n)
 const readJSON = (n, fallback) => { try { return fm.fileExists(P(n)) ? JSON.parse(fm.readString(P(n))) : fallback } catch (e) { return fallback } }
+// Usage counters for the Stats screen (on this phone only).
+function loadStats() { return Object.assign({ since: "", siri: 0, ai: 0, received: 0, files: 0, imported: 0, excluded: 0, kept: 0, corrected: 0, totals: {}, counted: [] }, readJSON("stats.json", {})) }
+function bumpStats(f) { try { const s = loadStats(); if (!s.since) s.since = new Date().toISOString().slice(0, 10); f(s); writeJSON("stats.json", s) } catch (e) { console.log("stats: " + e) } }
 function writeJSON(n, v) {
   const s = JSON.stringify(v)
   fm.writeString(P(n + ".tmp"), s)
@@ -2629,7 +2661,7 @@ async function openSettings(pending) {
   let L = pending ? pending.learning : loadLearning()
   const previous = pending ? loadSettings() : null
   const lists = learnedLists(L)
-  const state = { drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
+  const state = { stats: loadStats(), drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
   const web = new WebView()
   const boot = async (st, swap) => {
     const start = "(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ")"
@@ -2641,14 +2673,14 @@ async function openSettings(pending) {
   const shown = web.present(true)
   const view = shown.then(() => { done = true })
   // Reviews open inside this same sheet; "‹ Home" brings you back here.
-  async function inSheet(run) {
+  async function inSheet(run, pre) {
     let snap = ""
     try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
     const t0 = Date.now()
-    const r = await run({ web, view: shown, snap })
+    const r = await run({ web, view: shown, snap, pre: !!pre })
     if (done || (r && r.closed)) { done = true; return }
     const ls = learnedLists(L)
-    await boot({ drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
+    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, toast: listDrafts().some(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }) ? "Draft saved" : "" }, true)
     lastReq = ""; updateSent = false
   }
   const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
@@ -2694,12 +2726,12 @@ async function openSettings(pending) {
         if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste" } }); continue }
         try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "No transactions could be found" } }); continue }
         markClip(t)
-        await inSheet(h => startReview(t, "", S, h)); L = loadLearning()
+        await inSheet(h => startReview(t, "", S, h), data === "pre"); L = loadLearning()
       } else if (action === "dismissClip") {
         const t = Pasteboard.pasteString(); if (t) markClip(t)
       } else if (action === "resume") {
         const f = fm.joinPath(draftsDir, data)
-        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), data, S, h)); L = loadLearning() }
+        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), data, S, h), true); L = loadLearning() }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
       } else if (action === "openIosSettings") {
@@ -2707,7 +2739,7 @@ async function openSettings(pending) {
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)
-        await reply({ drafts: listDrafts(), toast: "Review deleted" })
+        await reply({ drafts: listDrafts(), toast: "Draft deleted" })
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
@@ -2770,7 +2802,7 @@ async function installUpdate(v) {
 
 // ---- Review ----
 function freshRows(rows, base) {
-  return rows.map(r => Object.assign({ tag: "", gbp: "", status: "Pending" }, r, { currency: r.currency || base }))
+  return rows.map(r => Object.assign({ tag: "", gbp: "", status: "Pending" }, r, { currency: r.currency || base, orig: [r.category || "", r.subcategory || "", r.account || "", r.note || ""].join("|") }))
 }
 function learnApproved(L, file, rows) {
   let n = 0
@@ -2787,7 +2819,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "" }
+  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "", pre: !!(host && host.pre) }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
@@ -2814,6 +2846,16 @@ async function review(s, file, S, host) {
     while (fm.fileExists(dest)) dest = fm.joinPath(folder, filename.slice(0, -4) + "-" + (++n) + ".tsv")
     fm.writeString(dest, out)
     if (fm.readString(dest) !== out) throw Error("File verification failed")
+    if (!S.statsOff) bumpStats(st => {
+      if (st.counted.includes(file)) return
+      st.counted.push(file); if (st.counted.length > 400) st.counted = st.counted.slice(-300)
+      st.files++; st.imported += accepted.length; st.excluded += batch.rows.filter(x => x.status === "Excluded").length
+      accepted.forEach(x => {
+        const c = x.currency || S.base; st.totals[c] = Math.round(((st.totals[c] || 0) + (parseFloat(x.amount) || 0)) * 100) / 100
+        if (x.orig === undefined) return
+        if (x.orig === [x.category || "", x.subcategory || "", x.account || "", x.note || ""].join("|")) st.kept++; else st.corrected++
+      })
+    })
     if (request === "archive") { await release(""); handling = false; return }
     if (done) { afterClose = dest; return }
     try { await ShareSheet.present([dest]) } catch (error) {
@@ -2862,6 +2904,7 @@ async function startReview(packet, id, S, host) {
   let rows
   try { rows = parsePacket(packet, S.base) } catch (e) { await tell("Pocket Core", String(e.message || e)); return }
   rows = applyRules(loadLearning(), rows)
+  bumpStats(st => { st[host ? "ai" : "siri"]++; st.received += rows.length })
   return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
 }
 
