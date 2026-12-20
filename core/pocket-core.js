@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.71"
+const VERSION = "0.1.72"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -1675,7 +1675,14 @@ function settingsUI(state) {
     document.querySelectorAll("#rules [data-key]").forEach(b => b.onclick = () => { const key = b.dataset.key; R = R.filter(r => r.key !== key); send("deleteRule", key); renderLearned(); toast("Rule deleted") })
   }
   $("ruleSearch").oninput = renderLearned
-  document.querySelectorAll("#learned .g-fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) document.querySelectorAll("#learned .g-fold").forEach(o => { if (o !== d) o.open = false }) }))
+  const folds = [...document.querySelectorAll("#learned .g-fold")]
+  folds.forEach(d => d.addEventListener("toggle", () => {
+    if (d.open) { folds.forEach(o => { if (o !== d) o.open = false }); setTimeout(() => d.scrollIntoView({ behavior: "smooth", block: "start" }), 60) }
+    $("learned").classList.toggle("oneOpen", folds.some(o => o.open))
+    if (d.open && d.contains($("examples"))) exFade()
+  }))
+  const exFade = () => { const t = $("examples"); $("exWrap").classList.toggle("more", t.scrollHeight - t.scrollTop - t.clientHeight > 4) }
+  $("examples").addEventListener("scroll", exFade); $("examples").addEventListener("input", exFade)
   $("resetLearning").onclick = () => confirmSheet("Reset everything learned?", "All working rules and watched places are removed. Your Money Manager settings stay.", "Reset", () => { R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") })
 
   // ---- Edit (Money Manager style: saves as you go) ----
@@ -2500,6 +2507,18 @@ html,body{overflow:hidden!important}}
 #examples{width:100%;min-height:150px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.5;background:var(--strip);color:var(--ink);resize:vertical;outline:none;transition:border-color .2s,background .2s}
 #examples:focus{border-color:var(--accent);background:var(--bg)}
 #examples::placeholder{color:var(--muted);opacity:.7}
+.exWrap{position:relative}
+.exWrap::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:34px;border-radius:0 0 12px 12px;background:linear-gradient(rgba(247,247,249,0),var(--strip));pointer-events:none;opacity:0;transition:opacity .2s}
+.exWrap.more::after{opacity:1}
+.exWrap:focus-within::after{background:linear-gradient(rgba(255,255,255,0),var(--bg))}
+@media(prefers-color-scheme:dark){.exWrap::after{background:linear-gradient(rgba(27,27,29,0),var(--strip))}.exWrap:focus-within::after{background:linear-gradient(rgba(17,17,17,0),var(--bg))}}
+#examples{max-height:220px}
+#learned .g-fold{transition:opacity .25s}
+#learned.oneOpen .g-fold:not([open]){opacity:.45}
+#learned .g-fold[open]>summary .g-txt{color:var(--accent);font-weight:600}
+#learned .g-fold[open]{box-shadow:inset 3px 0 0 var(--accent)}
+#learned{scroll-margin-top:0}
+#learned .g-fold{scroll-margin-top:max(60px,env(safe-area-inset-top))}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2585,7 +2604,7 @@ html,body{overflow:hidden!important}}
   <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
   <div class="g-wrap">
     <p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
+    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><div class="exWrap" id="exWrap"><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea></div><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
     <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details>
     <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details>
     <button class="g-btn wide danger" id="resetLearning">Reset everything learned</button>
