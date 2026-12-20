@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.39"
+const VERSION = "0.1.40"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 
@@ -368,7 +368,7 @@ async function readBackupFile() {
 // ==REVIEW START== (ported from LedgerSix)
 // The page only changes a draft. Export requires an explicit request.
 function runUI(s,cfg,makeFile,classic=false){
- if(cfg.home){const hb=document.getElementById("homeBar");hb.hidden=false;document.getElementById("goHome").onclick=()=>{window.pcHome="1"}}
+ if(cfg.home){const hb=document.getElementById("goHome");hb.hidden=false;hb.onclick=()=>{window.pcHome="1"}}
  const $=id=>document.getElementById(id), rows=s.rows
  const accounts=cfg.accounts, cats=cfg.expense, incomeCats=cfg.income, BASE=cfg.base, SYM=cfg.symbol
  const SYMBOLS={GBP:"£",EUR:"€",USD:"$",INR:"₹",JPY:"¥",AUD:"A$",CAD:"C$",SGD:"S$",HKD:"HK$",NZD:"NZ$",KRW:"₩",CNY:"¥",ZAR:"R"}
@@ -763,7 +763,7 @@ function runUI(s,cfg,makeFile,classic=false){
      $("why").hidden=!r.why;$("whyText").textContent=r.why?"💡 "+r.why:""
      $("useRule").hidden=!r.suggest
      if(r.suggest)$("useRule").textContent="Use "+r.suggest.category+(r.suggest.subcategory?" / "+r.suggest.subcategory:"")
-     $("prev").hidden=history.length===0&&ordered().indexOf(i)===0
+     $("prev").hidden=false
      $("exclude").textContent=r.status==="Skipped"?"Keep excluded":"Exclude"
      $("yes").textContent=r.status==="Skipped"?"Include & approve":rows.some((x,j)=>j!==i&&pending(x))?"Approve & next":"Approve"
    }else drawList()
@@ -782,11 +782,7 @@ function runUI(s,cfg,makeFile,classic=false){
  $("useRule").onclick=()=>{const r=rows[s.i];if(!r.suggest)return;r.category=r.suggest.category;r.subcategory=r.suggest.subcategory;delete r.suggest;$("useRule").hidden=true;displayChoice();changed()}
  $("yes").onclick=()=>advance(true)
  $("exclude").onclick=()=>advance(false)
- $("prev").onclick=()=>{
-   const order=ordered()
-   const i=history.length?history.pop():order[order.indexOf(s.i)-1]
-   if(i!==undefined)go(i)
- }
+ $("prev").onclick=()=>go(rows.length)
  $("batch").onclick=()=>go(rows.length)
  $("next").onclick=()=>{
    const j=ordered().find(i=>pending(rows[i]))
@@ -1098,11 +1094,18 @@ details[open]>*:not(summary){animation:foldIn .28s ease-out}
 #homeBar{display:flex;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line,#e5e5ea)}
 #homeBar[hidden]{display:none}
 #goHome{background:none;border:0;font:inherit;font-size:16px;color:var(--ink,#111);padding:6px 4px}
+#summary header{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center;flex-wrap:nowrap}
+#summary header h1{text-align:center}
+.hdL{justify-self:start}
+#goHome{background:none;border:0;font:inherit;font-size:16px;color:var(--ink,#111);padding:6px 0}
+#goHome[hidden]{display:none}
+#countsLine{text-align:center;margin:0 0 10px;color:var(--muted,#8e8e93)}
+#batch{visibility:hidden}
 </style></head><body>
-<div id="homeBar" hidden><button id="goHome">‹ Home</button></div>
+
 <main id="main"><div id="form">
-<header><button class="chevron" id="prev" aria-label="Previous transaction">Previous</button><h1 id="position">Expense</h1>
-<button id="batch" aria-label="Transaction list"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header>
+<header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1>
+<button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header>
 <div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div>
 <div class="fields">
 <label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label>
@@ -1132,13 +1135,13 @@ details[open]>*:not(summary){animation:foldIn .28s ease-out}
 
 <div id="actions"><p id="error" role="alert"></p>
 <div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div>
-<div id="summary" hidden><header><h1 id="listTitle">Transactions</h1><small id="counts"></small></header>
+<div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header>
 <div class="totals" aria-label="Approved totals">
 <div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div>
 <div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div>
 <div><span>Total</span><strong id="total"></strong></div></div>
 <section id="items" aria-label="Transactions by date"></section>
-<footer id="reviewActions"><button id="next">Review next</button><button id="all">Approve all pending</button></footer>
+<footer id="reviewActions"><button id="next">Review next</button><button id="all">Approve all pending</button></footer><p id="countsLine"><small id="counts"></small></p>
 <div id="bottom">
 <p id="empty" hidden>Tap a transaction to include it again.</p>
 <button class="primary" id="export">Share to Money Manager</button>
@@ -1492,7 +1495,7 @@ function settingsUI(state) {
 }
 
 const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pocket Core</title>
 <style>
 :root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed;--warnbg:#fff6e5;--warnink:#8a5a00}
@@ -1957,6 +1960,24 @@ body{min-height:100vh;box-sizing:border-box}
 .exS figcaption{font-size:14px;margin-top:14px}
 .g-sheet.pick:has(.ex) .pickIc{display:none}
 .g-fold>summary,.g-fold>summary .g-txt{font-weight:400}
+body{padding-top:max(110px,calc(env(safe-area-inset-top) + 57px))}
+body:has(#settings:not([hidden])),body:has(#prefs:not([hidden])){padding-top:max(50px,calc(env(safe-area-inset-top) - 2px))}
+.g-scrim{padding:0 8px 8px}
+.g-sheet{border-radius:34px 34px 46px 46px;padding:22px 18px 24px}
+.opts{padding:4px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.opt{border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px}
+.opt.on{border-color:#ffc9bf;background:#fff8f6}
+.optH{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.optH b{display:block;font-size:16px}.optH small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.opt.on .optH b{color:var(--accent)}
+.optTag{font-size:12px;color:var(--muted);background:var(--strip,#f2f2f7);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.optBtn{border:0;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:7px 14px;white-space:nowrap}
+.opt ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.opt li{display:flex;gap:8px;align-items:center;font-size:14.5px}
+.opt li svg{flex:none;color:#34a853}.opt.on li svg{color:var(--accent)}
+.optWhere{display:block;margin-top:10px;font-size:12px;color:var(--muted)}
+.optNote{margin:2px 4px 0;font-size:12px;color:var(--muted)}
+@media(prefers-color-scheme:dark){.opt.on{background:#2a1714;border-color:#4a2620}}
 </style></head><body>
 
 <section id="check" class="g" hidden>
@@ -2054,12 +2075,13 @@ body{min-height:100vh;box-sizing:border-box}
       <p class="flowCap">First time, tap <b>Always Allow</b>. After that, only these three things go to ChatGPT.</p>
     </div>
     <div class="g-label">Your ChatGPT limits</div>
-    <div class="cmp">
-      <div class="cmpH"><span></span><span><b>No account</b><small>Built into iPhone</small></span><span class="on top"><b>Signed in</b><small>Your ChatGPT plan</small></span></div>
-      <div class="cmpR"><span>Cost</span><span>Free</span><span class="on">Your plan</span></div>
-      <div class="cmpR"><span>Daily limit<small>Apple doesn't publish exact numbers</small></span><span>Basic</span><span class="on">Higher</span></div>
-      <div class="cmpR"><span>Kept by OpenAI</span><span><span class="cmpN">No</span></span><span class="on">In your history</span></div>
-      <div class="cmpR cmpA"><span></span><span class="cmpReady">Works now,<br>no setup</span><span class="on bot"><button class="cmpBtn" id="openIosSettings">Sign in ›</button><small>Settings → Siri → ChatGPT</small></span></div>
+    <div class="opts">
+      <div class="opt"><div class="optH"><div><b>No account</b><small>Built into your iPhone</small></div><span class="optTag">Works now</span></div>
+        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Basic daily limit*</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div>
+      <div class="opt on"><div class="optH"><div><b>Signed in</b><small>Your ChatGPT plan</small></div><button class="optBtn" id="openIosSettings">Sign in ›</button></div>
+        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Higher daily limit*</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul>
+        <small class="optWhere">Settings → Siri → ChatGPT</small></div>
+      <p class="optNote">*Apple doesn't publish exact numbers.</p>
     </div>
   </div>
 </section>
