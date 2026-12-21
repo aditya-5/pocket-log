@@ -1,0 +1,49 @@
+html {
+  touch-action: manipulation;
+}
+#upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #upright {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: var(--bg, #fff);
+    color: var(--ink, #111);
+    font:
+      17px -apple-system,
+      BlinkMacSystemFont,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    text-align: center;
+  }
+  #upright small {
+    color: var(--muted, #888);
+    font-size: 14px;
+  }
+  #upright svg {
+    color: var(--accent, #ff573d);
+    animation: uprightTurn 1.8s ease-in-out infinite;
+  }
+  html,
+  body {
+    overflow: hidden !important;
+  }
+}
+@keyframes uprightTurn {
+  0%,
+  30% {
+    transform: rotate(-90deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+}

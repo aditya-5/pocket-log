@@ -21,3 +21,6 @@ desktop.ini
 .vscode/
 .idea/
 node_modules/
+
+# Local previews made by tools/preview.mjs
+preview/

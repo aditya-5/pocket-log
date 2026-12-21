@@ -1,0 +1,719 @@
+// ==MAIN START==
+const fm = FileManager.local()
+const dir = fm.joinPath(fm.documentsDirectory(), "Pocket Core")
+const draftsDir = fm.joinPath(dir, "Drafts")
+for (const d of [dir, draftsDir]) if (!fm.fileExists(d)) fm.createDirectory(d, true)
+const P = n => fm.joinPath(dir, n)
+const readJSON = (n, fallback) => {
+  try {
+    return fm.fileExists(P(n)) ? JSON.parse(fm.readString(P(n))) : fallback
+  } catch (e) {
+    return fallback
+  }
+}
+// Usage counters for the Stats screen (on this phone only).
+function loadStats() {
+  return Object.assign(
+    {
+      since: "",
+      siri: 0,
+      ai: 0,
+      received: 0,
+      files: 0,
+      imported: 0,
+      excluded: 0,
+      kept: 0,
+      corrected: 0,
+      totals: {},
+      counted: []
+    },
+    readJSON("stats.json", {})
+  )
+}
+function bumpStats(f) {
+  try {
+    const s = loadStats()
+    if (!s.since) s.since = new Date().toISOString().slice(0, 10)
+    f(s)
+    writeJSON("stats.json", s)
+  } catch (e) {
+    console.log("stats: " + e)
+  }
+}
+function writeJSON(n, v) {
+  const s = JSON.stringify(v)
+  fm.writeString(P(n + ".tmp"), s)
+  if (fm.readString(P(n + ".tmp")) !== s) throw Error("Could not save " + n)
+  if (fm.fileExists(P(n))) fm.remove(P(n))
+  fm.move(P(n + ".tmp"), P(n))
+}
+const loadSettings = () => readJSON("settings.json", null)
+// Clipboard batches already offered or reviewed, so the same AI reply is never offered twice.
+const clipFp = t => {
+  const s = String(t).replace(/\s+/g, " ").trim()
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
+  return h.toString(36) + "-" + s.length
+}
+const seenClips = () => readJSON("clips.json", [])
+function markClip(t) {
+  const a = seenClips(),
+    f = clipFp(t)
+  if (!a.includes(f)) {
+    a.push(f)
+    writeJSON("clips.json", a.slice(-100))
+  }
+}
+const loadLearning = () => {
+  const L = readJSON("learning.json", null) || emptyLearning()
+  L.seen = L.seen || []
+  return L
+}
+const todayISO = () => {
+  const d = new Date()
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")
+}
+
+async function ask(title, choices, msg = "") {
+  const a = new Alert()
+  a.title = title
+  a.message = msg
+  choices.forEach(x => a.addAction(x))
+  a.addCancelAction("Cancel")
+  return await a.presentSheet()
+}
+async function tell(title, msg) {
+  const a = new Alert()
+  a.title = title
+  a.message = msg
+  a.addAction("OK")
+  await a.presentAlert()
+}
+
+// ---- Settings + learning from a backup ----
+function buildFromBackup(x, previous) {
+  x.noteExamples = pickNoteExamples(x.history.map(h => h.note))
+  const settings = settingsFromBackup(x, previous)
+  const L = previous ? loadLearning() : emptyLearning()
+  if (!previous) for (const h of x.history) learnOne(L, h)
+  const rules = allRules(L).filter(r => r.strong).length
+  return {
+    settings,
+    learning: L,
+    info: { used: x.used, learned: previous ? null : { entries: x.history.length, rules } }
+  }
+}
+
+function learnedLists(L) {
+  const all = allRules(L)
+  return {
+    rules: all
+      .filter(r => r.strong)
+      .map(r => ({
+        key: r.key,
+        category: r.category,
+        subcategory: r.subcategory,
+        account: r.account,
+        n: r.n,
+        catCount: r.catCount
+      })),
+    watching: all.filter(r => !r.strong && L.tallies[r.key].rev).map(r => ({ key: r.key, n: r.n, mixed: r.mixed }))
+  }
+}
+
+// A still copy of Home, shown dimmed behind a review sheet so it really sits on top of Pocket Log.
+function snapHome() {
+  const d = document.documentElement.cloneNode(true)
+  d.querySelectorAll("section[hidden],script,#toast,#clipBar,#sheetWrap,#pickWrap,template").forEach(e => e.remove())
+  d.classList.remove("toSheet", "noAnim", "lock")
+  d.classList.add("pcSnap")
+  d.querySelectorAll(".a-fade,.a-push,.a-pop").forEach(e => e.classList.remove("a-fade", "a-push", "a-pop"))
+  const st = document.createElement("style")
+  st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"
+  d.querySelector("head").appendChild(st)
+  return "<!DOCTYPE html>" + d.outerHTML
+}
+// Replace the page inside the open sheet without a blank frame: write the new page and start it in one go.
+const SWAP_CLEAR =
+  "(function(){var i=setTimeout(function(){},0);while(i>0){clearTimeout(i);clearInterval(i);i--}['pcHome','snapshot','requestExport','exportName','hideShareTip','req','pcSnap','reply'].forEach(function(k){try{delete window[k]}catch(e){window[k]=undefined}})})();"
+const swapScript = (html, start) =>
+  SWAP_CLEAR + "document.open();document.write(" + JSON.stringify(html) + ");document.close();" + start + ";true"
+// ---- Settings screen ----
+async function openSettings(pending) {
+  let S = pending ? pending.settings : loadSettings()
+  let L = pending ? pending.learning : loadLearning()
+  const previous = pending ? loadSettings() : null
+  const lists = learnedLists(L)
+  const state = {
+    stats: loadStats(),
+    drafts: pending ? [] : listDrafts(),
+    settings: S,
+    rules: lists.rules,
+    watching: lists.watching,
+    info: Object.assign({ version: VERSION }, pending ? pending.info : {}),
+    check: pending ? S : null,
+    diff: pending && previous ? diffSettings(previous, S) : null
+  }
+  const web = new WebView()
+  const boot = async (st, swap) => {
+    const start = "(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ")"
+    if (swap) return web.evaluateJavaScript(swapScript(SETTINGS_HTML, start))
+    await web.loadHTML(SETTINGS_HTML)
+    await web.evaluateJavaScript(start + ";true")
+  }
+  await boot(state)
+  let done = false,
+    waiting = pending
+  const shown = web.present(true)
+  const view = shown.then(() => {
+    done = true
+  })
+  // Reviews open inside this same sheet; "‹ Home" brings you back here.
+  const savedDraft = t0 => {
+    const d = listDrafts().find(d => {
+      try {
+        return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500
+      } catch (e) {
+        return false
+      }
+    })
+    return d ? d.file : ""
+  }
+  async function inSheet(run, pre, reopen) {
+    let snap = ""
+    try {
+      snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()")
+    } catch (e) {}
+    const t0 = Date.now()
+    const r = await run({ web, view: shown, snap, pre: !!pre })
+    if (done || (r && r.closed)) {
+      done = true
+      return
+    }
+    const ls = learnedLists(L)
+    await boot(
+      {
+        stats: loadStats(),
+        drafts: listDrafts(),
+        settings: S,
+        rules: ls.rules,
+        watching: ls.watching,
+        info: { version: VERSION },
+        check: null,
+        diff: null,
+        tab: "settings",
+        fromSheet: true,
+        reopen: reopen || "",
+        toast: savedDraft(t0) ? "Draft saved" : "",
+        saved: savedDraft(t0)
+      },
+      true
+    )
+    lastReq = ""
+    updateSent = false
+  }
+  const reply = m => (done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true"))
+  let lastReq = "",
+    update = null,
+    updateSent = false,
+    clipSent = !!pending || !S
+  const updateCheck = pending
+    ? null
+    : latestUpdate().then(v => {
+        update = v
+        return true
+      })
+  while (!done) {
+    await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
+    if (done) break
+    if (!clipSent) {
+      clipSent = true
+      try {
+        const t = Pasteboard.pasteString()
+        if (t && !seenClips().includes(clipFp(t))) await reply({ clip: { n: parsePacket(t, S.base).length } })
+      } catch (e) {}
+    }
+    if (updateCheck && !updateSent && (await Promise.race([updateCheck, Promise.resolve(false)]))) {
+      updateSent = true
+      await reply({
+        update: update
+          ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+          : update === null
+            ? "none"
+            : "offline"
+      })
+    }
+    const raw = await web.evaluateJavaScript("window.req||''")
+    if (!raw || raw === lastReq) continue
+    lastReq = raw
+    const { action, data } = JSON.parse(raw)
+    try {
+      if (action === "acceptImport" && waiting) {
+        writeJSON("settings.json", waiting.settings)
+        writeJSON("learning.json", waiting.learning)
+        S = waiting.settings
+        L = waiting.learning
+        waiting = null
+        const l = learnedLists(L)
+        await reply({
+          settings: S,
+          rules: l.rules,
+          watching: l.watching,
+          toast: { title: "Settings saved", sub: "Next: tap Get shortcut to add Pocket Log to Siri." }
+        })
+      } else if (action === "refresh") {
+        let x
+        try {
+          x = await readBackupFile()
+        } catch (e) {
+          await reply({ toast: String(e.message || e) })
+          continue
+        }
+        if (!x) {
+          await reply({ toast: "No file chosen" })
+          continue
+        }
+        waiting = buildFromBackup(x, S)
+        await reply({ check: waiting.settings, diff: S ? diffSettings(S, waiting.settings) : null, info: waiting.info })
+      } else if (action === "saveSettings") {
+        S = data
+        S.updated = S.updated || new Date().toISOString()
+        writeJSON("settings.json", S)
+      } else if (action === "deleteRule") {
+        if (!L.ignored.includes(data)) L.ignored.push(data)
+        writeJSON("learning.json", L)
+      } else if (action === "resetLearning") {
+        L = emptyLearning()
+        writeJSON("learning.json", L)
+      } else if (action === "copyPrompt") {
+        Pasteboard.copyString(chatPrompt(S, L))
+        await reply({ toast: { title: "Instructions copied", sub: "Paste them into your favourite AI." } })
+      } else if (action === "paste") {
+        const t = Pasteboard.pasteString()
+        if (!t) {
+          await reply({ toast: { kind: "bad", title: "Nothing to paste" } })
+          continue
+        }
+        try {
+          parsePacket(t, S.base)
+        } catch (e) {
+          await reply({ toast: { kind: "bad", title: "No transactions could be found" } })
+          continue
+        }
+        markClip(t)
+        await inSheet(h => startReview(t, "", S, h), data === "pre")
+        L = loadLearning()
+      } else if (action === "dismissClip") {
+        const t = Pasteboard.pasteString()
+        if (t) markClip(t)
+      } else if (action === "resume") {
+        const fromPage = data.startsWith("page:"),
+          name = fromPage ? data.slice(5) : data
+        const f = fm.joinPath(draftsDir, name)
+        if (fm.fileExists(f)) {
+          await inSheet(h => review(JSON.parse(fm.readString(f)), name, S, h), true, fromPage ? "draftsPage" : "")
+          L = loadLearning()
+        }
+      } else if (action === "getShortcut") {
+        Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
+      } else if (action === "getPhotoShortcut") {
+        Safari.open((LATEST && LATEST.photo) || PHOTO_URL)
+      } else if (action === "openIosSettings") {
+        Safari.open("App-prefs:")
+      } else if (action === "deleteDraft") {
+        const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
+        if (fm.fileExists(f)) fm.remove(f)
+        await reply({ drafts: listDrafts(), toast: "Draft deleted" })
+      } else if (action === "resetAll") {
+        for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
+        for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
+        S = null
+        L = emptyLearning()
+        await reply({ fresh: true, toast: "Pocket Log was reset" })
+      } else if (action === "checkUpdate") {
+        update = await latestUpdate()
+        updateSent = true
+        await reply({
+          update: update
+            ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+            : update === null
+              ? "none"
+              : "offline"
+        })
+      } else if (action === "installUpdate") {
+        if (update) await reply({ toast: await installUpdate(update) })
+      }
+    } catch (e) {
+      await reply({ toast: "Error: " + (e.message || e) })
+    }
+  }
+  return loadSettings()
+}
+
+// ---- First run ----
+async function setup() {
+  const a = new Alert()
+  a.title = "Import your Money Manager settings"
+  a.message =
+    "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
+  a.addAction("Choose backup file (.mmbak)")
+  a.addAction("Set up manually")
+  a.addCancelAction("Cancel")
+  const c = await a.presentAlert()
+  if (c === 0) {
+    let x
+    try {
+      x = await readBackupFile()
+    } catch (e) {
+      await tell("Couldn't read the backup", String(e.message || e))
+      return null
+    }
+    if (!x) return null
+    return await openSettings(buildFromBackup(x, null))
+  }
+  if (c === 1) {
+    const s = {
+      schema: SCHEMA,
+      source: "manual",
+      updated: new Date().toISOString(),
+      base: "GBP",
+      currencies: ["GBP"],
+      accounts: [{ name: "Cash", group: "", verified: false }],
+      cats: {
+        Expense: [{ name: "Other", verified: false, subs: [] }],
+        Income: [{ name: "Other", verified: false, subs: [] }]
+      },
+      ai: { noteExamples: [] }
+    }
+    writeJSON("settings.json", s)
+    writeJSON("learning.json", emptyLearning())
+    await tell(
+      "Set up manually",
+      "Next: Settings → ✎ Edit to add your accounts and categories exactly as they're named in Money Manager."
+    )
+    return await openSettings()
+  }
+  return null
+}
+
+// ---- Updates ----
+let LATEST = null
+// Newest published version, or null when up to date / offline.
+async function latestUpdate() {
+  try {
+    const r = new Request(UPDATE_URL + "?t=" + Date.now())
+    r.timeoutInterval = 10
+    const v = await r.loadJSON()
+    LATEST = v
+    const newer = (a, b) => {
+      const x = a.split(".").map(Number),
+        y = b.split(".").map(Number)
+      for (let i = 0; i < 3; i++) {
+        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+      }
+      return false
+    }
+    return v && v.version && v.url && newer(v.version, VERSION) ? v : null
+  } catch (e) {
+    return undefined
+  }
+}
+async function installUpdate(v) {
+  const code = await new Request(v.url + "?t=" + Date.now()).loadString()
+  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START=="))
+    return { kind: "bad", title: "Update failed", sub: "The download looked wrong. Try again later." }
+  const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
+  if (got !== v.version)
+    return {
+      kind: "bad",
+      title: "Not ready yet",
+      sub: "The new version is still publishing. Try again in a few minutes."
+    }
+  const self = module.filename,
+    sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
+  fm.writeString(P("previous-version.js"), sfm.readString(self))
+  sfm.writeString(self, code)
+  return { title: "Updated to " + v.version, sub: "Close Pocket Core and open it again to use it." }
+}
+
+// ---- Review ----
+function freshRows(rows, base) {
+  return rows.map(r =>
+    Object.assign({ tag: "", gbp: "", status: "Pending" }, r, {
+      currency: r.currency || base,
+      orig: [r.category || "", r.subcategory || "", r.account || "", r.note || ""].join("|")
+    })
+  )
+}
+function learnApproved(L, file, rows) {
+  let n = 0
+  rows.forEach((r, i) => {
+    const id = file + "#" + i
+    if (r.status !== "Approved" || L.seen.includes(id)) return
+    learnOne(L, r)
+    const t = L.tallies[merchantKey(r.note)]
+    if (t) t.rev = (t.rev || 0) + 1
+    L.seen.push(id)
+    n++
+  })
+  if (L.seen.length > 3000) L.seen = L.seen.slice(-2000)
+  return n
+}
+
+async function review(s, file, S, host) {
+  const cfg = {
+    accounts: accountNames(S),
+    expense: catMap(S, "Expense"),
+    income: catMap(S, "Income"),
+    base: S.base,
+    symbol: symbolFor(S.base),
+    shareTip: true,
+    home: !!host,
+    snap: (host && host.snap) || "",
+    pre: !!(host && host.pre),
+    unv: {
+      acc: S.accounts.filter(a => !a.verified).map(a => a.name),
+      cat: ["Expense", "Income"]
+        .flatMap(k =>
+          ((S.cats || {})[k] || []).flatMap(c =>
+            [c.verified ? null : k + "|" + c.name].concat(
+              (c.subs || []).filter(x => !x.verified).map(x => k + "|" + c.name + "|" + x.name)
+            )
+          )
+        )
+        .filter(Boolean)
+    }
+  }
+  let last = JSON.stringify(s)
+  fm.writeString(fm.joinPath(draftsDir, file), last)
+  const web = host ? host.web : new WebView()
+  const startUI =
+    "(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false)"
+  if (host) await web.evaluateJavaScript(swapScript(REVIEW_HTML, startUI))
+  else {
+    await web.loadHTML(REVIEW_HTML)
+    await web.evaluateJavaScript(startUI + ";true")
+  }
+  let done = false,
+    home = false,
+    afterClose = "",
+    handling = false
+  const view = (host ? host.view : web.present(false)).then(() => {
+    done = true
+  })
+  const call = code => web.evaluateJavaScript(code + ";true")
+  async function release(msg) {
+    if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")")
+  }
+  async function sync() {
+    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(
+      await web.evaluateJavaScript(
+        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'
+      )
+    )
+    if (goHome) home = true
+    if (hideTip && !(S.ui && S.ui.hideShareTip)) {
+      S.ui = Object.assign({}, S.ui, { hideShareTip: true })
+      writeJSON("settings.json", S)
+    }
+    if (snapshot && snapshot !== last) {
+      fm.writeString(fm.joinPath(draftsDir, file), snapshot)
+      last = snapshot
+    }
+    if (!request || handling) return
+    handling = true
+    const batch = JSON.parse(snapshot || last),
+      accepted = batch.rows.filter(x => x.status === "Approved")
+    if (!accepted.length || batch.rows.some(x => x.status === "Pending")) {
+      await release("Finish reviewing the transactions first.")
+      handling = false
+      return
+    }
+    const out = tsv(accepted, S.base)
+    if (!/^import-\d{4}-\d\d-\d\d_\d{6}-[a-z0-9]{3,4}\.tsv$/.test(filename)) throw Error("Invalid export name")
+    const folder = P("Exports")
+    if (!fm.fileExists(folder)) fm.createDirectory(folder, true)
+    let dest = fm.joinPath(folder, filename),
+      n = 1
+    while (fm.fileExists(dest)) dest = fm.joinPath(folder, filename.slice(0, -4) + "-" + ++n + ".tsv")
+    fm.writeString(dest, out)
+    if (fm.readString(dest) !== out) throw Error("File verification failed")
+    if (!S.statsOff)
+      bumpStats(st => {
+        if (st.counted.includes(file)) return
+        st.counted.push(file)
+        if (st.counted.length > 400) st.counted = st.counted.slice(-300)
+        st.files++
+        st.imported += accepted.length
+        st.excluded += batch.rows.filter(x => x.status === "Excluded").length
+        accepted.forEach(x => {
+          const c = x.currency || S.base
+          st.totals[c] = Math.round(((st.totals[c] || 0) + (parseFloat(x.amount) || 0)) * 100) / 100
+          if (x.orig === undefined) return
+          if (x.orig === [x.category || "", x.subcategory || "", x.account || "", x.note || ""].join("|")) st.kept++
+          else st.corrected++
+        })
+      })
+    if (request === "archive") {
+      await release("")
+      handling = false
+      return
+    }
+    if (done) {
+      afterClose = dest
+      return
+    }
+    try {
+      await ShareSheet.present([dest])
+    } catch (error) {
+      if (/cancel|abort/i.test(String(error))) {
+        await release("")
+        handling = false
+        return
+      }
+      afterClose = dest
+      if (!done)
+        await call(
+          'document.getElementById("export").textContent="Close with × to share";document.getElementById("shareHint").textContent="iOS needs the review closed to show the share sheet."'
+        )
+      return
+    }
+    await release("")
+    handling = false
+  }
+  while (!done && !home) {
+    await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
+    if (!done) {
+      try {
+        await sync()
+      } catch (err) {
+        if (!done) throw err
+      }
+    }
+  }
+  if (!home) {
+    try {
+      await sync()
+    } catch (e) {
+      console.log(String(e))
+    }
+  }
+  if (afterClose) await ShareSheet.present([afterClose])
+  // Learn from what you approved (your corrections included).
+  const L = loadLearning()
+  if (learnApproved(L, file, JSON.parse(last).rows)) writeJSON("learning.json", L)
+  return { closed: done }
+}
+
+// Reviews with entries still waiting, newest first.
+function listDrafts() {
+  const out = []
+  for (const f of fm
+    .listContents(draftsDir)
+    .filter(x => x.endsWith(".json"))
+    .sort()
+    .reverse()) {
+    try {
+      const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
+      const left = rows.filter(r => r.status === "Pending").length
+      if (left) out.push({ file: f, label: draftLabel(f), detail: rows.length + " entries · " + left + " to review" })
+    } catch (e) {}
+    if (out.length >= 8) break
+  }
+  return out
+}
+function draftLabel(f) {
+  const n = f.split(".")[0]
+  return n.length === 17
+    ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12)
+    : new Date(Number(n)).toLocaleString()
+}
+function stamp() {
+  const d = new Date(),
+    p = (v, n = 2) => String(v).padStart(n, "0")
+  return (
+    d.getFullYear() +
+    p(d.getMonth() + 1) +
+    p(d.getDate()) +
+    p(d.getHours()) +
+    p(d.getMinutes()) +
+    p(d.getSeconds()) +
+    p(d.getMilliseconds(), 3)
+  )
+}
+
+async function startReview(packet, id, S, host) {
+  const file = (id || stamp()) + ".json"
+  const existing = fm.joinPath(draftsDir, file)
+  if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S, host)
+  let rows
+  try {
+    rows = parsePacket(packet, S.base)
+  } catch (e) {
+    await tell("Pocket Core", String(e.message || e))
+    return
+  }
+  rows = applyRules(loadLearning(), rows)
+  bumpStats(st => {
+    st[host ? "ai" : "siri"]++
+    st.received += rows.length
+  })
+  return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
+}
+
+// ---- Entry point ----
+async function main() {
+  const input = String(args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || "")
+
+  // 1. Silent call from a shortcut: build the AI prompt and hand it back.
+  const pm = /^PROMPT:(voice|receipt)\s*\n?([\s\S]*)$/i.exec(input)
+  if (pm) {
+    const S = loadSettings()
+    if (!S) {
+      Script.setShortcutOutput("SETUP")
+      Script.complete()
+      return
+    }
+    const L = loadLearning(),
+      text = pm[2].trim()
+    Script.setShortcutOutput(
+      pm[1].toLowerCase() === "voice" ? voicePrompt(S, L, text, todayISO()) : receiptPrompt(S, L, text, todayISO())
+    )
+    Script.complete()
+    return
+  }
+
+  let S = loadSettings()
+  if (!S) {
+    if (config.runsInApp) S = await setup()
+    else {
+      Script.setShortcutOutput("SETUP")
+      Script.complete()
+    }
+    if (!S) return
+  }
+
+  // 2. The AI's batch, opened from a shortcut: PL1|<17-digit id>|<batch>  (LV6 also accepted)
+  const bm = /^(?:PL1|LV6)\|(?:(\d{17})\|)?([\s\S]*)$/.exec(input)
+  if (bm) return await startReview(bm[2], bm[1], S)
+  if (/^\s*\d{4}-\d\d-\d\d\|/.test(input)) return await startReview(input, "", S)
+
+  // 3. Opened by hand: the home page.
+  await openSettings()
+}
+
+try {
+  await main()
+} catch (e) {
+  if (config.runsInApp) {
+    const a = new Alert()
+    a.title = "Pocket Core"
+    a.message = String(e.message || e)
+    a.addAction("Close")
+    await a.presentAlert()
+  } else {
+    Script.setShortcutOutput("ERROR: " + (e.message || e))
+    Script.complete()
+  }
+}
+// ==MAIN END==

@@ -1,0 +1,1236 @@
+// ==SETTINGS START==
+// Runs inside the settings web view. Talks to the script through window.req / window.reply.
+function settingsUI(state) {
+  const $ = id => document.getElementById(id)
+  const esc = v =>
+    String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+  let S = state.settings,
+    R = state.rules,
+    W = state.watching,
+    info = state.info || {}
+  window.req = ""
+  const send = (action, data) => {
+    window.req = JSON.stringify({ action, data, t: Date.now() })
+  }
+  function toast(msg) {
+    const t = $("toast"),
+      m = typeof msg === "string" ? { title: msg } : msg
+    t.className = m.kind || ""
+    t.innerHTML =
+      '<span class="tIc">' +
+      (m.kind === "bad" ? "!" : "✓") +
+      "</span><div><b>" +
+      esc(m.title) +
+      "</b>" +
+      (m.sub ? "<small>" + esc(m.sub) + "</small>" : "") +
+      "</div>"
+    t.hidden = false
+    t.classList.remove("in")
+    void t.offsetWidth
+    t.classList.add("in")
+    t.onclick = () => {
+      t.hidden = true
+    }
+    clearTimeout(toast.h)
+    toast.h = setTimeout(
+      () => {
+        t.hidden = true
+      },
+      m.sub ? 5200 : 2600
+    )
+  }
+  let TAB = "settings"
+  const TABS = ["settings", "prefs"]
+  let CUR = null
+  show.chk = Date.now()
+  function show(id) {
+    const from = CUR
+    CUR = id
+    const D = { settings: 0, prefs: 0, list: 2, item: 3, renPage: 4 },
+      dp = x => D[x] ?? 1
+    const anim = !from || from === id ? "" : dp(id) === dp(from) ? "a-fade" : dp(id) > dp(from) ? "a-push" : "a-pop"
+    const el = $(id)
+    el.classList.remove("a-fade", "a-push", "a-pop")
+    if (anim) {
+      void el.offsetWidth
+      el.classList.add(anim)
+    }
+    if (TABS.includes(id)) TAB = id
+    if (id === "prefs" && from && from !== "prefs" && Date.now() - show.chk > 15000) {
+      show.chk = Date.now()
+      send("checkUpdate")
+    }
+    document.querySelectorAll("section").forEach(s => {
+      s.hidden = s.id !== id
+    })
+    $("tabbar").hidden = !TABS.includes(id)
+    document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === id))
+    document.querySelectorAll("[data-back]").forEach(b => {
+      b.textContent = "‹ " + (TAB === "prefs" ? "Settings" : "Home")
+    })
+    document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
+    window.scrollTo(0, 0)
+    if (typeof fitLock === "function") requestAnimationFrame(fitLock)
+  }
+  // Export guide: swipeable steps that play on their own until touched
+  // {{include shared/export-guide.js}}
+  document.querySelectorAll(".ex").forEach(initEx)
+  document.querySelectorAll(".gRun").forEach(g => {
+    const T = [2800, 2200, 2800, 2600, 2800, 3400, 3000, 3600],
+      N = 8
+    const ovs = [...g.querySelectorAll(".gO")],
+      a5 = g.querySelector('.gApp[data-k="5"]'),
+      a6 = g.querySelector('.gApp[data-k="6"]')
+    const segs = [...g.querySelectorAll(".gSeg i")],
+      cap = g.querySelector(".exCap"),
+      tapEl = g.querySelector(".gTap"),
+      scr = g.querySelector(".exScr")
+    const capOf = k => g.querySelector('template[data-k="' + k + '"]').innerHTML
+    let k = 0,
+      timer = 0,
+      auto = true,
+      busy = false
+    const layer = k => (k < 5 ? ovs[k] : k < 7 ? a5 : a6)
+    const render = () => {
+      ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 5))
+      a5.classList.toggle("on", k >= 5)
+      a5.classList.toggle("under", k === 7)
+      a6.classList.toggle("on", k === 7)
+      g.classList.toggle("send", k === 5)
+      g.classList.toggle("back", k === 6)
+      cap.innerHTML = capOf(k)
+      g.querySelector(".gPrev").disabled = k === 0
+      segs.forEach((sg, j) => {
+        sg.classList.toggle("done", j < k)
+        sg.classList.remove("cur", "hold")
+        if (j === k) {
+          void sg.offsetWidth
+          sg.classList.add("cur")
+          if (!auto) sg.classList.add("hold")
+          sg.style.setProperty("--t", T[k] + "ms")
+        }
+      })
+    }
+    const press = done => {
+      const sel = layer(k).dataset.tap,
+        t = sel && layer(k).querySelector(sel)
+      if (!t) return done()
+      const r = t.getBoundingClientRect(),
+        b = scr.getBoundingClientRect()
+      tapEl.style.left = r.left - b.left + r.width * 0.62 + "px"
+      tapEl.style.top = r.top - b.top + r.height / 2 + "px"
+      tapEl.classList.remove("go")
+      void tapEl.offsetWidth
+      tapEl.classList.add("go")
+      t.classList.add("gPress")
+      setTimeout(
+        () => {
+          t.classList.remove("gPress")
+          done()
+        },
+        auto ? 380 : 160
+      )
+    }
+    const go = (n, withTap) => {
+      if (busy) return
+      busy = true
+      const fin = () => {
+        k = (n + N) % N
+        render()
+        busy = false
+        schedule()
+      }
+      if (!withTap) return fin()
+      if (!auto) {
+        press(() => {})
+        return fin()
+      }
+      press(fin)
+    }
+    const schedule = () => {
+      clearTimeout(timer)
+      if (auto && g.offsetParent !== null) timer = setTimeout(() => go(k + 1, true), T[k])
+      else if (auto) timer = setTimeout(schedule, 800)
+    }
+    const manual = () => {
+      auto = false
+      clearTimeout(timer)
+      g.classList.add("manual")
+      segs[k].classList.add("hold")
+    }
+    g.addEventListener("click", e => {
+      if (e.target.closest(".gSeg")) return
+      manual()
+      if (e.target.closest(".gPrev")) return go(k - 1, false)
+      if (e.target.closest(".gNext")) return go(k + 1, true)
+      const r = g.getBoundingClientRect()
+      if (e.clientX < r.left + r.width * 0.28) go(k - 1, false)
+      else go(k + 1, true)
+    })
+    segs.forEach(
+      (sg, j) =>
+        (sg.onclick = () => {
+          manual()
+          go(j, false)
+        })
+    )
+    render()
+    schedule()
+  })
+  // No page scrolling (or scroll bar) on Home and Settings when everything fits
+  function fitLock() {
+    const h = document.documentElement
+    h.classList.remove("lock")
+    if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
+  }
+  addEventListener("resize", fitLock)
+  // WebKit can keep stale row heights if the sheet resizes while opening; force a fresh layout.
+  const relayout = () =>
+    document.querySelectorAll("#settings .g-two").forEach(el => {
+      el.style.display = "none"
+      void el.offsetHeight
+      el.style.display = ""
+    })
+  addEventListener("resize", relayout)
+  setTimeout(relayout, 300)
+  setTimeout(relayout, 1200)
+  // iPhone-style confirmation sheet: action first, Cancel last.
+  function confirmSheet(title, msg, label, onYes) {
+    $("sheetTitle").textContent = title
+    $("sheetMsg").textContent = msg
+    $("sheetYes").textContent = label
+    $("sheetWrap").hidden = false
+    $("sheetYes").onclick = () => {
+      $("sheetWrap").hidden = true
+      onYes()
+    }
+  }
+  $("sheetNo").onclick = () => {
+    $("sheetWrap").hidden = true
+  }
+  $("sheetWrap").onclick = e => {
+    if (e.target.id === "sheetWrap") $("sheetWrap").hidden = true
+  }
+  const countSubs = s => ["Expense", "Income"].reduce((n, k) => n + s.cats[k].reduce((m, c) => m + c.subs.length, 0), 0)
+  const ago = iso => {
+    const d = Math.floor((Date.now() - new Date(iso)) / 864e5)
+    if (!(d >= 0)) return "recently"
+    if (d < 1) return "today"
+    if (d < 2) return "yesterday"
+    if (d < 30) return d + " days ago"
+    const m = Math.floor(d / 30.4)
+    if (m < 12) return m === 1 ? "a month ago" : m + " months ago"
+    const y = Math.floor(m / 12)
+    return y === 1 ? "a year ago" : y + " years ago"
+  }
+  const fmtDate = iso => {
+    try {
+      return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+    } catch (e) {
+      return iso
+    }
+  }
+
+  const gRow = (main, sub, right) =>
+    '<div class="g-row"><div class="g-txt">' +
+    main +
+    (sub ? "<small>" + sub + "</small>" : "") +
+    "</div>" +
+    (right ? '<span class="g-val">' + right + "</span>" : "") +
+    "</div>"
+  const gGroup = (label, rows) => '<div class="g-label">' + label + '</div><div class="g-list">' + rows + "</div>"
+  function tree(s, used) {
+    return ["Expense", "Income"]
+      .map(k =>
+        gGroup(
+          k + " · " + s.cats[k].length,
+          s.cats[k]
+            .map(c => {
+              const subs = c.subs
+                .map(
+                  x =>
+                    esc(x.name) +
+                    (used && used[k + "|" + c.name + "|" + x.name] === 0 ? ' <span class="pill">never used</span>' : "")
+                )
+                .join(" · ")
+              const unused =
+                used && used[k + "|" + c.name] === 0 && c.subs.every(x => used[k + "|" + c.name + "|" + x.name] === 0)
+              return gRow(esc(c.name) + (unused ? ' <span class="pill">never used</span>' : ""), subs)
+            })
+            .join("")
+        )
+      )
+      .join("")
+  }
+
+  // ---- Check your setup (first run and refresh) ----
+  function renderCheck(s, diff) {
+    $("checkBody").innerHTML =
+      gGroup(
+        "Currency",
+        gRow("Base currency", "", esc(s.base)) +
+          (s.currencies.length > 1
+            ? gRow("Other currencies", "", esc(s.currencies.filter(c => c !== s.base).join(", ")))
+            : "")
+      ) +
+      gGroup(
+        "Accounts · " + s.accounts.length,
+        s.accounts.map(a => gRow(esc(a.name), a.group ? esc(a.group) : "")).join("")
+      ) +
+      tree(s, info.used) +
+      (info.learned
+        ? '<div class="g-note" style="margin-top:16px">Learned from your past entries: <b>' +
+          info.learned.entries +
+          " entries → " +
+          info.learned.rules +
+          " rules</b>. Only on this phone.</div>"
+        : "")
+    $("checkDiff").innerHTML = diff
+      ? (diff.baseChanged
+          ? '<div class="g-note warn">Base currency changed: ' + esc(diff.baseChanged) + "</div>"
+          : "") +
+        (diff.added.length ? '<div class="g-note"><b>New</b><br>' + diff.added.map(esc).join("<br>") + "</div>" : "") +
+        (diff.removed.length
+          ? '<div class="g-note warn"><b>No longer in Money Manager</b><br>' +
+            diff.removed.map(esc).join("<br>") +
+            "</div>"
+          : "") +
+        (!diff.added.length && !diff.removed.length && !diff.baseChanged
+          ? '<div class="g-note">No changes since your last import.</div>'
+          : "")
+      : ""
+    show("check")
+  }
+  $("looksRight").onclick = () => {
+    send("acceptImport")
+    $("looksRight").disabled = true
+  }
+
+  // ---- Settings home ----
+  function renderSettings() {
+    const k = S.cats.Expense.length + S.cats.Income.length
+    $("lastUpdated").textContent = "Updated " + ago(S.updated)
+    $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
+    $("refresh").innerHTML =
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
+    $("edit").innerHTML = ICON.gPencil
+    $("version").textContent = "Version " + info.version
+  }
+  $("refresh").onclick = () => {
+    $("pickWrap").hidden = false
+  }
+  $("pickGo").onclick = () => {
+    $("pickWrap").hidden = true
+    send("refresh")
+  }
+  $("pickNo").onclick = () => {
+    $("pickWrap").hidden = true
+  }
+  // Tap outside a sheet to close it.
+  for (const id of ["pickWrap", "sheetWrap"])
+    $(id).addEventListener("click", e => {
+      if (e.target.id === id) $(id).hidden = true
+    })
+  $("pickWrap").onclick = e => {
+    if (e.target.id === "pickWrap") $("pickWrap").hidden = true
+  }
+  $("openLearned").onclick = () => {
+    renderLearned()
+    show("learned")
+  }
+  const ST = state.stats || {}
+  const num = n => Number(n || 0).toLocaleString()
+  const money = () => {
+    const t = ST.totals || {},
+      ks = Object.keys(t)
+    if (!ks.length) return "—"
+    return ks
+      .sort((a, b) => (b === S.base) - (a === S.base))
+      .map(c => {
+        try {
+          return Number(t[c]).toLocaleString(undefined, { style: "currency", currency: c })
+        } catch (e) {
+          return c + " " + t[c]
+        }
+      })
+      .join(" · ")
+  }
+  if ($("statsSummary"))
+    $("statsSummary").textContent = ST.imported ? num(ST.imported) + " transactions imported" : "Nothing imported yet"
+  $("openStats").onclick = () => {
+    const judged = (ST.kept || 0) + (ST.corrected || 0),
+      pct = judged ? Math.round((100 * ST.kept) / judged) + "%" : "—"
+    const since = ST.since
+      ? new Date(ST.since + "T12:00:00").toLocaleDateString(undefined, {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        })
+      : "Today"
+    const grp = (t, rows) =>
+      '<div class="g-label">' +
+      t +
+      '</div><div class="st-card">' +
+      rows.map(r => '<div class="st-row"><span>' + r[0] + "</span><b>" + r[1] + "</b></div>").join("") +
+      "</div>"
+    $("statsBody").innerHTML =
+      grp("Logging", [
+        ["With Siri", num(ST.siri)],
+        ["From your AI", num(ST.ai)],
+        ["Transactions received", num(ST.received)]
+      ]) +
+      grp("Money Manager", [
+        ["Files shared", num(ST.files)],
+        ["Transactions imported", num(ST.imported)],
+        ["Excluded", num(ST.excluded)],
+        ["Total logged", money()]
+      ]) +
+      grp("Learning", [
+        ["Kept as suggested", pct],
+        ["Corrected by you", num(ST.corrected)],
+        ["Working rules", num(R.length)],
+        ["Watching", num(W.length)]
+      ]) +
+      grp("Pocket Log", [
+        ["Using since", since],
+        ["Drafts open", num((state.drafts || []).length)]
+      ]) +
+      '<p class="g-hint quiet" style="margin:12px 16px 24px">Counted on this iPhone only. Nothing is sent anywhere.</p>'
+    show("stats")
+  }
+  $("copyPrompt").onclick = () => send("copyPrompt")
+  $("pasteBatch").onclick = () => send("paste")
+  $("clipBar").onclick = e => {
+    $("clipBar").hidden = true
+    if (e.target.closest("#clipX")) {
+      send("dismissClip")
+    } else {
+      document.documentElement.classList.add("toSheet")
+      setTimeout(() => send("paste", "pre"), 400)
+    }
+  }
+  $("getShortcut").onclick = () => send("getShortcut")
+  $("getPhotoShortcut").onclick = () => send("getPhotoShortcut")
+  $("openAbout").onclick = () => show("about")
+  $("openIosSettings").onclick = () => send("openIosSettings")
+  $("resetAll").onclick = () =>
+    confirmSheet(
+      "Reset Pocket Log?",
+      "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.",
+      "Reset Everything",
+      () => send("resetAll")
+    )
+  $("freshPick").onclick = () => send("refresh")
+  let draftsOpen = false
+  function renderDrafts(list) {
+    const box = $("draftsBox"),
+      page = $("draftsList")
+    list = list || []
+    box.innerHTML = list.length
+      ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
+        ICON.clock +
+        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' +
+        list.length +
+        '</span><span class="g-chev"></span></button></div>'
+      : ""
+    if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    page.innerHTML = list
+      .map(
+        d =>
+          '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' +
+          esc(d.file) +
+          '">' +
+          esc(d.label) +
+          "<small>" +
+          esc(d.detail) +
+          '</small></button><button class="g-icon-btn danger" data-deldraft="' +
+          esc(d.file) +
+          '" aria-label="Delete draft">' +
+          ICON.trash +
+          "</button></div>"
+      )
+      .join("")
+    $("draftsTitle").textContent = list.length === 1 ? "1 draft" : list.length + " drafts"
+    page.querySelectorAll("[data-draft]").forEach(
+      b =>
+        (b.onclick = () => {
+          document.documentElement.classList.add("toSheet")
+          setTimeout(() => send("resume", "page:" + b.dataset.draft), 400)
+        })
+    )
+    page
+      .querySelectorAll("[data-deldraft]")
+      .forEach(
+        b =>
+          (b.onclick = () =>
+            confirmSheet(
+              "Delete this draft?",
+              "Entries you haven't shared to Money Manager yet will be lost.",
+              "Delete Draft",
+              () => send("deleteDraft", b.dataset.deldraft)
+            ))
+      )
+    if (!list.length && CUR === "draftsPage") show("settings")
+  }
+  let UPD = null
+  $("installUpdate").onclick = () => {
+    const ch = (UPD && UPD.changes) || []
+    $("updTitle").textContent = "Version " + (UPD ? UPD.version : "")
+    $("updList").innerHTML = ch.length
+      ? ch.map(c => "<li>" + esc(c) + "</li>").join("")
+      : "<li>Improvements and fixes</li>"
+    $("updWrap").hidden = false
+  }
+  $("updYes").onclick = () => {
+    $("updWrap").hidden = true
+    $("installUpdate").disabled = true
+    $("installUpdate").textContent = "Updating…"
+    send("installUpdate")
+  }
+  $("updNo").onclick = () => {
+    $("updWrap").hidden = true
+  }
+  $("updWrap").onclick = e => {
+    if (e.target.id === "updWrap") $("updWrap").hidden = true
+  }
+  document.querySelectorAll("[data-back]").forEach(
+    b =>
+      (b.onclick = () => {
+        renderSettings()
+        show(TAB)
+      })
+  )
+  document.querySelectorAll("#tabbar button").forEach(
+    b =>
+      (b.onclick = () => {
+        renderSettings()
+        show(b.dataset.tab)
+      })
+  )
+  // Swipe right from the left edge = back. The screen follows your finger.
+  let sw = null
+  const curSec = () => [...document.querySelectorAll("section")].find(x => !x.hidden)
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const t = e.touches[0],
+        sec = curSec(),
+        b = sec && sec.querySelector("header button")
+      sw = t.clientX < 28 && $("tabbar").hidden && b ? { x: t.clientX, y: t.clientY, sec, b, dx: 0, lock: null } : null
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchmove",
+    e => {
+      if (!sw) return
+      const t = e.touches[0],
+        dx = t.clientX - sw.x,
+        dy = t.clientY - sw.y
+      if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy)
+      if (!sw.lock) return
+      sw.dx = Math.max(0, dx)
+      sw.sec.style.transition = "none"
+      sw.sec.style.transform = "translateX(" + sw.dx + "px)"
+      sw.sec.style.boxShadow = "-8px 0 24px -12px rgba(0,0,0,.3)"
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    () => {
+      if (!sw) return
+      const { sec, b, dx, lock } = sw
+      sw = null
+      if (!lock) return
+      const done = () => {
+        sec.style.transition = sec.style.transform = sec.style.boxShadow = ""
+      }
+      if (dx > Math.min(110, innerWidth * 0.3)) {
+        sec.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)"
+        sec.style.transform = "translateX(100%)"
+        setTimeout(() => {
+          done()
+          b.click()
+        }, 230)
+      } else {
+        sec.style.transition = "transform .3s cubic-bezier(.2,1.1,.3,1)"
+        sec.style.transform = "translateX(0)"
+        setTimeout(done, 310)
+      }
+    },
+    { passive: true }
+  )
+
+  // ---- Your AI: note style ----
+  $("saveStyle").onclick = () => {
+    S.ai.noteExamples = $("examples")
+      .value.split("\n")
+      .map(x => x.trim())
+      .filter(Boolean)
+      .slice(0, 12)
+    send("saveSettings", S)
+    renderSettings()
+    renderLearned()
+    toast("Note style saved")
+  }
+
+  // ---- What I've learned ----
+  function renderLearned() {
+    const q = ($("ruleSearch").value || "").toLowerCase()
+    const list = R.filter(r => !q || r.key.includes(q) || r.category.toLowerCase().includes(q))
+    $("ruleCount").textContent = R.length
+    $("examples").value = (S.ai.noteExamples || []).join("\n")
+    $("styleCount").textContent = (S.ai.noteExamples || []).length
+    $("rules").innerHTML =
+      list
+        .slice(0, 400)
+        .map(
+          r =>
+            '<div class="g-row"><div class="g-txt">' +
+            esc(r.key) +
+            " → " +
+            esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
+            "<small>" +
+            r.catCount +
+            " of " +
+            r.n +
+            (r.account ? " · " + esc(r.account) : "") +
+            '</small></div><button class="g-icon-btn danger" data-key="' +
+            esc(r.key) +
+            '" aria-label="Delete rule">' +
+            ICON.trash +
+            "</button></div>"
+        )
+        .join("") +
+        (list.length > 400
+          ? '<div class="g-row"><small>' + (list.length - 400) + " more. Search to find one.</small></div>"
+          : "") || '<div class="g-row"><small>' + (q ? "No rules match." : "No rules yet.") + "</small></div>"
+    $("watchCount").textContent = W.length
+    $("watching").innerHTML =
+      W.slice(0, 300)
+        .map(
+          r =>
+            '<div class="g-row"><div class="g-txt">' +
+            esc(r.key) +
+            "<small>" +
+            esc(r.mixed || "seen " + r.n + " · needs 2 matching") +
+            "</small></div></div>"
+        )
+        .join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
+    document.querySelectorAll("#rules [data-key]").forEach(
+      b =>
+        (b.onclick = () => {
+          const key = b.dataset.key
+          R = R.filter(r => r.key !== key)
+          send("deleteRule", key)
+          renderLearned()
+          toast("Rule deleted")
+        })
+    )
+  }
+  $("ruleSearch").oninput = renderLearned
+  const folds = [...document.querySelectorAll("#learned .g-fold")]
+  folds.forEach(d =>
+    d.addEventListener("toggle", () => {
+      if (d.open) {
+        folds.forEach(o => {
+          if (o !== d) o.open = false
+        })
+        setTimeout(() => d.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+      }
+      $("learned").classList.toggle(
+        "oneOpen",
+        folds.some(o => o.open)
+      )
+      if (d.open && d.contains($("examples"))) exFade()
+    })
+  )
+  const exFade = () => {
+    const t = $("examples")
+    $("exWrap").classList.toggle("more", t.scrollHeight - t.scrollTop - t.clientHeight > 4)
+  }
+  $("examples").addEventListener("scroll", exFade)
+  $("examples").addEventListener("input", exFade)
+  $("resetLearning").onclick = () =>
+    confirmSheet(
+      "Reset everything learned?",
+      "All working rules and watched places are removed. Your Money Manager settings stay.",
+      "Reset",
+      () => {
+        R = []
+        W = []
+        send("resetLearning")
+        renderLearned()
+        toast("Everything learned was reset")
+      }
+    )
+
+  // ---- Edit (Money Manager style: saves as you go) ----
+  var ICON = {
+    minus:
+      '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
+    importFile:
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg>',
+    oldImport:
+      '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/></svg>',
+    trash:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>',
+    oldTrash:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
+    clock:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>',
+    oldClock:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    gPencil:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg>',
+    pencil:
+      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19 4 20z"/><path d="M14.5 6l3.5 3.5"/></svg>'
+  }
+  const KIND_TITLE = { accounts: "Accounts", Expense: "Exp.", Income: "Income" }
+  let ctx = { kind: "Expense", i: -1 }
+  const persist = () => send("saveSettings", S)
+  const clean = v =>
+    String(v || "")
+      .replace(/[|\t\n]/g, " ")
+      .trim()
+  const dup = (list, n, skip) => list.some((x, j) => j !== skip && x.name.toLowerCase() === n.toLowerCase())
+  const tag = x => (x.verified ? "" : ' <span class="pill warn">Not in your last backup</span>')
+  const items = () => (ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind])
+
+  function renderEditor() {
+    $("baseInput").textContent = S.base + " ›"
+    $("countAccounts").textContent = S.accounts.length
+    $("countExpense").textContent = S.cats.Expense.length
+    $("countIncome").textContent = S.cats.Income.length
+  }
+  $("edit").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
+
+  // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
+  // {{include shared/currency-list.js}}
+  $("baseBtn").onclick = () => {
+    let codes = ["GBP", "USD", "EUR", "INR", "JPY", "AUD", "CAD"]
+    try {
+      codes = codes.concat(Intl.supportedValuesOf("currency"))
+    } catch (e) {}
+    curList(
+      $("curBody"),
+      S.base,
+      c => {
+        S.base = c
+        if (!S.currencies.includes(c)) S.currencies.unshift(c)
+        persist()
+        renderEditor()
+        show("editor")
+        toast("Saved")
+      },
+      codes.concat(S.currencies)
+    )
+    show("curPage")
+  }
+  document.querySelectorAll("[data-kind]").forEach(
+    b =>
+      (b.onclick = () => {
+        ctx = { kind: b.dataset.kind, i: -1 }
+        renderList()
+        show("list")
+      })
+  )
+  $("listBack").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
+  $("listPencil").innerHTML = ICON.pencil
+  $("listPencil").onclick = () => {
+    $("list").classList.add("editing")
+    renderList()
+  }
+  $("curBack").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
+
+  function rowHTML(x, i, sub, pencilAction) {
+    return (
+      '<div class="mmrow" data-i="' +
+      i +
+      '"><button class="minus" data-del="' +
+      i +
+      '" aria-label="Delete">' +
+      ICON.minus +
+      "</button>" +
+      '<div class="mmtext"><div class="mmname">' +
+      esc(x.name) +
+      (sub && sub.length ? "(" + sub.length + ")" : "") +
+      tag(x) +
+      "</div>" +
+      (sub && sub.length
+        ? '<small class="mmsub">' + sub.map(s => esc(s.name)).join(", ") + "</small>"
+        : x.group
+          ? '<small class="mmsub">' + esc(x.group) + "</small>"
+          : "") +
+      "</div>" +
+      '<button class="pencil" data-edit="' +
+      i +
+      '" aria-label="Edit">' +
+      ICON.pencil +
+      '</button><button class="confirm" data-yes="' +
+      i +
+      '" tabindex="-1">Delete</button></div>'
+    )
+  }
+  // Money Manager rows: tap − and the row slides left to show Delete; tap anywhere else to put it back.
+  function wireRows(box, onDelete, onEdit, onOpen) {
+    const disarm = except =>
+      box.querySelectorAll(".mmrow.armed").forEach(r => {
+        if (r !== except) r.classList.remove("armed")
+      })
+    box.querySelectorAll("[data-del]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          const row = b.closest(".mmrow")
+          disarm(row)
+          row.classList.toggle("armed")
+        })
+    )
+    box.querySelectorAll("[data-yes]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          const row = b.closest(".mmrow")
+          row.classList.add("gone")
+          setTimeout(() => onDelete(+b.dataset.yes), 220)
+        })
+    )
+    box.querySelectorAll("[data-edit]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          if (box.querySelector(".mmrow.armed")) return disarm()
+          onEdit(+b.dataset.edit)
+        })
+    )
+    box.querySelectorAll(".mmrow").forEach(
+      r =>
+        (r.onclick = () => {
+          if (Date.now() - (+r.dataset.swiped || 0) < 450) return
+          if (box.querySelector(".mmrow.armed")) return disarm()
+          if (onOpen) onOpen(+r.dataset.i)
+        })
+    )
+  }
+  // Tap anywhere else, or swipe the row right, to put Delete away; swipe a row left to show it.
+  document.addEventListener(
+    "pointerdown",
+    e => {
+      if (e.target.closest && e.target.closest(".mmrow")) return
+      document.querySelectorAll(".mmrow.armed").forEach(r => r.classList.remove("armed"))
+    },
+    true
+  )
+  let rowSw = null
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const r = e.target.closest && e.target.closest(".mmrow")
+      if (!r || !r.querySelector("[data-del]")) return
+      const t = e.touches[0]
+      rowSw = { r, x: t.clientX, y: t.clientY }
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    e => {
+      if (!rowSw) return
+      const t = e.changedTouches[0],
+        dx = t.clientX - rowSw.x,
+        dy = t.clientY - rowSw.y,
+        r = rowSw.r
+      rowSw = null
+      if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * 0.8) return
+      r.dataset.swiped = Date.now()
+      if (dx < 0) {
+        document.querySelectorAll(".mmrow.armed").forEach(o => {
+          if (o !== r) o.classList.remove("armed")
+        })
+        r.classList.add("armed")
+      } else r.classList.remove("armed")
+    },
+    { passive: true }
+  )
+  // Edit page (like Money Manager's): one name field, plus the parent category for a subcategory
+  let renCtx = null
+  function openRename(o) {
+    renCtx = o
+    $("renBack").textContent = "‹ " + o.backLabel
+    $("renLabel").textContent = o.label
+    $("renParentRow").hidden = !o.parent
+    $("renParent").textContent = o.parent || ""
+    $("renParentLab").textContent = o.parentLabel || "Category"
+    $("renDel").hidden = !o.del
+    $("renInput").value = o.value || ""
+    $("renInput").placeholder = o.add ? "Name as in Money Manager" : ""
+    $("renTitle").textContent = o.add ? "Add" : "Edit"
+    $("renGroupRow").hidden = !o.groups
+    if (o.groups)
+      $("renGroup").innerHTML = o.groups
+        .map(g => "<option" + (g === o.group ? " selected" : "") + ">" + esc(g) + "</option>")
+        .join("")
+    show("renPage")
+    setTimeout(() => {
+      const t = $("renInput")
+      t.focus()
+      t.setSelectionRange(t.value.length, t.value.length)
+    }, 380)
+  }
+  $("renBack").onclick = () => {
+    renCtx.done()
+    show(renCtx.back)
+  }
+  $("renDel").innerHTML = ICON.trash
+  $("renDel").onclick = () =>
+    confirmSheet(
+      "Delete " + renCtx.value + "?",
+      "It's removed from Pocket Log only. Money Manager is not changed.",
+      "Delete",
+      () => {
+        renCtx.list.splice(renCtx.i, 1)
+        persist()
+        renCtx.done()
+        show(renCtx.back)
+        toast("Deleted")
+      }
+    )
+  $("renSave").onclick = () => {
+    const n = clean($("renInput").value)
+    if (!n) return toast("Enter a name")
+    const g = renCtx.groups ? $("renGroup").value : null
+    if (renCtx.add) {
+      if (dup(renCtx.list, n)) return toast("Already there")
+      renCtx.list.push(renCtx.make(n, g))
+      persist()
+      toast("Added. Add it in Money Manager too")
+    } else if (n !== renCtx.value || (g !== null && g !== renCtx.group)) {
+      if (n !== renCtx.value && dup(renCtx.list, n, renCtx.i)) return toast("Already there")
+      const x = renCtx.list[renCtx.i]
+      if (n !== renCtx.value) {
+        x.name = n
+        x.verified = false
+      }
+      if (g !== null) x.group = g === "Others" && !renCtx.hadOthers ? "" : g
+      persist()
+      toast(n !== renCtx.value ? "Saved. Make sure Money Manager uses the same name" : "Saved")
+    }
+    renCtx.done()
+    show(renCtx.back)
+  }
+  $("renInput").onkeydown = e => {
+    if (e.key === "Enter") $("renSave").onclick()
+  }
+
+  // List: Accounts / Exp. / Income
+  const accGroups = () => {
+    const g = [...new Set(S.accounts.map(x => x.group || "Others"))]
+    ;["Cash", "Accounts", "Card", "Savings", "Others"].forEach(d => {
+      if (!g.includes(d)) g.push(d)
+    })
+    return g
+  }
+  function renderList() {
+    const acc = ctx.kind === "accounts"
+    $("listTitle").textContent = KIND_TITLE[ctx.kind]
+    $("listPencil").hidden = true
+    $("addBox").hidden = true
+    const list = items()
+    if (acc) {
+      const gs = accGroups().filter(g => list.some(x => (x.group || "Others") === g))
+      $("listBody").innerHTML =
+        gs
+          .map(
+            g =>
+              '<div class="mmhead">' +
+              esc(g) +
+              "</div>" +
+              list
+                .map((x, i) => [x, i])
+                .filter(([x]) => (x.group || "Others") === g)
+                .map(([x, i]) => rowHTML(Object.assign({}, x, { group: "" }), i, null))
+                .join("")
+          )
+          .join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    } else
+      $("listBody").innerHTML =
+        list.map((x, i) => rowHTML(x, i, x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    const rename = i =>
+      openRename(
+        acc
+          ? {
+              back: "list",
+              backLabel: KIND_TITLE[ctx.kind],
+              label: "Name",
+              groups: accGroups(),
+              group: list[i].group || "Others",
+              hadOthers: list.some(x => x.group === "Others"),
+              value: list[i].name,
+              list,
+              i,
+              del: true,
+              done: renderList
+            }
+          : {
+              back: "list",
+              backLabel: KIND_TITLE[ctx.kind],
+              label: "Category",
+              value: list[i].name,
+              list,
+              i,
+              del: true,
+              done: renderList
+            }
+      )
+    wireRows(
+      $("listBody"),
+      i => {
+        list.splice(i, 1)
+        persist()
+        renderList()
+      },
+      rename,
+      i => {
+        if (acc) return rename(i)
+        ctx.i = i
+        renderItem()
+        show("item")
+      }
+    )
+  }
+  function renameInline(box, i, list, done) {
+    const row = box.querySelector('.mmrow[data-i="' + i + '"] .mmname')
+    row.innerHTML = '<input class="inline" value="' + esc(list[i].name) + '">'
+    const inp = row.querySelector("input")
+    inp.focus()
+    inp.select()
+    const finish = () => {
+      const n = clean(inp.value)
+      if (n && n !== list[i].name) {
+        if (dup(list, n, i)) toast("Already there")
+        else {
+          list[i].name = n
+          list[i].verified = false
+          persist()
+          toast("Saved. Make sure Money Manager uses the same name")
+        }
+      }
+      done()
+    }
+    inp.onblur = finish
+    inp.onkeydown = e => {
+      if (e.key === "Enter") inp.blur()
+    }
+  }
+  function openAdd(placeholder, onAdd) {
+    $("addBox").hidden = false
+    $("addInput").value = ""
+    $("addInput").placeholder = placeholder
+    $("addInput").focus()
+    $("addOk").onclick = () => {
+      const n = clean($("addInput").value)
+      if (!n) return
+      if (onAdd(n) !== false) {
+        $("addBox").hidden = true
+      }
+    }
+    $("addInput").onkeydown = e => {
+      if (e.key === "Enter") $("addOk").onclick()
+    }
+  }
+  $("addCancel").onclick = () => {
+    $("addBox").hidden = true
+  }
+  $("listAdd").onclick = () => {
+    const list = items(),
+      acc = ctx.kind === "accounts"
+    openRename(
+      acc
+        ? {
+            add: true,
+            back: "list",
+            backLabel: KIND_TITLE[ctx.kind],
+            label: "Name",
+            groups: accGroups(),
+            group: accGroups()[0],
+            list,
+            make: (n, g) => ({ name: n, group: g === "Others" ? "" : g, verified: false }),
+            done: renderList
+          }
+        : {
+            add: true,
+            back: "list",
+            backLabel: KIND_TITLE[ctx.kind],
+            label: "Category",
+            list,
+            make: n => ({ name: n, verified: false, subs: [] }),
+            done: renderList
+          }
+    )
+  }
+
+  // One category: name + subcategories
+  function renderItem() {
+    const c = S.cats[ctx.kind][ctx.i]
+    $("itemTitle").textContent = c.name
+    $("itemBack").textContent = "‹ " + KIND_TITLE[ctx.kind]
+    $("renameBox").hidden = true
+    $("subAddBox").hidden = true
+    $("subBody").innerHTML =
+      c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
+    wireRows(
+      $("subBody"),
+      j => {
+        c.subs.splice(j, 1)
+        persist()
+        renderItem()
+      },
+      j =>
+        openRename({
+          back: "item",
+          backLabel: c.name,
+          label: "Subcategory",
+          parent: c.name,
+          value: c.subs[j].name,
+          list: c.subs,
+          i: j,
+          done: renderItem
+        })
+    )
+  }
+  $("itemBack").onclick = () => {
+    renderList()
+    show("list")
+  }
+  $("itemRename").innerHTML = ICON.pencil
+  $("itemRename").onclick = () => {
+    const list = S.cats[ctx.kind]
+    openRename({
+      back: "item",
+      backLabel: list[ctx.i].name,
+      label: "Category",
+      value: list[ctx.i].name,
+      list,
+      i: ctx.i,
+      done: renderItem
+    })
+  }
+  $("renameCancel").onclick = () => {
+    $("renameBox").hidden = true
+  }
+  $("renameOk").onclick = () => {
+    const list = S.cats[ctx.kind],
+      c = list[ctx.i],
+      n = clean($("itemName").value)
+    $("renameBox").hidden = true
+    if (!n || n === c.name) return
+    if (dup(list, n, ctx.i)) return toast("Already there")
+    c.name = n
+    c.verified = false
+    persist()
+    $("itemTitle").textContent = n
+    toast("Saved. Make sure Money Manager uses the same name")
+  }
+  $("itemName").onkeydown = e => {
+    if (e.key === "Enter") $("renameOk").onclick()
+  }
+  $("itemAdd").onclick = () => {
+    const c = S.cats[ctx.kind][ctx.i]
+    openRename({
+      add: true,
+      back: "item",
+      backLabel: c.name,
+      label: "Subcategory",
+      parent: c.name,
+      list: c.subs,
+      make: n => ({ name: n, verified: false }),
+      done: renderItem
+    })
+  }
+
+  $("subAddCancel").onclick = () => {
+    $("subAddBox").hidden = true
+  }
+
+  // ---- Replies from the script ----
+  window.reply = msg => {
+    if (msg.toast) {
+      document.documentElement.classList.remove("toSheet")
+      toast(msg.toast)
+    }
+    if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.clip) {
+      $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"
+      $("clipBar").hidden = false
+      fitLock()
+    }
+    if (msg.fresh) {
+      R = []
+      W = []
+      renderDrafts([])
+      show("fresh")
+    }
+    if (msg.update) {
+      const u = msg.update,
+        btn = $("installUpdate")
+      if (u.version) {
+        UPD = u
+        btn.hidden = false
+        btn.disabled = false
+        btn.textContent = "Update"
+        $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept."
+      } else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
+    }
+    if (msg.check) {
+      info = Object.assign(info, msg.info || {})
+      renderCheck(msg.check, msg.diff)
+      $("looksRight").disabled = false
+    }
+    if (msg.settings) {
+      S = msg.settings
+      R = msg.rules || R
+      W = msg.watching || W
+      info = Object.assign(info, msg.info || {})
+      renderSettings()
+      show(TAB)
+    }
+  }
+
+  renderSettings()
+  renderDrafts(state.drafts)
+  if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
+  if (state.saved)
+    setTimeout(() => {
+      const el =
+        CUR === "draftsPage"
+          ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved)
+          : $("openDrafts")
+      const row = el && (el.closest(".g-row") || el)
+      if (row) {
+        row.classList.remove("flash")
+        void row.offsetWidth
+        row.classList.add("flash")
+        setTimeout(() => row.classList.remove("flash"), 3000)
+      }
+    }, 150)
+  if (state.check) renderCheck(state.check, state.diff)
+  else show("settings")
+  if (!state.check && state.reopen && (state.drafts || []).length) {
+    show(state.reopen)
+    $(state.reopen).classList.remove("a-fade", "a-push", "a-pop")
+  }
+}
+
+const SETTINGS_HTML = include("settings/settings.html")
+// ==SETTINGS END==
