@@ -3572,39 +3572,40 @@ html.noAnim::before {
   margin-bottom: 10px;
 }
 
-/* ---- Setup checklist on Home ---- */
-.setupHd {
+/* ---- Home: shortcut, waiting reviews, another AI ---- */
+#settings .homeHero {
+  margin: 8px 16px 20px;
+  padding: 20px 16px 16px;
+  gap: 14px;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.15);
+}
+.homeWaitHd {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.setupHd .g-link {
+.homeWaitHd .g-link {
   margin: 0;
   padding: 0;
   font-size: 13px;
+  text-transform: none;
 }
-.setupList {
-  margin-bottom: 16px;
+.homeEmpty .g-txt small {
+  white-space: normal;
 }
-.setupTick {
+.homeTick {
   flex: none;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 2px solid #c7c7cc;
+  background: #34c759;
   display: grid;
   place-items: center;
 }
-.setupRow.ok {
-  opacity: 1;
+#settings .homeAi {
+  margin-top: 8px;
 }
-.setupRow.ok .setupTick {
-  background: #34c759;
-  border-color: #34c759;
-}
-.setupRow.ok .g-txt {
-  color: var(--sub, #8e8e93);
-}
-.setupRow:not(.ok) .setupTick {
-  border-color: #ff573d;
+#settings .homeAi .g-two {
+  padding: 0 16px;
 }

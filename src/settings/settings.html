@@ -32,43 +32,33 @@
     <section id="settings" class="g" hidden>
       <div class="g-wrap">
         <h1 class="g-title">Pocket Log</h1>
-        <div id="setupBox"></div>
-        <div class="g-stack">
-          <div class="g-card">
-            <div class="g-cardHead">
-              <span class="g-ic big coral">{{icon mic size=22 stroke=#fff}}</span>
-              <div class="g-txt">
-                <b>Use Siri</b>
-                <small>Say “Hey Siri, Pocket Log”, then speak, scan the screen, take a photo or pick a bank statement.</small>
-              </div>
-            </div>
-            <button class="g-btn fill g-main wide" id="runShortcut">Open Pocket Log</button>
-            <button class="g-link" id="openAbout">Guide ›</button>
-          </div>
-          <div class="g-orline"><span>or</span></div>
-          <div class="g-card">
-            <div class="g-cardHead">
-              <span class="g-ic big blue">{{icon message-circle size=22 stroke=#fff}}</span>
-              <div class="g-txt">
-                <b>Use your own AI</b>
-                <small class="g-ital">ChatGPT, Claude, Gemini, Muse…</small>
-              </div>
-            </div>
-            <div class="g-two">
-              <button class="g-step" id="copyPrompt">
-                <span class="g-num">1</span>
-                <span class="g-steptxt">Copy instructions</span>
-                {{icon copy size=18}}
-              </button>
-              <button class="g-step" id="pasteBatch">
-                <span class="g-num">2</span>
-                <span class="g-steptxt">Paste reply from your AI</span>
-                {{icon clipboard-paste size=18}}
-              </button>
+        <div class="g-card homeHero">
+          <div class="g-cardHead">
+            <span class="g-ic big coral">{{icon mic size=22 stroke=#fff}}</span>
+            <div class="g-txt">
+              <b>“Hey Siri, Pocket Log”</b>
+              <small>Speak, scan the screen, take a photo or pick a bank statement.</small>
             </div>
           </div>
+          <button class="g-btn fill g-main wide" id="runShortcut"></button>
+          <button class="g-link" id="openAbout">Guide ›</button>
         </div>
         <div id="draftsBox"></div>
+        <div class="homeAi">
+          <div class="g-label">Using another AI?</div>
+          <div class="g-two">
+            <button class="g-step" id="copyPrompt">
+              <span class="g-num">1</span>
+              <span class="g-steptxt">Copy instructions</span>
+              {{icon copy size=18}}
+            </button>
+            <button class="g-step" id="pasteBatch">
+              <span class="g-num">2</span>
+              <span class="g-steptxt">Paste reply from your AI</span>
+              {{icon clipboard-paste size=18}}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
     <section id="prefs" class="g" hidden>
@@ -141,6 +131,11 @@
         {{include settings/guide.html}}
         <div class="g-label">Extras</div>
         <div class="g-list">
+          <button class="g-row" id="guideShortcut">
+            <span class="g-ic coral">{{icon mic size=18 stroke=#fff}}</span>
+            <div class="g-txt">Pocket Log shortcut<small>Add it again, or on another phone</small></div>
+            <span class="g-chev"></span>
+          </button>
           <button class="g-row" id="guideApplePay">
             <span class="g-ic">{{icon credit-card size=18 stroke=#fff}}</span>
             <div class="g-txt">Apple Pay logging<small>Each tap waits for review</small></div>

@@ -59,9 +59,9 @@ test("Home starts without errors", { skip: !chrome && "Chrome not found" }, () =
   const r = inspect(
     p["settings.html"],
     `return { err: window.__err || null, home: !document.getElementById("settings").hidden,
-    setup: !!document.querySelector("#setupBox [data-setup=shortcut]"), run: !!document.getElementById("runShortcut") }`
+    waiting: !!document.querySelector("#draftsBox .homeWaitHd"), run: document.getElementById("runShortcut").textContent }`
   )
-  assert.deepEqual(r, { err: null, home: true, setup: true, run: true })
+  assert.deepEqual(r, { err: null, home: true, waiting: true, run: "Get the Pocket Log shortcut" })
 })
 
 test(

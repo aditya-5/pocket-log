@@ -580,7 +580,7 @@ function listDrafts() {
           file: f,
           auto: ap,
           fresh: (ap && d.fresh) || 0,
-          label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
+          label: ap ? "Apple Pay · " + draftLabel(f, true) : draftLabel(f),
           detail: rows.length + unit + " · " + left + " to review"
         })
     } catch (e) {}
@@ -588,11 +588,27 @@ function listDrafts() {
   }
   return out
 }
-function draftLabel(f) {
+// "Today, 09:52", "Yesterday, 18:10" or "Sat 20 Dec, 09:52" (day only for Apple Pay).
+function draftLabel(f, dayOnly) {
   const n = f.split(".")[0]
-  return n.length === 17
-    ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12)
-    : new Date(Number(n)).toLocaleString()
+  const d =
+    n.length === 17
+      ? new Date(+n.slice(0, 4), +n.slice(4, 6) - 1, +n.slice(6, 8), +n.slice(8, 10), +n.slice(10, 12))
+      : new Date(Number(n))
+  if (isNaN(d)) return n
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()),
+    now = new Date(),
+    today = new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    diff = Math.round((today - day) / 864e5)
+  const name =
+    diff === 0
+      ? "Today"
+      : diff === 1
+        ? "Yesterday"
+        : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+  return dayOnly
+    ? name
+    : name + ", " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
 }
 function stamp() {
   const d = new Date(),

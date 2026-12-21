@@ -309,101 +309,38 @@ function settingsUI(state) {
     $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     $("apOn").checked = !!S.applePayOn
     apView()
-    renderSetup()
+    renderHero()
   }
   function apView() {
     $("apSummary").textContent = $("apOn").checked ? "Each tap waits for review" : "Off"
   }
-  // ---- Setup checklist on Home ----
-  // The shortcut counts as set up once it has been fetched or has sent anything.
+  // ---- Shortcut on Home: Get it first, then Open it ----
   const SETUP = () => (S.setup = S.setup || {})
-  function setupDone(k) {
-    const st = SETUP()
-    if (k === "backup") return true
-    if (k === "shortcut") return !!(st.shortcut || ST.siri || ST.received)
-    if (k === "applePay") return !!(st.applePay || ST.applePay)
-    return !!st[k]
-  }
   function markSetup(k) {
     if (SETUP()[k]) return
     SETUP()[k] = true
     send("saveSettings", S)
-    renderSetup()
+    renderHero()
   }
-  const STEPS = [
-    { k: "backup", t: "Money Manager settings", d: "Accounts and categories are in" },
-    { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Speak, scan, photos and statements" },
-    { k: "applePay", t: "Apple Pay logging", d: "Optional · each tap waits for review", extra: true },
-    { k: "widget", t: "Home screen widget", d: "Optional · what's waiting, at a glance", extra: true }
-  ]
-  function renderSetup() {
-    const box = $("setupBox"),
-      core = !STEPS.some(x => !x.extra && !setupDone(x.k)),
-      left = STEPS.filter(x => (core ? x.extra : true) && (!core || !setupDone(x.k)))
-    if (core && (SETUP().hideExtras || !left.length)) {
-      box.innerHTML = ""
-      return
-    }
-    const done = STEPS.filter(x => !x.extra && setupDone(x.k)).length
-    box.innerHTML =
-      '<div class="g-label setupHd"><span>' +
-      (core ? "Extras" : "Get set up · " + done + " of 2") +
-      "</span>" +
-      (core ? '<button class="g-link" id="setupHide">Hide</button>' : "") +
-      '</div><div class="g-list setupList">' +
-      left
-        .map(x => {
-          const ok = setupDone(x.k)
-          return (
-            '<button class="g-row setupRow' +
-            (ok ? " ok" : "") +
-            '" data-setup="' +
-            x.k +
-            '"' +
-            (ok ? " disabled" : "") +
-            '><span class="setupTick">' +
-            (ok
-              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
-              : "") +
-            '</span><div class="g-txt">' +
-            esc(x.t) +
-            "<small>" +
-            esc(x.d) +
-            "</small></div>" +
-            (ok ? "" : '<span class="g-chev"></span>') +
-            "</button>"
-          )
-        })
-        .join("") +
-      "</div>"
-    box.querySelectorAll("[data-setup]").forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
-    if ($("setupHide"))
-      $("setupHide").onclick = () => {
-        SETUP().hideExtras = true
-        send("saveSettings", S)
-        renderSetup()
-      }
+  function renderHero() {
+    $("runShortcut").textContent = SETUP().shortcut ? "Open Pocket Log" : "Get the Pocket Log shortcut"
   }
-  function setupStep(k) {
-    if (k === "shortcut") {
-      send("getShortcut")
-      markSetup("shortcut")
-    } else if (k === "applePay") $("apWrap").hidden = false
-    else if (k === "widget") $("wgWrap").hidden = false
+  function getShortcut() {
+    send("getShortcut")
+    markSetup("shortcut")
   }
+  $("runShortcut").onclick = () => (SETUP().shortcut ? send("runShortcut") : getShortcut())
+  $("guideShortcut").onclick = getShortcut
   $("apOn").onchange = () => {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
     // Switched on before Automation was set up: show how.
-    if (S.applePayOn && !setupDone("applePay")) $("apWrap").hidden = false
+    if (S.applePayOn && !SETUP().applePay) $("apWrap").hidden = false
   }
   $("guideApplePay").onclick = () => ($("apWrap").hidden = false)
   $("guideWidget").onclick = () => ($("wgWrap").hidden = false)
-  $("wgGo").onclick = () => {
-    $("wgWrap").hidden = true
-    markSetup("widget")
-  }
+  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
     if (!S.applePayOn) {
@@ -507,7 +444,6 @@ function settingsUI(state) {
       setTimeout(() => send("paste", "pre"), 400)
     }
   }
-  $("runShortcut").onclick = () => send("runShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
   $("resetAll").onclick = () =>
@@ -518,39 +454,57 @@ function settingsUI(state) {
       () => send("resetAll")
     )
   $("freshPick").onclick = () => send("refresh")
+  // Home lists the newest waiting reviews (three fit); the rest are one tap away.
+  const HOME_MAX = 3
+  function waitingRow(d, home) {
+    return (
+      '<div class="g-row g-draft"><button class="g-txt g-open" data-' +
+      (home ? "home" : "draft") +
+      '="' +
+      esc(d.file) +
+      '">' +
+      esc(d.label) +
+      (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
+      (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
+      "<small>" +
+      esc(d.detail) +
+      "</small></button>" +
+      (home
+        ? '<span class="g-chev"></span>'
+        : '<button class="g-icon-btn danger" data-deldraft="' +
+          esc(d.file) +
+          '" aria-label="Delete review">' +
+          ICON.trash +
+          "</button>") +
+      "</div>"
+    )
+  }
   function renderDrafts(list) {
     const box = $("draftsBox"),
       page = $("draftsList")
     list = list || []
-    const fresh = list.reduce((n, d) => n + (d.fresh || 0), 0)
-    box.innerHTML = list.length
-      ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
-        ICON.clock +
-        '</span><div class="g-txt">Waiting for review<small>Pick up where you left off</small></div>' +
-        (fresh ? '<span class="newBadge" aria-label="' + fresh + ' new">+' + fresh + "</span>" : "") +
-        '<span class="g-count">' +
-        list.length +
-        '</span><span class="g-chev"></span></button></div>'
-      : ""
+    box.innerHTML =
+      '<div class="g-label homeWaitHd"><span>Waiting for review' +
+      (list.length ? " · " + list.length : "") +
+      "</span>" +
+      (list.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
+      '</div><div class="g-list">' +
+      (list.length
+        ? list
+            .slice(0, HOME_MAX)
+            .map(d => waitingRow(d, true))
+            .join("")
+        : '<div class="g-row homeEmpty"><span class="homeTick"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><div class="g-txt">All caught up<small>New entries wait here until you share them to Money Manager</small></div></div>') +
+      "</div>"
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
-    page.innerHTML = list
-      .map(
-        d =>
-          '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' +
-          esc(d.file) +
-          '">' +
-          esc(d.label) +
-          (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
-          (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
-          "<small>" +
-          esc(d.detail) +
-          '</small></button><button class="g-icon-btn danger" data-deldraft="' +
-          esc(d.file) +
-          '" aria-label="Delete draft">' +
-          ICON.trash +
-          "</button></div>"
-      )
-      .join("")
+    box.querySelectorAll("[data-home]").forEach(
+      b =>
+        (b.onclick = () => {
+          document.documentElement.classList.add("toSheet")
+          setTimeout(() => send("resume", b.dataset.home), 400)
+        })
+    )
+    page.innerHTML = list.map(d => waitingRow(d, false)).join("")
     $("draftsTitle").textContent = list.length === 1 ? "1 review waiting" : list.length + " reviews waiting"
     page.querySelectorAll("[data-draft]").forEach(
       b =>
