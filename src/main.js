@@ -499,10 +499,17 @@ function listDrafts() {
       if (left)
         out.push({
           file: f,
+          auto: !!ap,
           label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
           detail:
             rows.length +
-            (ap ? (rows.length === 1 ? " payment · " : " payments · ") : rows.length === 1 ? " entry · " : " entries · ") +
+            (ap
+              ? rows.length === 1
+                ? " payment · "
+                : " payments · "
+              : rows.length === 1
+                ? " entry · "
+                : " entries · ") +
             left +
             " to review"
         })
@@ -551,11 +558,12 @@ async function startReview(packet, id, S, host) {
 }
 
 // ---- Apple Pay: the Wallet trigger calls in twice per payment, without opening anything ----
-// The newest Apple Pay draft that still has payments to review; a new one if none.
-function applePayDraft() {
+// That day's Apple Pay draft while it still has payments to review; a new one if none.
+function applePayDraft(day) {
+  const prefix = day.replace(/-/g, "")
   for (const f of fm
     .listContents(draftsDir)
-    .filter(x => x.endsWith(".json"))
+    .filter(x => x.endsWith(".json") && x.startsWith(prefix))
     .sort()
     .reverse()) {
     try {
@@ -563,7 +571,11 @@ function applePayDraft() {
       if (s.applePay && s.rows.some(r => r.status === "Pending")) return { file: f, s }
     } catch (e) {}
   }
-  return { file: stamp() + ".json", s: { i: 0, rows: [], newReview: true, applePay: true } }
+  const now = stamp()
+  return {
+    file: (now.startsWith(prefix) ? now : prefix + now.slice(8)) + ".json",
+    s: { i: 0, rows: [], newReview: true, applePay: true }
+  }
 }
 // 1. APPLEPAY / id / amount / merchant / card: save the payment straight away (rules only), then
 //    return the AI prompt. "SKIP" tells the shortcut to stop (not set up, or switched off).
@@ -573,7 +585,7 @@ function applePayIn(input) {
   if (!S || S.applePayOff || !/^\d{17}$/.test(id || "")) return "SKIP"
   const L = loadLearning(),
     pay = applePayFacts(S, L, { id, amount, merchant, card })
-  const d = applePayDraft()
+  const d = applePayDraft(pay.date)
   if (!d.s.rows.some(r => r.payId === id)) {
     d.s.rows.push(freshRows([applePayRow(L, pay)], S.base)[0])
     fm.writeString(fm.joinPath(draftsDir, d.file), JSON.stringify(d.s))

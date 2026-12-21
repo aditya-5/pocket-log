@@ -1300,3 +1300,19 @@ html.sheet #curPage {
   flex-direction: column;
   min-height: 0;
 }
+
+/* Marks what Apple Pay logging added by itself */
+.autoTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  font-style: normal;
+  vertical-align: 2px;
+  color: var(--accent);
+}

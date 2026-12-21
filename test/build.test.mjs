@@ -96,7 +96,10 @@ test("Apple Pay: a payment is saved to a draft at once, then the AI's answer is 
   assert.equal(d.rows[0].note, "Cafe Roma")
   assert.equal(d.rows[0].status, "Pending")
 
-  const again = await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nSumUp *Cafe Roma\nNorthbank Visa", files })
+  const again = await runScript({
+    input: "APPLEPAY\n20261221140700123\n£3.40\nSumUp *Cafe Roma\nNorthbank Visa",
+    files
+  })
   assert.match(again, /amount 3\.40/)
   assert.equal(JSON.parse(files.get(draftPath)).rows.length, 1, "the same payment isn't added twice")
 
@@ -115,4 +118,20 @@ test("Apple Pay: switched off in Settings, or not set up, the shortcut is told t
   S.applePayOff = true
   assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY", settings: S }), "SKIP")
   assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY" }), "SKIP")
+})
+
+test("Apple Pay: payments on the same day share one draft; the next day starts another", async () => {
+  const files = new Map()
+  const S = example()
+  const pay = (id, amt) => runScript({ input: `APPLEPAY\n${id}\n${amt}\nShop\nCard`, settings: S, files })
+  await pay("20261221090000000", "£1.00")
+  await pay("20261221180000000", "£2.00")
+  await pay("20261222090000000", "£3.00")
+  const drafts = [...files.keys()].filter(f => f.includes("/Drafts/")).sort()
+  assert.equal(drafts.length, 2)
+  assert.deepEqual(
+    JSON.parse(files.get(drafts[0])).rows.map(r => r.amount),
+    ["1.00", "2.00"]
+  )
+  assert.match(drafts[1], /\/20261222/)
 })

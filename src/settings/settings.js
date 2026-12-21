@@ -446,6 +446,7 @@ function settingsUI(state) {
           esc(d.file) +
           '">' +
           esc(d.label) +
+          (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
           "<small>" +
           esc(d.detail) +
           '</small></button><button class="g-icon-btn danger" data-deldraft="' +
