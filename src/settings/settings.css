@@ -4700,3 +4700,8 @@ body {
   font-size: 12.5px;
   margin-top: 12px;
 }
+.callsList {
+  white-space: pre-line;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px !important;
+}

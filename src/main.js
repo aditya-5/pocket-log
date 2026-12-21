@@ -65,7 +65,7 @@ async function openSettings(pending) {
     settings: S,
     rules: lists.rules,
     watching: lists.watching,
-    info: Object.assign({ version: VERSION, beta: onBeta() }, pending ? pending.info : {}),
+    info: Object.assign({ version: VERSION, beta: onBeta(), calls: recentCalls() }, pending ? pending.info : {}),
     check: pending ? S : null,
     diff: pending && previous ? diffSettings(previous, S) : null
   }
@@ -113,7 +113,7 @@ async function openSettings(pending) {
         settings: S,
         rules: ls.rules,
         watching: ls.watching,
-        info: { version: VERSION, beta: onBeta() },
+        info: { version: VERSION, beta: onBeta(), calls: recentCalls() },
         check: null,
         diff: null,
         tab: "settings",
@@ -995,6 +995,25 @@ function buildWidget(S) {
   return w
 }
 
+// Beta only: the last few times Pocket Core was called, shown in Settings to trace problems.
+function logCall(input) {
+  if (!onBeta()) return
+  try {
+    const f = P("calls.json"),
+      list = fm.fileExists(f) ? JSON.parse(fm.readString(f)) : []
+    const d = new Date(),
+      t = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":")
+    list.unshift(t + (config.runsInApp ? " app " : " bg ") + (input.replace(/\s+/g, " ").slice(0, 28) || "(empty)"))
+    fm.writeString(f, JSON.stringify(list.slice(0, 8)))
+  } catch (e) {}
+}
+function recentCalls() {
+  try {
+    return onBeta() && fm.fileExists(P("calls.json")) ? JSON.parse(fm.readString(P("calls.json"))) : []
+  } catch (e) {
+    return []
+  }
+}
 // ---- Entry point ----
 async function main() {
   if (config.runsInWidget) {
@@ -1004,6 +1023,7 @@ async function main() {
   }
   const raw = args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || ""
   const input = typeof raw === "string" ? raw : JSON.stringify(raw)
+  logCall(input)
 
   // 1. Silent call from a shortcut: build the AI prompt and hand it back.
   const pm = /^PROMPT:(voice|receipt|statement)\s*\n?([\s\S]*)$/i.exec(input)

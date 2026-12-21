@@ -1,13 +1,13 @@
 {
-  "version": "1.0.59",
+  "version": "1.0.60",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Beta: Settings lists Pocket Core's recent calls, to trace shortcut problems",
     "Fix: the shortcut's AI model check no longer leaves Pocket Core stuck",
     "Settings → AI model: Auto uses Apple's on-device model when you're offline",
     "Reset also clears Pocket Log's copies of old import files",
-    "Editing an entry: the field you tap stays in view while the chooser opens",
-    "Reviews in See all open again (both tabs)"
+    "Editing an entry: the field you tap stays in view while the chooser opens"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
