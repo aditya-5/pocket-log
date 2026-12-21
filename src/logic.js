@@ -394,7 +394,9 @@ function parsePacket(packet, base) {
     while (f.length < 9) f.push("")
     let [date, type, amount, currency, account, category, subcategory, note, description] = f
     if (f.length > 9) description = f.slice(8).filter(Boolean).join(" ")
-    const okDate = /^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(Date.parse(date))
+    // Round-trip check, so 2026-02-31 is rejected on every JavaScript engine.
+    const okDate =
+      /^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date)
     amount = amount.replace(/[^\d.]/g, "")
     return {
       date: okDate ? date : "",

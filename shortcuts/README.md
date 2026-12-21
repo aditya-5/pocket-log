@@ -2,14 +2,20 @@
 
 Two small shortcuts call **Pocket Core** (the Scriptable script). They hold no settings: Pocket Core builds the AI prompt from your Money Manager setup and what it has learned.
 
-While testing next to an older setup, use the test names below. Siri needs names that don't start with another shortcut's name.
-
-| Test name | Final name | What it does |
+| Shortcut | What it does | iCloud link |
 |---|---|---|
-| **Spend Test** | Pocket Log | Voice: say what you spent |
-| **Receipt Test** | Receipt Log | Photo or screenshot of a receipt |
+| **Pocket Log** | Voice: say what you spent | <https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075> |
+| **Receipt Log** | Photos or screenshots of receipts and bank apps | <https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c> |
 
-## Spend Test (9 actions)
+Pocket Core's Home links to both (the links can be changed without an app update through `shortcut` and `photo` in [`docs/version.json`](../docs/version.json)).
+
+## Building them
+
+[`build_shortcut.py`](build_shortcut.py) writes either shortcut as an unsigned file, named **Spend Test** or **Receipt Test** so a test copy can sit next to the real one (Siri needs names that don't start with another shortcut's name). Its header explains signing. After testing on the phone, rename it and share a new iCloud link.
+
+The steps below are what the builder produces, so you can also make them by hand in the Shortcuts app.
+
+## Pocket Log (Spend Test), 9 actions
 
 1. **Dismiss Siri**
 2. **Wait** 2 seconds
@@ -23,7 +29,7 @@ While testing next to an older setup, use the test names below. Siri needs names
 
 If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your backup.
 
-## Receipt Test
+## Receipt Log (Receipt Test)
 
 1. **Choose from Menu** "Add pictures": **Scan screen** (waits 2 s, then takes a screenshot of whatever is on screen), **Take photo**, **Choose from Photos** (several at once), Cancel
 2. If nothing was picked, stop

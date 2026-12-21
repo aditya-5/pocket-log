@@ -1,4 +1,17 @@
-"""Builds an unsigned Spend Test.shortcut (plist). Sign it before importing on iPhone."""
+"""Builds one of Pocket Log's two shortcuts as an unsigned .shortcut file (a plist).
+
+    python shortcuts/build_shortcut.py voice   [out.shortcut]   -> the Siri shortcut
+    python shortcuts/build_shortcut.py receipt [out.shortcut]   -> the photo shortcut
+
+iPhones only import signed shortcuts. Without a Mac, sign it with the free
+Shortcuty service:
+
+    curl --data-binary @"Spend Test.shortcut" -H "Content-Type: application/octet-stream" \
+         -o "Spend Test signed.shortcut" https://sign.shortcuty.app/api/v1/sign
+
+Then import it, test it, rename it, and share it as an iCloud link (see README.md).
+The steps each shortcut performs are listed in shortcuts/README.md.
+"""
 import plistlib, uuid, sys
 OBJ = "\ufffc"
 def U(): return str(uuid.uuid4()).upper()

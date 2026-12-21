@@ -2,17 +2,18 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.81"
+const VERSION = "0.1.82"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
-const PHOTO_URL = "https://www.icloud.com/shortcuts/b311e2bc7df5496091da07c8248c3f5d"
-
-// ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
+const PHOTO_URL = "https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c"
+// The parts of Pocket Core that don't touch Scriptable: reading settings out of a
+// backup, learning rules from approved entries, writing prompts, reading the AI's
+// reply and making the import file. Tested on a PC with node --test.
 
 const SCHEMA = 1
-const RULE_MIN = 2        // matching confirmations before something becomes a rule
-const RULE_SHARE = 0.8    // share of confirmations that must agree
-const PROMPT_RULES = 12   // most rules sent to the AI in one prompt
+const RULE_MIN = 2 // matching confirmations before something becomes a rule
+const RULE_SHARE = 0.8 // share of confirmations that must agree
+const PROMPT_RULES = 12 // most rules sent to the AI in one prompt
 
 // ---- Settings helpers ----
 function catMap(settings, kind) {
@@ -20,31 +21,67 @@ function catMap(settings, kind) {
   for (const c of settings.cats[kind] || []) out[c.name] = c.subs.map(s => s.name)
   return out
 }
-function accountNames(settings) { return settings.accounts.map(a => a.name) }
+function accountNames(settings) {
+  return settings.accounts.map(a => a.name)
+}
 function symbolFor(code) {
-  return ({ GBP: "£", EUR: "€", USD: "$", INR: "₹", JPY: "¥", AUD: "A$", CAD: "C$", AED: "AED ", CHF: "CHF ", SGD: "S$", HKD: "HK$", NZD: "NZ$", ZAR: "R", KRW: "₩", CNY: "¥" })[code] || code + " "
+  return (
+    {
+      GBP: "£",
+      EUR: "€",
+      USD: "$",
+      INR: "₹",
+      JPY: "¥",
+      AUD: "A$",
+      CAD: "C$",
+      AED: "AED ",
+      CHF: "CHF ",
+      SGD: "S$",
+      HKD: "HK$",
+      NZD: "NZ$",
+      ZAR: "R",
+      KRW: "₩",
+      CNY: "¥"
+    }[code] || code + " "
+  )
 }
 
 // Turn extracted backup data into settings. Keeps entries the user added by hand.
 function settingsFromBackup(x, previous) {
   const s = {
-    schema: SCHEMA, source: "backup", updated: new Date().toISOString(),
-    base: x.base, currencies: x.currencies,
+    schema: SCHEMA,
+    source: "backup",
+    updated: new Date().toISOString(),
+    base: x.base,
+    currencies: x.currencies,
     accounts: x.accounts.map(a => ({ name: a.name, group: a.group, verified: true })),
     cats: {
-      Expense: x.tree.Expense.map(c => ({ name: c.name, verified: true, subs: c.subs.map(s => ({ name: s.name, verified: true })) })),
-      Income: x.tree.Income.map(c => ({ name: c.name, verified: true, subs: c.subs.map(s => ({ name: s.name, verified: true })) }))
+      Expense: x.tree.Expense.map(c => ({
+        name: c.name,
+        verified: true,
+        subs: c.subs.map(s => ({ name: s.name, verified: true }))
+      })),
+      Income: x.tree.Income.map(c => ({
+        name: c.name,
+        verified: true,
+        subs: c.subs.map(s => ({ name: s.name, verified: true }))
+      }))
     },
     ai: previous?.ai || { noteExamples: x.noteExamples || [] },
     ui: previous?.ui || {}
   }
   if (previous) {
-    for (const a of previous.accounts) if (!a.verified && !s.accounts.some(b => same(b.name, a.name))) s.accounts.push(a)
-    for (const kind of ["Expense", "Income"]) for (const c of previous.cats[kind] || []) {
-      const hit = s.cats[kind].find(d => same(d.name, c.name))
-      if (!hit) { if (!c.verified) s.cats[kind].push(c); continue }
-      for (const sub of c.subs) if (!sub.verified && !hit.subs.some(t => same(t.name, sub.name))) hit.subs.push(sub)
-    }
+    for (const a of previous.accounts)
+      if (!a.verified && !s.accounts.some(b => same(b.name, a.name))) s.accounts.push(a)
+    for (const kind of ["Expense", "Income"])
+      for (const c of previous.cats[kind] || []) {
+        const hit = s.cats[kind].find(d => same(d.name, c.name))
+        if (!hit) {
+          if (!c.verified) s.cats[kind].push(c)
+          continue
+        }
+        for (const sub of c.subs) if (!sub.verified && !hit.subs.some(t => same(t.name, sub.name))) hit.subs.push(sub)
+      }
   }
   return s
 }
@@ -54,32 +91,70 @@ const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLow
 function diffSettings(a, b) {
   const names = s => ({
     accounts: s.accounts.map(x => x.name),
-    cats: ["Expense", "Income"].flatMap(k => (s.cats[k] || []).flatMap(c => [k + ": " + c.name, ...c.subs.map(t => k + ": " + c.name + " / " + t.name)]))
+    cats: ["Expense", "Income"].flatMap(k =>
+      (s.cats[k] || []).flatMap(c => [k + ": " + c.name, ...c.subs.map(t => k + ": " + c.name + " / " + t.name)])
+    )
   })
-  const A = names(a), B = names(b)
-  const added = [...B.accounts.filter(n => !A.accounts.includes(n)).map(n => "Account: " + n), ...B.cats.filter(n => !A.cats.includes(n))]
-  const removed = [...A.accounts.filter(n => !B.accounts.includes(n)).map(n => "Account: " + n), ...A.cats.filter(n => !B.cats.includes(n))]
+  const A = names(a),
+    B = names(b)
+  const added = [
+    ...B.accounts.filter(n => !A.accounts.includes(n)).map(n => "Account: " + n),
+    ...B.cats.filter(n => !A.cats.includes(n))
+  ]
+  const removed = [
+    ...A.accounts.filter(n => !B.accounts.includes(n)).map(n => "Account: " + n),
+    ...A.cats.filter(n => !B.cats.includes(n))
+  ]
   return { added, removed, baseChanged: a.base !== b.base ? a.base + " → " + b.base : "" }
 }
 
 // ---- Learning ----
-const STOP = new Set(["the", "a", "an", "at", "to", "from", "for", "of", "and", "in", "on", "my", "ltd", "limited", "plc", "inc", "co", "store", "shop", "uk", "com", "www"])
+const STOP = new Set([
+  "the",
+  "a",
+  "an",
+  "at",
+  "to",
+  "from",
+  "for",
+  "of",
+  "and",
+  "in",
+  "on",
+  "my",
+  "ltd",
+  "limited",
+  "plc",
+  "inc",
+  "co",
+  "store",
+  "shop",
+  "uk",
+  "com",
+  "www"
+])
 
 // "Coffee @ Pret Waterloo" -> "pret waterloo"; "PRET A MANGER #123" -> "pret manger"
 function merchantKey(note) {
   let t = String(note || "").toLowerCase()
   if (t.includes("@")) t = t.slice(t.lastIndexOf("@") + 1)
-  const words = t.replace(/[^a-z\u00c0-\u024f\s]/g, " ").split(/\s+/).filter(w => w.length > 1 && !STOP.has(w))
+  const words = t
+    .replace(/[^a-z\u00c0-\u024f\s]/g, " ")
+    .split(/\s+/)
+    .filter(w => w.length > 1 && !STOP.has(w))
   return words.slice(0, 2).join(" ")
 }
 
-function emptyLearning() { return { schema: SCHEMA, tallies: {}, ignored: [] } }
+function emptyLearning() {
+  return { schema: SCHEMA, tallies: {}, ignored: [] }
+}
 
 // One confirmed entry (from history or an approved review).
 function learnOne(L, row) {
   const key = merchantKey(row.note)
   if (!key || !row.category) return
-  const t = L.tallies[key] || (L.tallies[key] = { n: 0, cats: {}, accounts: {}, notes: {}, type: row.type || "Expense" })
+  const t =
+    L.tallies[key] || (L.tallies[key] = { n: 0, cats: {}, accounts: {}, notes: {}, type: row.type || "Expense" })
   t.n++
   const c = row.category + (row.subcategory ? " / " + row.subcategory : "")
   t.cats[c] = (t.cats[c] || 0) + 1
@@ -89,23 +164,45 @@ function learnOne(L, row) {
 }
 
 function top(obj) {
-  let best = "", n = 0, total = 0
-  for (const [k, v] of Object.entries(obj || {})) { total += v; if (v > n) { best = k; n = v } }
+  let best = "",
+    n = 0,
+    total = 0
+  for (const [k, v] of Object.entries(obj || {})) {
+    total += v
+    if (v > n) {
+      best = k
+      n = v
+    }
+  }
   return { value: best, n, total, share: total ? n / total : 0 }
 }
 
 // Rule for one tally, or null. Strong = enough confirmations that agree.
 function ruleFrom(key, t) {
-  const c = top(t.cats), a = top(t.accounts), nt = top(t.notes)
+  const c = top(t.cats),
+    a = top(t.accounts),
+    nt = top(t.notes)
   const strong = c.n >= RULE_MIN && c.share >= RULE_SHARE
-  const usual = !strong && c.n >= 3 && c.share >= 0.6   // a strong tendency, sent to the AI as "usually"
+  const usual = !strong && c.n >= 3 && c.share >= 0.6 // a strong tendency, sent to the AI as "usually"
   const [category, subcategory = ""] = c.value.split(" / ")
   const others = Object.keys(t.cats).filter(k => k !== c.value)
   return {
-    key, n: t.n, strong, usual, others, category, subcategory, catCount: c.n,
+    key,
+    n: t.n,
+    strong,
+    usual,
+    others,
+    category,
+    subcategory,
+    catCount: c.n,
     account: a.n >= RULE_MIN && a.share >= RULE_SHARE ? a.value : "",
     note: nt.n >= RULE_MIN && nt.share >= 0.6 ? nt.value : "",
-    mixed: !strong && c.total >= 2 ? Object.entries(t.cats).map(([k, v]) => k + " " + v).join(", ") : ""
+    mixed:
+      !strong && c.total >= 2
+        ? Object.entries(t.cats)
+            .map(([k, v]) => k + " " + v)
+            .join(", ")
+        : ""
   }
 }
 
@@ -121,15 +218,26 @@ function findRule(L, note, allowUsual = false) {
   if (!key) return null
   for (const k of [key, key.split(" ")[0]]) {
     const t = L.tallies[k]
-    if (t && !L.ignored.includes(k)) { const r = ruleFrom(k, t); if (r.strong || (allowUsual && r.usual)) return r }
+    if (t && !L.ignored.includes(k)) {
+      const r = ruleFrom(k, t)
+      if (r.strong || (allowUsual && r.usual)) return r
+    }
   }
   return null
 }
 
 // Rules worth sending to the AI for this transcript.
 function rulesForText(L, text) {
-  const words = " " + String(text || "").toLowerCase().replace(/[^a-z\u00c0-\u024f0-9\s]/g, " ").replace(/\s+/g, " ") + " "
-  return allRules(L).filter(r => (r.strong || r.usual) && words.includes(" " + r.key + " ")).slice(0, PROMPT_RULES)
+  const words =
+    " " +
+    String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z\u00c0-\u024f0-9\s]/g, " ")
+      .replace(/\s+/g, " ") +
+    " "
+  return allRules(L)
+    .filter(r => (r.strong || r.usual) && words.includes(" " + r.key + " "))
+    .slice(0, PROMPT_RULES)
 }
 
 // Add rule hints to freshly parsed rows. Explicit AI values are kept; rules fill gaps.
@@ -139,10 +247,21 @@ function applyRules(L, rows) {
     const rule = findRule(L, r.note, !r.category)
     if (!rule) continue
     const ruleCat = rule.category + (rule.subcategory ? " / " + rule.subcategory : "")
-    const why = [rule.strong ? `Rule: ${rule.key} → ${ruleCat} (${rule.catCount} of ${rule.n})` : `Usually: ${rule.key} → ${ruleCat} (${rule.catCount} of ${rule.n}), check it`]
-    if (!r.category) { r.category = rule.category; r.subcategory = rule.subcategory; why.push("category filled from rule") }
-    else if (r.category !== rule.category || (r.subcategory || "") !== rule.subcategory) r.suggest = { category: rule.category, subcategory: rule.subcategory }
-    if (!r.account && rule.account) { r.account = rule.account; why.push("account filled from rule") }
+    const why = [
+      rule.strong
+        ? `Rule: ${rule.key} → ${ruleCat} (${rule.catCount} of ${rule.n})`
+        : `Usually: ${rule.key} → ${ruleCat} (${rule.catCount} of ${rule.n}), check it`
+    ]
+    if (!r.category) {
+      r.category = rule.category
+      r.subcategory = rule.subcategory
+      why.push("category filled from rule")
+    } else if (r.category !== rule.category || (r.subcategory || "") !== rule.subcategory)
+      r.suggest = { category: rule.category, subcategory: rule.subcategory }
+    if (!r.account && rule.account) {
+      r.account = rule.account
+      why.push("account filled from rule")
+    }
     r.why = why.join(" · ")
   }
   return rows
@@ -151,15 +270,22 @@ function applyRules(L, rows) {
 // Note examples for the prompt, from past notes.
 function pickNoteExamples(notes, max = 8) {
   const count = {}
-  for (const n of notes) { const t = String(n || "").trim(); if (t && t.length <= 32 && !/\d{3,}/.test(t)) count[t] = (count[t] || 0) + 1 }
-  const ranked = Object.entries(count).sort((a, b) => b[1] - a[1]).map(x => x[0])
+  for (const n of notes) {
+    const t = String(n || "").trim()
+    if (t && t.length <= 32 && !/\d{3,}/.test(t)) count[t] = (count[t] || 0) + 1
+  }
+  const ranked = Object.entries(count)
+    .sort((a, b) => b[1] - a[1])
+    .map(x => x[0])
   const at = ranked.filter(n => n.includes("@")).slice(0, Math.ceil(max / 2))
   return [...new Set([...at, ...ranked])].slice(0, max)
 }
 
 // ---- Prompts ----
 function listCats(map) {
-  return Object.entries(map).map(([c, subs]) => subs.length ? `${c} (${subs.join(", ")})` : c).join(", ")
+  return Object.entries(map)
+    .map(([c, subs]) => (subs.length ? `${c} (${subs.join(", ")})` : c))
+    .join(", ")
 }
 
 const FORMAT = `Output plain text only. One line per transaction with exactly nine pipe-separated fields in this order:
@@ -173,8 +299,18 @@ function settingsBlock(settings, L, text) {
     `Accounts: ${accountNames(settings).join(", ")}. Use an account only when stated or implied by a rule below.`,
     `Expense categories: ${listCats(catMap(settings, "Expense"))}. Parentheses list subcategories.`,
     `Income categories: ${listCats(catMap(settings, "Income"))}.`,
-    ex.length ? `Write short notes in this style: ${ex.join("; ")}. Keep extra details in the description. Do not repeat amounts or accounts in notes.` : "Write short notes like Coffee @ Cafe Name or the shop name. Keep extra details in the description.",
-    ...(rules.length ? ["The user's rules (follow them unless the transcript says otherwise):", ...rules.map(r => `- ${r.key} = ${r.usual ? "usually " : ""}${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.usual && r.others.length ? " (sometimes " + r.others.slice(0, 2).join(", ") + ", judge from context)" : ""}${r.account ? ", account " + r.account : ""}${r.note ? ', note "' + r.note + '"' : ""}`)] : [])
+    ex.length
+      ? `Write short notes in this style: ${ex.join("; ")}. Keep extra details in the description. Do not repeat amounts or accounts in notes.`
+      : "Write short notes like Coffee @ Cafe Name or the shop name. Keep extra details in the description.",
+    ...(rules.length
+      ? [
+          "The user's rules (follow them unless the transcript says otherwise):",
+          ...rules.map(
+            r =>
+              `- ${r.key} = ${r.usual ? "usually " : ""}${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.usual && r.others.length ? " (sometimes " + r.others.slice(0, 2).join(", ") + ", judge from context)" : ""}${r.account ? ", account " + r.account : ""}${r.note ? ', note "' + r.note + '"' : ""}`
+          )
+        ]
+      : [])
   ].join("\n")
 }
 
@@ -206,53 +342,80 @@ function receiptPrompt(settings, L, text, today) {
 // Copy-paste prompt for any AI chat (ChatGPT, Claude, Gemini, Muse...).
 const PROMPT_MARK = "POCKET LOG INSTRUCTIONS"
 function chatPrompt(settings, L) {
-  const strong = allRules(L).filter(r => r.strong).slice(0, 30)
+  const strong = allRules(L)
+    .filter(r => r.strong)
+    .slice(0, 30)
   return [
     `${PROMPT_MARK} (for my AI chat)`,
     "You help me log my spending into the Realbyte Money Manager app, through an app called Pocket Log.",
     "",
     "FIRST, reply with only this short welcome, then wait:",
-    "\"Ready to log your spending.",
+    '"Ready to log your spending.',
     "1. Tell me what you spent: type it, speak it, or send photos or screenshots of receipts and bank apps. Add as much as you like, over several messages.",
-    "2. When you're done, say \"batch\".",
-    "3. Copy the block I send back, return to Pocket Log and tap Paste reply.\"",
+    '2. When you\'re done, say "batch".',
+    '3. Copy the block I send back, return to Pocket Log and tap Paste reply."',
     "",
     "While I add spending: confirm each item in one short line (amount, place, category), and ask only when something important is missing or unclear, like the amount. Never invent amounts, dates or accounts.",
     "",
-    "When I say \"batch\" (or \"done\", \"review expenses\"): send every transaction from this chat as ONE code block, in exactly the format below, and after the block write: \"Copy this, go back to Pocket Log and tap Paste reply.\"",
+    'When I say "batch" (or "done", "review expenses"): send every transaction from this chat as ONE code block, in exactly the format below, and after the block write: "Copy this, go back to Pocket Log and tap Paste reply."',
     `Default currency ${settings.base}. Default date: the day I mention, else today.`,
     FORMAT,
     "Last line of the block: END|<number of lines>.",
     "Put those lines inside one code block so I can copy them in one tap.",
     settingsBlock(settings, null, ""),
-    ...(strong.length ? ["My usual choices:", ...strong.map(r => `- ${r.key} = ${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.account ? ", account " + r.account : ""}`)] : [])
+    ...(strong.length
+      ? [
+          "My usual choices:",
+          ...strong.map(
+            r =>
+              `- ${r.key} = ${r.category}${r.subcategory ? " / " + r.subcategory : ""}${r.account ? ", account " + r.account : ""}`
+          )
+        ]
+      : [])
   ].join("\n")
 }
 
 // ---- The batch format coming back from the AI ----
 // Lenient: a bad row stays in the batch for the user to fix instead of failing everything.
 function parsePacket(packet, base) {
-  const text = String(packet || "").replace(/\r\n?/g, "\n").replace(/`{3}\w*/g, "")
-  const lines = text.split("\n").map(x => x.trim()).filter(Boolean)
-  if (lines.length && /^CHECK$/i.test(lines[0]) && lines.length <= 2) throw Error("The AI couldn't read this clearly. Check the receipt and try again.")
+  const text = String(packet || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/`{3}\w*/g, "")
+  const lines = text
+    .split("\n")
+    .map(x => x.trim())
+    .filter(Boolean)
+  if (lines.length && /^CHECK$/i.test(lines[0]) && lines.length <= 2)
+    throw Error("The AI couldn't read this clearly. Check the receipt and try again.")
   // Keep only lines that look like transactions; ignore END, chatter and headers.
-  const rows = lines.filter(l => !/^END\s*\|/i.test(l) && (l.match(/\|/g) || []).length >= 4 && /^\s*(\d{4}-\d\d-\d\d|-)\s*\|/.test(l))
+  const rows = lines.filter(
+    l => !/^END\s*\|/i.test(l) && (l.match(/\|/g) || []).length >= 4 && /^\s*(\d{4}-\d\d-\d\d|-)\s*\|/.test(l)
+  )
   if (!rows.length) {
     throw Error("No transactions could be found.")
   }
   return rows.map(line => {
-    const f = line.split("|").map(x => x.trim()).map(x => x === "-" ? "" : x)
+    const f = line
+      .split("|")
+      .map(x => x.trim())
+      .map(x => (x === "-" ? "" : x))
     while (f.length < 9) f.push("")
     let [date, type, amount, currency, account, category, subcategory, note, description] = f
     if (f.length > 9) description = f.slice(8).filter(Boolean).join(" ")
-    const okDate = /^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(Date.parse(date))
+    // Round-trip check, so 2026-02-31 is rejected on every JavaScript engine.
+    const okDate =
+      /^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date)
     amount = amount.replace(/[^\d.]/g, "")
     return {
       date: okDate ? date : "",
       type: /^income$/i.test(type) ? "Income" : /^expenses?$/i.test(type) ? "Expense" : "Unknown",
       amount: /^\d{1,8}(\.\d{1,4})?$/.test(amount) && Number(amount) > 0 ? amount : "",
       currency: /^[A-Z]{3}$/.test(currency) ? currency : base,
-      account, category, subcategory, note, description
+      account,
+      category,
+      subcategory,
+      note,
+      description
     }
   })
 }
@@ -262,25 +425,43 @@ function parsePacket(packet, base) {
 function tsv(rows, base) {
   const HEADER = "Date\tAccount\tCategory\tSubcategory\tNote\tAmount\tIncome/Expense\tTag\tDescription"
   const multi = rows.some(r => r.currency !== base)
-  const clean = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim()
-  return [HEADER + (multi ? "\tAmountSub\tCurrency" : ""), ...rows.map(r => {
-    const [y, m, d] = r.date.split("-"), foreign = r.currency !== base
-    const value = foreign ? r.gbp : r.amount
-    if (!/^\d{1,8}(\.\d{1,2})?$/.test(value) || Number(value) <= 0) throw Error("Missing " + base + " amount")
-    const kind = r.type || "Expense"
-    if (!["Income", "Expense"].includes(kind)) throw Error("Select Income or Expense before exporting.")
-    const fields = [[m, d, y].join("/"), r.account, r.category, r.subcategory, r.note, Number(value).toFixed(2), kind, r.tag, r.description]
-    if (multi) fields.push(foreign ? r.amount : "", foreign ? r.currency : "")
-    return fields.map(clean).join("\t")
-  })].join("\n") + "\n"
+  const clean = v =>
+    String(v ?? "")
+      .replace(/[\t\r\n]+/g, " ")
+      .trim()
+  return (
+    [
+      HEADER + (multi ? "\tAmountSub\tCurrency" : ""),
+      ...rows.map(r => {
+        const [y, m, d] = r.date.split("-"),
+          foreign = r.currency !== base
+        const value = foreign ? r.gbp : r.amount
+        if (!/^\d{1,8}(\.\d{1,2})?$/.test(value) || Number(value) <= 0) throw Error("Missing " + base + " amount")
+        const kind = r.type || "Expense"
+        if (!["Income", "Expense"].includes(kind)) throw Error("Select Income or Expense before exporting.")
+        const fields = [
+          [m, d, y].join("/"),
+          r.account,
+          r.category,
+          r.subcategory,
+          r.note,
+          Number(value).toFixed(2),
+          kind,
+          r.tag,
+          r.description
+        ]
+        if (multi) fields.push(foreign ? r.amount : "", foreign ? r.currency : "")
+        return fields.map(clean).join("\t")
+      })
+    ].join("\n") + "\n"
+  )
 }
 
-// ==LOGIC END==
-
-// ==IMPORT START==
+// Reading a Money Manager backup (.mmbak, an SQLite file). extractBackup runs inside
+// a hidden web view with sql.js; readBackupFile asks for the file and drives that.
 // Runs inside a web view with sql.js. Takes an open Database, returns plain data.
 function extractBackup(db) {
-  const all = (sql) => {
+  const all = sql => {
     const res = db.exec(sql)
     if (!res.length) return []
     const { columns, values } = res[0]
@@ -288,15 +469,20 @@ function extractBackup(db) {
   }
   const tables = all("select name from sqlite_master where type='table'").map(r => r.name)
   const missing = ["ZASSET", "ZCATEGORY", "ZCURRENCY", "ZINOUTCOME"].filter(t => !tables.includes(t))
-  if (missing.length) return { error: "This doesn't look like a Money Manager backup (missing " + missing.join(", ") + ")." }
+  if (missing.length)
+    return { error: "This doesn't look like a Money Manager backup (missing " + missing.join(", ") + ")." }
   const live = v => !v || Number(v) === 0
   const name = v => String(v || "").trim()
 
   const currencies = all("select ZISO, ZISMAINCURRENCY, ZISDEL from ZCURRENCY").filter(c => live(c.ZISDEL))
   const base = (currencies.find(c => Number(c.ZISMAINCURRENCY) === 1) || {}).ZISO || "GBP"
 
-  const groups = Object.fromEntries(all("select ZUID, ZASSETGROUPNAME from ZASSETGROUP").map(g => [g.ZUID, name(g.ZASSETGROUPNAME)]))
-  const assets = all("select ZUID, ZNICNAME, ZGROUPUID, ZISDEL from ZASSET order by ZORDER").filter(a => live(a.ZISDEL) && name(a.ZNICNAME))
+  const groups = Object.fromEntries(
+    all("select ZUID, ZASSETGROUPNAME from ZASSETGROUP").map(g => [g.ZUID, name(g.ZASSETGROUPNAME)])
+  )
+  const assets = all("select ZUID, ZNICNAME, ZGROUPUID, ZISDEL from ZASSET order by ZORDER").filter(
+    a => live(a.ZISDEL) && name(a.ZNICNAME)
+  )
   const accountByUid = Object.fromEntries(assets.map(a => [a.ZUID, name(a.ZNICNAME)]))
   const accounts = assets.map(a => ({ name: name(a.ZNICNAME), group: groups[a.ZGROUPUID] || "" }))
 
@@ -315,8 +501,11 @@ function extractBackup(db) {
 
   // How often each category was used (to mark never-used ones).
   const used = {}
-  for (const [uid, c] of Object.entries(catByUid)) used[c.type + "|" + c.category + (c.subcategory ? "|" + c.subcategory : "")] = 0
-  for (const t of all("select ZCATEGORYUID, count(*) n from ZINOUTCOME where coalesce(ZISDEL,0)=0 group by ZCATEGORYUID")) {
+  for (const [uid, c] of Object.entries(catByUid))
+    used[c.type + "|" + c.category + (c.subcategory ? "|" + c.subcategory : "")] = 0
+  for (const t of all(
+    "select ZCATEGORYUID, count(*) n from ZINOUTCOME where coalesce(ZISDEL,0)=0 group by ZCATEGORYUID"
+  )) {
     const c = catByUid[t.ZCATEGORYUID]
     if (!c) continue
     used[c.type + "|" + c.category + (c.subcategory ? "|" + c.subcategory : "")] += t.n
@@ -325,21 +514,33 @@ function extractBackup(db) {
 
   // Recent history, used only on this phone to learn your usual choices.
   const history = []
-  for (const t of all("select ZCONTENT, ZCATEGORYUID, ZASSETUID, ZDO_TYPE from ZINOUTCOME where coalesce(ZISDEL,0)=0 and ZDO_TYPE in ('0','1') order by ZDATE desc limit 4000")) {
-    const c = catByUid[t.ZCATEGORYUID], note = name(t.ZCONTENT)
+  for (const t of all(
+    "select ZCONTENT, ZCATEGORYUID, ZASSETUID, ZDO_TYPE from ZINOUTCOME where coalesce(ZISDEL,0)=0 and ZDO_TYPE in ('0','1') order by ZDATE desc limit 4000"
+  )) {
+    const c = catByUid[t.ZCATEGORYUID],
+      note = name(t.ZCONTENT)
     if (!c || !note) continue
-    history.push({ note, type: c.type, category: c.category, subcategory: c.subcategory, account: accountByUid[t.ZASSETUID] || "" })
+    history.push({
+      note,
+      type: c.type,
+      category: c.category,
+      subcategory: c.subcategory,
+      account: accountByUid[t.ZASSETUID] || ""
+    })
   }
   return { base, currencies: currencies.map(c => c.ZISO), accounts, tree, history, used }
 }
-// ==IMPORT END==
 
 const SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/"
 
 // Ask for a backup file and read it on this phone. Returns extracted data or throws.
 async function readBackupFile() {
   let paths
-  try { paths = await DocumentPicker.open() } catch (e) { return null }
+  try {
+    paths = await DocumentPicker.open()
+  } catch (e) {
+    return null
+  }
   if (!paths || !paths.length) return null
   const data = FileManager.local().read(paths[0])
   if (!data) throw Error("Could not read that file.")
@@ -347,8 +548,10 @@ async function readBackupFile() {
   const web = new WebView()
   await web.loadHTML(`<!doctype html><meta charset="utf-8"><script src="${SQLJS}sql-wasm.js"></script>`)
   await web.evaluateJavaScript("window.b='';true")
-  for (let i = 0; i < b64.length; i += 400000) await web.evaluateJavaScript("window.b+=" + JSON.stringify(b64.slice(i, i + 400000)) + ";true")
-  const raw = await web.evaluateJavaScript(`
+  for (let i = 0; i < b64.length; i += 400000)
+    await web.evaluateJavaScript("window.b+=" + JSON.stringify(b64.slice(i, i + 400000)) + ";true")
+  const raw = await web.evaluateJavaScript(
+    `
   (async () => {
     try {
       if (typeof initSqlJs !== "function") throw new Error("Could not load the backup reader. Check your internet connection and try again.")
@@ -363,1342 +566,3617 @@ async function readBackupFile() {
       db.close()
       completion(JSON.stringify(out))
     } catch (e) { completion(JSON.stringify({ error: String(e.message || e) })) }
-  })(); true`, true)
+  })(); true`,
+    true
+  )
   const x = JSON.parse(raw)
   if (x.error) throw Error(x.error)
   return x
 }
 
-// ==REVIEW START== (ported from LedgerSix)
-// The page only changes a draft. Export requires an explicit request.
-function runUI(s,cfg,makeFile,classic=false){
- if(cfg.home){
-  const de=document.documentElement,b=document.body;de.classList.add("sheet")
-  if(cfg.snap){const f=document.createElement("iframe");f.id="sheetBack";f.setAttribute("sandbox","");f.setAttribute("aria-hidden","true");f.tabIndex=-1;de.classList.add("hasBack");if(cfg.pre)de.classList.add("pre");f.srcdoc=cfg.snap;de.insertBefore(f,b)}
-  const cap=document.createElement("button");cap.id="sheetCap";cap.setAttribute("aria-label","Close review");cap.innerHTML="<i></i>";b.insertBefore(cap,b.firstChild)
-  let closing=false;const close=()=>{if(closing)return;closing=true;b.style.transition="transform .3s cubic-bezier(.4,0,1,1)";b.style.transform="translateY(100vh)";const sc=document.getElementById("sheetScrim");if(sc){sc.style.transition="opacity .3s ease";sc.style.opacity="0"}setTimeout(()=>{window.pcHome="1"},300)}
-  cap.onclick=close
-  const scrim=document.createElement("div");scrim.id="sheetScrim";de.insertBefore(scrim,b);scrim.addEventListener("click",close);scrim.addEventListener("touchend",e=>{e.preventDefault();close()})
-  let y0=null,dy=0,pulling=false
-  b.addEventListener("touchstart",e=>{if(closing)return;if(document.querySelector("#tipWrap:not([hidden]),.g-scrim:not([hidden])")){y0=null;return}y0=e.touches[0].clientY;dy=0;pulling=false},{passive:true})
-  b.addEventListener("touchmove",e=>{if(y0===null)return;const d=e.touches[0].clientY-y0;if(!pulling){if(d>6&&b.scrollTop<=0){pulling=true;b.style.transition="none"}else if(Math.abs(d)>6){y0=null;return}}if(pulling){dy=Math.max(0,d);b.style.transform="translateY("+dy+"px)";e.preventDefault()}},{passive:false})
-  b.addEventListener("touchend",()=>{if(!pulling){y0=null;return}y0=null;pulling=false;if(dy>110)close();else{b.style.transition="transform .3s cubic-bezier(.2,.9,.2,1)";b.style.transform=""}})
- }
+// The review screen's page code. Pocket Core injects runUI into a web view together
+// with review.html; it edits the draft in place and only makes the import file
+// when the user taps Share to Money Manager.
+function runUI(s, cfg, makeFile, classic = false) {
+  if (cfg.home) {
+    const de = document.documentElement,
+      b = document.body
+    de.classList.add("sheet")
+    if (cfg.snap) {
+      const f = document.createElement("iframe")
+      f.id = "sheetBack"
+      f.setAttribute("sandbox", "")
+      f.setAttribute("aria-hidden", "true")
+      f.tabIndex = -1
+      de.classList.add("hasBack")
+      if (cfg.pre) de.classList.add("pre")
+      f.srcdoc = cfg.snap
+      de.insertBefore(f, b)
+    }
+    const cap = document.createElement("button")
+    cap.id = "sheetCap"
+    cap.setAttribute("aria-label", "Close review")
+    cap.innerHTML = "<i></i>"
+    b.insertBefore(cap, b.firstChild)
+    let closing = false
+    const close = () => {
+      if (closing) return
+      closing = true
+      b.style.transition = "transform .3s cubic-bezier(.4,0,1,1)"
+      b.style.transform = "translateY(100vh)"
+      const sc = document.getElementById("sheetScrim")
+      if (sc) {
+        sc.style.transition = "opacity .3s ease"
+        sc.style.opacity = "0"
+      }
+      setTimeout(() => {
+        window.pcHome = "1"
+      }, 300)
+    }
+    cap.onclick = close
+    const scrim = document.createElement("div")
+    scrim.id = "sheetScrim"
+    de.insertBefore(scrim, b)
+    scrim.addEventListener("click", close)
+    scrim.addEventListener("touchend", e => {
+      e.preventDefault()
+      close()
+    })
+    let y0 = null,
+      dy = 0,
+      pulling = false
+    b.addEventListener(
+      "touchstart",
+      e => {
+        if (closing) return
+        if (document.querySelector("#tipWrap:not([hidden]),.g-scrim:not([hidden])")) {
+          y0 = null
+          return
+        }
+        y0 = e.touches[0].clientY
+        dy = 0
+        pulling = false
+      },
+      { passive: true }
+    )
+    b.addEventListener(
+      "touchmove",
+      e => {
+        if (y0 === null) return
+        const d = e.touches[0].clientY - y0
+        if (!pulling) {
+          if (d > 6 && b.scrollTop <= 0) {
+            pulling = true
+            b.style.transition = "none"
+          } else if (Math.abs(d) > 6) {
+            y0 = null
+            return
+          }
+        }
+        if (pulling) {
+          dy = Math.max(0, d)
+          b.style.transform = "translateY(" + dy + "px)"
+          e.preventDefault()
+        }
+      },
+      { passive: false }
+    )
+    b.addEventListener("touchend", () => {
+      if (!pulling) {
+        y0 = null
+        return
+      }
+      y0 = null
+      pulling = false
+      if (dy > 110) close()
+      else {
+        b.style.transition = "transform .3s cubic-bezier(.2,.9,.2,1)"
+        b.style.transform = ""
+      }
+    })
+  }
 
- const $=id=>document.getElementById(id), rows=s.rows
- const accounts=cfg.accounts, cats=cfg.expense, incomeCats=cfg.income, BASE=cfg.base, SYM=cfg.symbol
- const SYMBOLS={GBP:"£",EUR:"€",USD:"$",INR:"₹",JPY:"¥",AUD:"A$",CAD:"C$",SGD:"S$",HKD:"HK$",NZD:"NZ$",KRW:"₩",CNY:"¥",ZAR:"R"}
- for(let r of rows){
-   if(!r.type)r.type="Expense"
-   if(r.note==null){r.note=r.description||"";r.description=""}
-   r.tag=r.tag||"";r.gbp=r.gbp||"";r.currency=r.currency||BASE
- }
- const money=pence=>(pence<0?"−":"")+SYM+(Math.abs(pence)/100).toFixed(2)
- const cents=r=>Math.round(Number(r.currency===BASE?r.amount:r.gbp)*100)
- const choicesFor=r=>r.type==="Income"?incomeCats:cats
- const subs=(c,r=rows[s.i])=>Object.keys(choicesFor(r)).includes(c)?choicesFor(r)[c]:[]
- const pending=r=>r.status==="Pending", approved=r=>r.status==="Approved"
- const save=()=>{window.snapshot=JSON.stringify(s)}
- const dateLabel=d=>{
-   if(!d||isNaN(Date.parse(d)))return "Select date"
-   let [y,m,day]=d.split("-")
-   return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d).getUTCDay()]+", "+m+"/"+day+"/"+y
- }
- function issue(r){
-   if(!/^\d{4}-\d\d-\d\d$/.test(r.date)||isNaN(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date)return "Choose a valid date."
-   if(!codes.includes(r.currency))return "Select a supported currency."
-   if(!/^\d{1,8}(\.\d{1,4})?$/.test(r.amount)||Number(r.amount)<=0||Number(roundTo(Number(r.amount),digits(r.currency)))!==Number(r.amount))return "Check the amount and currency precision."
-   if(r.currency!==BASE&&(!/^\d{1,8}(\.\d{1,2})?$/.test(r.gbp)||Number(r.gbp)<=0))return "Tap Amount and enter the "+BASE+" equivalent."
-   if(!["Income","Expense"].includes(r.type))return "Choose Income or Expense."
-   if(!Object.keys(choicesFor(r)).includes(r.category))return "Choose a category."
-   if(subs(r.category,r).length?!subs(r.category,r).includes(r.subcategory):!!r.subcategory)return "Choose the category again to set its subcategory."
-   if(!accounts.includes(r.account))return "Choose an account."
-   if(!r.note.trim()||/[\t\r\n]/.test(r.note))return "Enter a single-line note."
-   return ""
- }
- function closePicker(){
-   $("calendar").hidden=$("today").hidden=$("calc").hidden=$("world").hidden=true
-   $("grid").hidden=false
-   $("picker").hidden=true
-   $("form").classList.remove("picking")
-   for(let k of ["category","account","amount","date"])$(k).setAttribute("aria-expanded","false")
- }
- function changed(){
-   // An excluded item stays out of bulk approval, even while being edited.
-   if(rows[s.i].status!=="Skipped")rows[s.i].status="Pending"
-   $("error").textContent=""
-   save()
- }
- function displayType(){
-   const r=rows[s.i]
-   $("form").setAttribute("data-kind",r.type)
-   for(const kind of ["Income","Expense"])$(kind).setAttribute("aria-pressed",String(kind===r.type))
-   $("position").textContent=(r.type==="Unknown"?"Transaction":r.type)+(rows.length>1?"  "+(ordered().indexOf(s.i)+1)+"/"+rows.length:"")
- }
- for(const kind of ["Income","Expense"])$(kind).onclick=()=>{
-   closePicker()
-   const r=rows[s.i]
-   if(r.type===kind)return
-   r.type=kind
-   if(!Object.keys(choicesFor(r)).includes(r.category))r.category=""
-   r.subcategory=""
-   displayType();displayChoice();changed()
-   if(!r.category)picker("category")
- }
- const UNV=cfg.unv||{acc:[],cat:[]}
- function notInBackup(x){const out=[];if(x.account&&UNV.acc.includes(x.account))out.push(x.account);const t=x.type==="Income"?"Income":"Expense";if(x.category&&UNV.cat.includes(t+"|"+x.category))out.push(x.category);if(x.subcategory&&UNV.cat.includes(t+"|"+x.category+"|"+x.subcategory))out.push(x.subcategory);return out}
- function updNib(){const e=document.getElementById("nib");if(!e||!rows[s.i])return;const l=notInBackup(rows[s.i]);e.hidden=!l.length;e.textContent=l.length?"⚠ Not in your last backup: "+l.join(", ")+". Check it's in Money Manager, or the import will fail.":""}
- function displayChoice(){setTimeout(updNib,0);
-   let r=rows[s.i]
-   $("category").textContent=[r.category,r.subcategory].filter(Boolean).join(" / ")||"Select category"
-   $("account").textContent=r.account||"Select account"
-   $("category").classList.toggle("empty",!r.category)
-   $("account").classList.toggle("empty",!r.account)
- }
- function picker(key,parent){
-   document.activeElement.blur()
-   let r=rows[s.i], account=key==="account"
-   let choices=account?accounts:parent?subs(parent):Object.keys(choicesFor(r))
-   let selected=account?r.account:parent?(r.category===parent?r.subcategory:""):r.category
-   closePicker()
-   $(key).setAttribute("aria-expanded","true")
-   $("picker").hidden=false
-   $("form").classList.add("picking")
-   $("pickerTitle").textContent=account?"Account":parent||"Category"
-   $("back").hidden=!parent
-   $("grid").replaceChildren()
-   for(let name of choices){
-     let b=document.createElement("button")
-     b.textContent=name
-     b.setAttribute("aria-pressed",String(name===selected))
-     b.onclick=()=>{
-       if(!account&&!parent&&subs(name).length){picker(key,name);return}
-       let cat=parent||name, sub=parent?name:""
-       if(account){
-         if(r.account!==name){r.account=name;changed()}
-       }else if(r.category!==cat||r.subcategory!==sub){
-         r.category=cat;r.subcategory=sub;changed()
-       }
-       closePicker();displayChoice()
-     }
-     $("grid").append(b)
-   }
-   $("grid").scrollTop=0
-   $("picker").scrollIntoView({block:"nearest"})
- }
- for(let k of ["account","category"]){
-   $(k).onclick=()=>$(k).getAttribute("aria-expanded")==="true"?closePicker():picker(k)
- }
- $("back").onclick=()=>picker("category")
- $("close").onclick=closePicker
- document.addEventListener("keydown",e=>{if(e.key==="Escape")closePicker()})
- const pad=n=>String(n).padStart(2,"0")
- const iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join("-")
- const now=()=>new Date()
- function btn(parent,label,fn,cls="",aria=""){
-   const b=document.createElement("button")
-   b.className=cls;b.textContent=label;b.onclick=fn
-   if(aria)b.setAttribute("aria-label",aria)
-   $(parent).append(b);return b
- }
- function panel(name){
-   document.activeElement.blur();closePicker()
-   $(name).setAttribute("aria-expanded","true")
-   $("form").classList.add("picking")
-   $("picker").hidden=false
-   $("pickerTitle").textContent=name==="date"?"Date":"Amount"
-   $("grid").hidden=true;$("back").hidden=true
-   $("calendar").hidden=$("today").hidden=name!=="date"
-   $("calc").hidden=$("world").hidden=name!=="amount"
-   $("error").textContent=""
- }
- function reveal(){$("picker").scrollIntoView({block:"nearest"})}
- let month
- function selectDate(d){
-   let r=rows[s.i],v=iso(d)
-   if(r.date!==v){r.date=v;changed()}
-   $("date").textContent=dateLabel(v);closePicker();displayType()
- }
- function showMonth(){
-   let y=month.getFullYear(),m=month.getMonth()
-   $("month").textContent=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m]+" "+y
-   $("days").replaceChildren()
-   for(let j=0;j<42;j++){
-     let d=new Date(y,m,j+1-month.getDay(),12),v=iso(d)
-     let b=btn("days",String(d.getDate()),()=>selectDate(d),d.getMonth()!==m?"other":"",dateLabel(v))
-     b.setAttribute("aria-pressed",String(v===rows[s.i].date))
-     if(v===iso(now()))b.setAttribute("aria-current","date")
-   }
-   reveal()
- }
- $("date").onclick=()=>{
-   if($("date").getAttribute("aria-expanded")==="true"){closePicker();return}
-   panel("date")
-   let d=new Date(rows[s.i].date+"T12:00:00")
-   if(isNaN(d))d=now()
-   month=new Date(d.getFullYear(),d.getMonth(),1,12);showMonth()
- }
- for(let [k,v] of [["earlier",-1],["later",1]]){
-   $(k).onclick=()=>{month.setMonth(month.getMonth()+v);showMonth()}
- }
- $("today").onclick=()=>selectDate(now())
- $("keys").replaceChildren()
- const common=["GBP","EUR","USD","INR","AED","EGP","SAR","TRY","CHF","CAD","AUD","JPY","CNY","SGD","HKD","THB","QAR","KWD","BHD","OMR","ZAR","NZD","SEK","NOK","DKK","PLN","CZK","HUF","IDR","MYR","PKR","BRL","MXN","KRW"]
- let codes=[...new Set([BASE,...common])]
- try{codes=[...new Set([BASE,...common,...Intl.supportedValuesOf("currency")])]}catch(e){}
- const digits=c=>{try{return new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).resolvedOptions().maximumFractionDigits}catch(e){return 2}}
- const symbol=c=>c===BASE?SYM.trim():SYMBOLS[c]||c
- const formatAmount=r=>symbol(r.currency)+" "+(r.amount||"0.00")
- function refreshAmount(){
-   let r=rows[s.i]
-   $("amount").textContent=formatAmount(r)
-   $("amount").classList.toggle("empty",!r.amount)
-   if(r.currency!==BASE)$("amount").textContent+="   ·   "+(r.gbp?money(cents(r)):"Set "+BASE+" value")
- }
-  function initEx(root) {
-   const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
-   let cur = 0, held = false
-   const cap = root.querySelector(".exCap")
-   const mark = i => { cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML }
-   const go = i => { const f = figs[i]; tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" }) }
-   tr.addEventListener("scroll", () => { const mid = tr.scrollLeft + tr.clientWidth / 2; let b = 0, bd = 1e9; figs.forEach((f, j) => { const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid); if (d < bd) { bd = d; b = j } }); if (b !== cur) mark(b) }, { passive: true })
-   tr.addEventListener("touchstart", () => { held = true }, { passive: true })
-   dots.forEach((d, j) => d.onclick = () => { held = true; go(j) })
-   figs.forEach((f, j) => f.onclick = () => { held = true; go(j) })
-   const fit = () => root.querySelectorAll(".exScr").forEach(x => { if (x.clientWidth) x.style.setProperty("--k", x.clientWidth / 390) })
-   if (window.ResizeObserver) new ResizeObserver(fit).observe(tr); fit()
-   mark(0)
-   setInterval(() => { if (!held && root.offsetParent) go((cur + 1) % figs.length) }, 3000)
- }
- setTimeout(()=>document.querySelectorAll(".ex").forEach(initEx),0)
- function roundTo(x,dp){
-   let scale=10**dp
-   return (Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*scale)/scale).toFixed(dp)
- }
- // Show amounts the way Money Manager does: £23 -> 23.00
- for(const r of rows){
-   const fix=(v,c)=>{const t=String(v==null?"":v).trim().replace(/,/g,"");return /^-?\d+(\.\d+)?$/.test(t)?roundTo(Number(t),digits(c)):v}
-   r.amount=fix(r.amount,r.currency);if(r.gbp)r.gbp=fix(r.gbp,BASE)
- }
- // Standard operator precedence. No code evaluation.
- function compute(expr){
-   if(!/^\d+(?:\.\d*)?(?:[+−×÷]\d+(?:\.\d*)?)*$/.test(expr))return null
-   let parts=expr.split(/([+−×÷])/),total=0,term=Number(parts[0])
-   for(let i=1;i<parts.length;i+=2){
-     let op=parts[i],v=Number(parts[i+1])
-     if(op==="×")term*=v
-     if(op==="÷"){if(!v)return null;term/=v}
-     if(op==="+"||op==="−"){total+=term;term=op==="+"?v:-v}
-   }
-   let result=total+term
-   return Number.isFinite(result)&&Math.abs(result)<1e12?result:null
- }
- let code,expr,replace,fxMode,fxInput
- function fxValue(){
-   if(!/^\d{1,8}(\.\d{1,10})?$/.test(fxInput)||Number(fxInput)<=0)return ""
-   if(fxMode==="paid"&&!/^\d+(\.\d{1,2})?$/.test(fxInput))return ""
-   const x=compute(expr)
-   if(x===null||x<=0)return ""
-   const value=fxMode==="paid"?Number(fxInput):Number(roundTo(x,digits(code)))*Number(fxInput)
-   return value>=0.005&&value<1e8?roundTo(value,2):""
- }
- function draw(){
-   $("expression").textContent=expr||"0"
-   $("expression").scrollLeft=$("expression").scrollWidth
-   $("fx").hidden=code===BASE
-   $("fxMode").textContent=fxMode==="paid"?(rows[s.i].type==="Income"?BASE+" received":BASE+" paid"):SYM+" per "+code
-   $("fxInput").placeholder=fxMode==="paid"?BASE+" amount":"Rate"
-   $("fxInput").value=fxInput
-   $("fxResult").textContent=fxMode==="rate"&&fxValue()?SYM+fxValue():""
-   $("calcError").textContent=""
- }
- function chooseCode(c){
-   if(code!==c){fxInput="";fxMode="paid";code=c}
-   $("currencies").hidden=true;$("keyboard").hidden=false
-   $("quick").replaceChildren()
-   for(let cur of new Set([BASE,BASE==="EUR"?"USD":"EUR",code])){
-     let b=btn("quick",symbol(cur),()=>chooseCode(cur),"",cur)
-     b.setAttribute("aria-pressed",String(cur===code))
-   }
-   draw();reveal()
- }
- function openCalc(){
-   panel("amount")
-   let r=rows[s.i];expr=r.amount;replace=true;code=r.currency
-   fxMode="paid";fxInput=r.gbp||""
-   chooseCode(code)
- }
- $("amount").onclick=()=>$("amount").getAttribute("aria-expanded")==="true"?closePicker():openCalc()
-
- // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
- function curList(box,current,pick,list){
-   const rn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"region"})}catch(e){return null}})(),cn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"currency"})}catch(e){return null}})()
-   const SPECIAL={EUR:"Euro",XAF:"Central Africa",XOF:"West Africa",XCD:"East Caribbean",XPF:"CFP Franc",BTC:"Bitcoin"}
-   const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
-   const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
-   const ACTIVE=new Set("AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL".split(" "))
-   const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)&&(ACTIVE.has(c)||c===current)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
-   box.innerHTML='<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
-   const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
-   const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
-   inp.oninput=draw;draw()
-   out.onclick=e=>{const b=e.target.closest("[data-c]");if(b)pick(b.dataset.c)}
-   setTimeout(()=>{const on=out.querySelector(".on");if(on)on.scrollIntoView({block:"center"})},30)
- }
- $("world").onclick=()=>{
-   let ov=document.getElementById("curPage")
-   if(!ov){ov=document.createElement("div");ov.id="curPage";document.body.appendChild(ov)}
-   ov.innerHTML='<header class="cl-bar"><button class="cl-back">‹ Back</button><h1>Currency Setting</h1><span></span></header><div class="cl-body"></div>'
-   const shut=()=>{ov.classList.remove("in");setTimeout(()=>ov.hidden=true,260)}
-   ov.querySelector(".cl-back").onclick=shut
-   curList(ov.querySelector(".cl-body"),code,c=>{shut();chooseCode(c)},codes)
-   ov.hidden=false;requestAnimationFrame(()=>ov.classList.add("in"))
- }
- $("fxMode").onclick=()=>{fxMode=fxMode==="rate"?"paid":"rate";fxInput="";draw();$("fxInput").focus()}
- $("fxInput").oninput=()=>{
-   fxInput=$("fxInput").value.trim().replace(",",".")
-   $("fxResult").textContent=fxMode==="rate"&&fxValue()?SYM+fxValue():""
-   $("calcError").textContent=""
- }
- function keyPress(k){
-   let err=msg=>{$("calcError").textContent=msg;reveal()}
-   if(k==="OK"||k==="="){
-     let value=compute(expr)
-     if(value===null)return err("Check the calculation. Division by zero is unavailable.")
-     if(k==="="){
-       if(value<0)return err("Use a positive amount.")
-       expr=roundTo(value,10).replace(/0+$/,"").replace(/\.$/,"")
-       replace=true;draw();return
-     }
-     let amount=roundTo(value,digits(code))
-     if(Number(amount)<=0||Number(amount)>=1e8)return err("Enter an amount from one minor unit to under 100 million.")
-     let gbp=code===BASE?"":fxValue()
-     if(code!==BASE&&!gbp)return err("Enter the "+BASE+" equivalent or tap ⇄ for a rate.")
-     let r=rows[s.i]
-     if(amount!==r.amount||code!==r.currency||gbp!==r.gbp){
-       Object.assign(r,{amount,currency:code,gbp});changed()
-     }
-     closePicker();refreshAmount();return
-   }
-   let old=expr
-   if(k==="C"){expr="";replace=false}
-   else if(k==="⌫"){expr=expr.slice(0,-1);replace=false}
-   else if(["+","−","×","÷"].includes(k)){
-     if(!expr)return
-     expr=expr.replace(/[+−×÷]$/,"")+k;replace=false
-   }else{
-     if(replace)expr=""
-     replace=false
-     let last=expr.split(/[+−×÷]/).pop()
-     if(k==="."&&last.includes("."))return
-     if(k==="."&&!last)expr+="0"
-     if(last==="0"&&k!==".")expr=expr.slice(0,-1)
-     expr+=k
-   }
-   if(expr.length>70){expr=old;return err("Tap = before adding more terms.")}
-   if(expr!==old&&fxMode==="paid")fxInput=""
-   draw()
- }
- for(let key of ["+","−","×","÷","7","8","9","=","4","5","6",".","1","2","3","⌫","C","0","00","OK"]){
-   btn("keys",key,()=>keyPress(key),key==="OK"?"confirm":"",key==="⌫"?"Delete last digit":key)
- }
- for(let k of ["note","description","tag"]){
-   $(k).onfocus=closePicker
-   $(k).oninput=()=>{rows[s.i][k]=$(k).value;changed()}
- }
- $("toggleTag").onclick=()=>{$("tagLine").hidden=false;$("toggleTag").hidden=true;$("tag").focus()}
- // Keep the original row IDs and TSV order, including when a date changes.
- function dayKey(x){
-   let d=x.date
-   return /^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d?d:""
- }
- function ordered(){
-   return rows.map((r,i)=>({i,day:dayKey(r)}))
-    .sort((a,b)=>a.day===b.day?a.i-b.i:a.day<b.day?1:-1)
-    .map(item=>item.i)
- }
- function dayTitle(d){
-   if(!d)return "Check date"
-   return new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"})
- }
- const history=[]
- let listOffset=0
- function openRow(i){
-   listOffset=(document.documentElement.classList.contains("sheet")?document.body.scrollTop:window.scrollY)||0
-   history.length=0
-   go(i)
- }
- function node(parent,tag,cls,text){
-   const e=document.createElement(tag)
-   e.className=cls;e.textContent=text;parent.append(e);return e
- }
- function sums(list){
-   let income=0,expense=0
-   for(const x of list)if(approved(x)){
-     if(x.type==="Income")income+=cents(x)
-     else expense+=cents(x)
-   }
-   return {income,expense,net:income-expense}
- }
- function drawList(){
-   const yes=rows.filter(approved),n=rows.filter(pending).length
-   const sum=sums(yes),hasIncome=rows.some(r=>r.type==="Income"&&r.status!=="Skipped")
-   $("inBox").hidden=!hasIncome
-   $("incTotal").textContent=money(sum.income)
-   $("expTotal").textContent=money(sum.expense)
-   $("total").textContent=money(sum.net)
-   $("total").setAttribute("aria-label","Approved net "+money(sum.net))
-   $("listTitle").textContent=s.sample?"Sample transactions":"Transactions"
-   $("counts").textContent=yes.length+" approved"+(n?" · "+n+" pending":"")
-   $("shareHint").textContent=""
-   $("items").replaceChildren()
-   const groups=new Map()
-   for(const j of ordered()){
-     const key=dayKey(rows[j])
-     if(!groups.has(key))groups.set(key,[])
-     groups.get(key).push(j)
-   }
-   let lastMonth=""
-   for(const [day,indices] of groups){
-     const dayRows=indices.map(i=>rows[i]),split=sums(dayRows)
-     const h=node($("items"),"h2","day","")
-     h.setAttribute("aria-label",dayTitle(day)+", approved "+money(split.income)+" income and "+money(split.expense)+" expenses")
-     if(day){
-       const d=new Date(day+"T12:00:00"),dow=d.getDay()
-       node(h,"b","dayNo",day.slice(-2))
-       node(h,"span","weekday d"+dow,["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dow])
-       const month=day.slice(0,7)
-       if(month!==lastMonth)node(h,"small","month",d.toLocaleDateString("en-GB",{month:"short",year:"numeric"}))
-       lastMonth=month
-     }else node(h,"span","invalid","Check date")
-     const figures=node(h,"span","figures","")
-     if(dayRows.some(r=>r.type==="Income"&&r.status!=="Skipped"))node(figures,"span","income",money(split.income))
-     if(dayRows.some(r=>r.type!=="Income"&&r.status!=="Skipped"))node(figures,"span","expense",money(split.expense))
-     for(const j of indices){
-       const x=rows[j],b=document.createElement("button")
-       const name=x.note.trim()||x.description.trim()||"Transaction "+(j+1)
-       const value=x.amount&&Number.isFinite(Number(x.amount))?(x.currency===BASE?money(cents(x)):formatAmount(x)):"—"
-       const equivalent=x.currency!==BASE&&x.gbp?money(cents(x)):""
-       const status=x.status==="Skipped"?"Excluded":x.status
-       b.className=status
-       b.setAttribute("aria-label",[name,x.type,value,equivalent,x.account,x.category,x.subcategory,status,"Tap to edit"].filter(Boolean).join(", "))
-       let cat=node(b,"span","cat","")
-       if(notInBackup(x).length)b.classList.add("nibRow")
-       node(cat,"span","",x.category||"Category")
-       if(x.subcategory)node(cat,"span","",x.subcategory)
-       let title=node(b,"span","merchant","")
-       node(title,"span","",name)
-       node(title,"small","",x.account||"Account")
-       let amount=node(b,"strong",x.type==="Income"?"income":"expense",value)
-       if(equivalent)node(amount,"small","",equivalent)
-       b.onclick=()=>openRow(j)
-       $("items").append(b)
-     }
-   }
-   $("all").hidden=!n||rows.length===1
-   $("reviewActions").hidden=!n
-   $("export").hidden=$("export").disabled=!!n||!yes.length
-   $("empty").hidden=n>0||yes.length>0
- }
- function go(i){
-   closePicker()
-   s.i=i
-   let r=rows[i]
-   const wasForm=!$("form").hidden, first=go.n===undefined; go.n=(go.n||0)+1
-   $("form").hidden=!r;$("summary").hidden=!!r
-   if(!first){const el=r?$("form"):$("summary"),c=r&&!wasForm?"a-push":!r&&wasForm?"a-pop":r?"a-next":"";el.classList.remove("a-push","a-pop","a-next");if(c){void el.offsetWidth;el.classList.add(c)}}
-   $("error").textContent=""
-   if(r){
-     displayType()
-     for(let k of ["note","description","tag"])$(k).value=r[k]
-     $("tagLine").hidden=!r.tag;$("toggleTag").hidden=!!r.tag
-     $("date").textContent=dateLabel(r.date);refreshAmount()
-     displayChoice()
-     $("why").hidden=!r.why;$("whyText").textContent=r.why?"💡 "+r.why:""
-     $("useRule").hidden=!r.suggest
-     if(r.suggest)$("useRule").textContent="Use "+r.suggest.category+(r.suggest.subcategory?" / "+r.suggest.subcategory:"")
-     $("prev").hidden=false
-     $("exclude").textContent=r.status==="Skipped"?"Keep excluded":"Exclude"
-     $("yes").textContent=r.status==="Skipped"?"Include & approve":rows.some((x,j)=>j!==i&&pending(x))?"Approve & next":"Approve"
-   }else drawList()
-   ;(document.documentElement.classList.contains("sheet")?document.body:window).scrollTo(0,r?0:listOffset);save()
- }
- function advance(accept){
-   const r=rows[s.i]
-   if(accept&&issue(r)){$("error").textContent=issue(r);return}
-   if(accept)r.amount=roundTo(Number(r.amount),digits(r.currency))
-   r.status=accept?"Approved":"Skipped"
-   const order=ordered(),cut=order.indexOf(s.i)+1
-   const next=order.slice(cut).concat(order.slice(0,cut)).find(i=>pending(rows[i]))
-   if(next!==undefined)history.push(s.i)
-   go(next===undefined?rows.length:next)
- }
- $("useRule").onclick=()=>{const r=rows[s.i];if(!r.suggest)return;r.category=r.suggest.category;r.subcategory=r.suggest.subcategory;delete r.suggest;$("useRule").hidden=true;displayChoice();changed()}
- $("yes").onclick=()=>advance(true)
- $("exclude").onclick=()=>advance(false)
- $("prev").onclick=()=>go(rows.length)
- $("batch").onclick=()=>go(rows.length)
- $("all").onclick=()=>{
-   let j=ordered().find(i=>pending(rows[i])&&issue(rows[i]))
-   if(j!==undefined){openRow(j);$("error").textContent=issue(rows[j]);return}
-   rows.forEach(x=>{if(pending(x)){x.amount=roundTo(Number(x.amount),digits(x.currency));x.status="Approved"}})
-   go(rows.length)
- }
- // Ask for a share once per tap. Keep the list visible on cancellation.
- let sharing=false,previousTime=0
- // Money Manager lists files in the folder's on-disk order, which on iPhone (APFS) is sorted by
- // crc32c(name as UTF-32) & 0x3FFFFF. Picking a 4-character tag whose hash is tiny puts the file at the top.
- const CRC=(()=>{const t=[];for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0x82F63B78:c>>>1;t.push(c>>>0)}return t})()
- function apfsHash(name){let c=0xFFFFFFFF;for(const ch of name){let cp=ch.codePointAt(0);for(let k=0;k<4;k++){c=CRC[(c^cp)&255]^(c>>>8);cp>>>=8}}return (c>>>0)&0x3FFFFF}
- function exportName(){
-   const t=Math.max(Date.now(),previousTime+1);previousTime=t
-   const d=new Date(t)
-   const stamp=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"_"+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())
-   const A="abcdefghijklmnopqrstuvwxyz0123456789"
-   let best="",bestH=1e9
-   for(let i=0;i<400000;i++){
-     const tag=A[(Math.random()*36)|0]+A[(Math.random()*36)|0]+A[(Math.random()*36)|0]+A[(Math.random()*36)|0]
-     const n="import-"+stamp+"-"+tag+".tsv",h=apfsHash(n)
-     if(h<bestH){bestH=h;best=n;if(h<48)break}
-   }
-   return best
- }
- window.finishSharing=message=>{
-   window.requestExport=""
-   sharing=false
-   $("summary").removeAttribute("inert")
-   $("export").disabled=false
-   $("export").textContent="Share to Money Manager"
-   $("shareHint").textContent=message||""
- }
- // A one-screen tip before iOS's share menu, until "Don't show again".
- $("export").onclick=()=>{
-   if(sharing||rows.some(pending)||!rows.some(approved))return
-   const invalid=rows.findIndex(x=>approved(x)&&issue(x))
-   if(invalid>=0){go(invalid);$("error").textContent=issue(rows[invalid]);return}
-   if(cfg.shareTip){$("tipWrap").hidden=false;return}
-   doShare()
- }
- $("tipGo").onclick=()=>{
-   $("tipWrap").hidden=true
-   doShare()
- }
- $("tipWrap").onclick=e=>{if(e.target.id==="tipWrap")$("tipWrap").hidden=true}
- async function doShare(){
-   sharing=true
-   window.exportName=exportName()
-   $("summary").setAttribute("inert","")
-   $("export").disabled=true
-   $("export").textContent="Opening share sheet…"
-   $("shareHint").textContent=""
-   if(typeof navigator!=="undefined"&&navigator.share&&navigator.canShare&&typeof File==="function"){
-     try{
-       const data=makeFile(rows.filter(approved),BASE)
-       const transfer={files:[new File([data],classic?"import.tsv":window.exportName,{type:"text/tab-separated-values"})]}
-       if(navigator.canShare(transfer)){
-         await navigator.share(transfer)
-         window.requestExport="archive"
-         return
-       }
-     }catch(e){
-       if(e.name==="AbortError"){window.finishSharing("");return}
-     }
-   }
-   window.requestExport="export"
- }
- // New batches start at the newest date. Existing drafts reopen in place.
- const initial=s.newReview?rows.length:Math.min(s.i,rows.length)
- delete s.newReview
- go(initial)
+  const $ = id => document.getElementById(id),
+    rows = s.rows
+  const accounts = cfg.accounts,
+    cats = cfg.expense,
+    incomeCats = cfg.income,
+    BASE = cfg.base,
+    SYM = cfg.symbol
+  const SYMBOLS = {
+    GBP: "£",
+    EUR: "€",
+    USD: "$",
+    INR: "₹",
+    JPY: "¥",
+    AUD: "A$",
+    CAD: "C$",
+    SGD: "S$",
+    HKD: "HK$",
+    NZD: "NZ$",
+    KRW: "₩",
+    CNY: "¥",
+    ZAR: "R"
+  }
+  for (let r of rows) {
+    if (!r.type) r.type = "Expense"
+    if (r.note == null) {
+      r.note = r.description || ""
+      r.description = ""
+    }
+    r.tag = r.tag || ""
+    r.gbp = r.gbp || ""
+    r.currency = r.currency || BASE
+  }
+  const money = pence => (pence < 0 ? "−" : "") + SYM + (Math.abs(pence) / 100).toFixed(2)
+  const cents = r => Math.round(Number(r.currency === BASE ? r.amount : r.gbp) * 100)
+  const choicesFor = r => (r.type === "Income" ? incomeCats : cats)
+  const subs = (c, r = rows[s.i]) => (Object.keys(choicesFor(r)).includes(c) ? choicesFor(r)[c] : [])
+  const pending = r => r.status === "Pending",
+    approved = r => r.status === "Approved"
+  const save = () => {
+    window.snapshot = JSON.stringify(s)
+  }
+  const dateLabel = d => {
+    if (!d || isNaN(Date.parse(d))) return "Select date"
+    let [y, m, day] = d.split("-")
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(d).getUTCDay()] + ", " + m + "/" + day + "/" + y
+  }
+  function issue(r) {
+    if (
+      !/^\d{4}-\d\d-\d\d$/.test(r.date) ||
+      isNaN(Date.parse(r.date)) ||
+      new Date(r.date).toISOString().slice(0, 10) !== r.date
+    )
+      return "Choose a valid date."
+    if (!codes.includes(r.currency)) return "Select a supported currency."
+    if (
+      !/^\d{1,8}(\.\d{1,4})?$/.test(r.amount) ||
+      Number(r.amount) <= 0 ||
+      Number(roundTo(Number(r.amount), digits(r.currency))) !== Number(r.amount)
+    )
+      return "Check the amount and currency precision."
+    if (r.currency !== BASE && (!/^\d{1,8}(\.\d{1,2})?$/.test(r.gbp) || Number(r.gbp) <= 0))
+      return "Tap Amount and enter the " + BASE + " equivalent."
+    if (!["Income", "Expense"].includes(r.type)) return "Choose Income or Expense."
+    if (!Object.keys(choicesFor(r)).includes(r.category)) return "Choose a category."
+    if (subs(r.category, r).length ? !subs(r.category, r).includes(r.subcategory) : !!r.subcategory)
+      return "Choose the category again to set its subcategory."
+    if (!accounts.includes(r.account)) return "Choose an account."
+    if (!r.note.trim() || /[\t\r\n]/.test(r.note)) return "Enter a single-line note."
+    return ""
+  }
+  function closePicker() {
+    $("calendar").hidden = $("today").hidden = $("calc").hidden = $("world").hidden = true
+    $("grid").hidden = false
+    $("picker").hidden = true
+    $("form").classList.remove("picking")
+    for (let k of ["category", "account", "amount", "date"]) $(k).setAttribute("aria-expanded", "false")
+  }
+  function changed() {
+    // An excluded item stays out of bulk approval, even while being edited.
+    if (rows[s.i].status !== "Skipped") rows[s.i].status = "Pending"
+    $("error").textContent = ""
+    save()
+  }
+  function displayType() {
+    const r = rows[s.i]
+    $("form").setAttribute("data-kind", r.type)
+    for (const kind of ["Income", "Expense"]) $(kind).setAttribute("aria-pressed", String(kind === r.type))
+    $("position").textContent =
+      (r.type === "Unknown" ? "Transaction" : r.type) +
+      (rows.length > 1 ? "  " + (ordered().indexOf(s.i) + 1) + "/" + rows.length : "")
+  }
+  for (const kind of ["Income", "Expense"])
+    $(kind).onclick = () => {
+      closePicker()
+      const r = rows[s.i]
+      if (r.type === kind) return
+      r.type = kind
+      if (!Object.keys(choicesFor(r)).includes(r.category)) r.category = ""
+      r.subcategory = ""
+      displayType()
+      displayChoice()
+      changed()
+      if (!r.category) picker("category")
+    }
+  const UNV = cfg.unv || { acc: [], cat: [] }
+  function notInBackup(x) {
+    const out = []
+    if (x.account && UNV.acc.includes(x.account)) out.push(x.account)
+    const t = x.type === "Income" ? "Income" : "Expense"
+    if (x.category && UNV.cat.includes(t + "|" + x.category)) out.push(x.category)
+    if (x.subcategory && UNV.cat.includes(t + "|" + x.category + "|" + x.subcategory)) out.push(x.subcategory)
+    return out
+  }
+  function updNib() {
+    const e = document.getElementById("nib")
+    if (!e || !rows[s.i]) return
+    const l = notInBackup(rows[s.i])
+    e.hidden = !l.length
+    e.textContent = l.length
+      ? "⚠ Not in your last backup: " + l.join(", ") + ". Check it's in Money Manager, or the import will fail."
+      : ""
+  }
+  function displayChoice() {
+    setTimeout(updNib, 0)
+    let r = rows[s.i]
+    $("category").textContent = [r.category, r.subcategory].filter(Boolean).join(" / ") || "Select category"
+    $("account").textContent = r.account || "Select account"
+    $("category").classList.toggle("empty", !r.category)
+    $("account").classList.toggle("empty", !r.account)
+  }
+  function picker(key, parent) {
+    document.activeElement.blur()
+    let r = rows[s.i],
+      account = key === "account"
+    let choices = account ? accounts : parent ? subs(parent) : Object.keys(choicesFor(r))
+    let selected = account ? r.account : parent ? (r.category === parent ? r.subcategory : "") : r.category
+    closePicker()
+    $(key).setAttribute("aria-expanded", "true")
+    $("picker").hidden = false
+    $("form").classList.add("picking")
+    $("pickerTitle").textContent = account ? "Account" : parent || "Category"
+    $("back").hidden = !parent
+    $("grid").replaceChildren()
+    for (let name of choices) {
+      let b = document.createElement("button")
+      b.textContent = name
+      b.setAttribute("aria-pressed", String(name === selected))
+      b.onclick = () => {
+        if (!account && !parent && subs(name).length) {
+          picker(key, name)
+          return
+        }
+        let cat = parent || name,
+          sub = parent ? name : ""
+        if (account) {
+          if (r.account !== name) {
+            r.account = name
+            changed()
+          }
+        } else if (r.category !== cat || r.subcategory !== sub) {
+          r.category = cat
+          r.subcategory = sub
+          changed()
+        }
+        closePicker()
+        displayChoice()
+      }
+      $("grid").append(b)
+    }
+    $("grid").scrollTop = 0
+    $("picker").scrollIntoView({ block: "nearest" })
+  }
+  for (let k of ["account", "category"]) {
+    $(k).onclick = () => ($(k).getAttribute("aria-expanded") === "true" ? closePicker() : picker(k))
+  }
+  $("back").onclick = () => picker("category")
+  $("close").onclick = closePicker
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closePicker()
+  })
+  const pad = n => String(n).padStart(2, "0")
+  const iso = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-")
+  const now = () => new Date()
+  function btn(parent, label, fn, cls = "", aria = "") {
+    const b = document.createElement("button")
+    b.className = cls
+    b.textContent = label
+    b.onclick = fn
+    if (aria) b.setAttribute("aria-label", aria)
+    $(parent).append(b)
+    return b
+  }
+  function panel(name) {
+    document.activeElement.blur()
+    closePicker()
+    $(name).setAttribute("aria-expanded", "true")
+    $("form").classList.add("picking")
+    $("picker").hidden = false
+    $("pickerTitle").textContent = name === "date" ? "Date" : "Amount"
+    $("grid").hidden = true
+    $("back").hidden = true
+    $("calendar").hidden = $("today").hidden = name !== "date"
+    $("calc").hidden = $("world").hidden = name !== "amount"
+    $("error").textContent = ""
+  }
+  function reveal() {
+    $("picker").scrollIntoView({ block: "nearest" })
+  }
+  let month
+  function selectDate(d) {
+    let r = rows[s.i],
+      v = iso(d)
+    if (r.date !== v) {
+      r.date = v
+      changed()
+    }
+    $("date").textContent = dateLabel(v)
+    closePicker()
+    displayType()
+  }
+  function showMonth() {
+    let y = month.getFullYear(),
+      m = month.getMonth()
+    $("month").textContent =
+      ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m] + " " + y
+    $("days").replaceChildren()
+    for (let j = 0; j < 42; j++) {
+      let d = new Date(y, m, j + 1 - month.getDay(), 12),
+        v = iso(d)
+      let b = btn("days", String(d.getDate()), () => selectDate(d), d.getMonth() !== m ? "other" : "", dateLabel(v))
+      b.setAttribute("aria-pressed", String(v === rows[s.i].date))
+      if (v === iso(now())) b.setAttribute("aria-current", "date")
+    }
+    reveal()
+  }
+  $("date").onclick = () => {
+    if ($("date").getAttribute("aria-expanded") === "true") {
+      closePicker()
+      return
+    }
+    panel("date")
+    let d = new Date(rows[s.i].date + "T12:00:00")
+    if (isNaN(d)) d = now()
+    month = new Date(d.getFullYear(), d.getMonth(), 1, 12)
+    showMonth()
+  }
+  for (let [k, v] of [
+    ["earlier", -1],
+    ["later", 1]
+  ]) {
+    $(k).onclick = () => {
+      month.setMonth(month.getMonth() + v)
+      showMonth()
+    }
+  }
+  $("today").onclick = () => selectDate(now())
+  $("keys").replaceChildren()
+  const common = [
+    "GBP",
+    "EUR",
+    "USD",
+    "INR",
+    "AED",
+    "EGP",
+    "SAR",
+    "TRY",
+    "CHF",
+    "CAD",
+    "AUD",
+    "JPY",
+    "CNY",
+    "SGD",
+    "HKD",
+    "THB",
+    "QAR",
+    "KWD",
+    "BHD",
+    "OMR",
+    "ZAR",
+    "NZD",
+    "SEK",
+    "NOK",
+    "DKK",
+    "PLN",
+    "CZK",
+    "HUF",
+    "IDR",
+    "MYR",
+    "PKR",
+    "BRL",
+    "MXN",
+    "KRW"
+  ]
+  let codes = [...new Set([BASE, ...common])]
+  try {
+    codes = [...new Set([BASE, ...common, ...Intl.supportedValuesOf("currency")])]
+  } catch (e) {}
+  const digits = c => {
+    try {
+      return new Intl.NumberFormat("en", {
+        style: "currency",
+        currency: c,
+        currencyDisplay: "narrowSymbol"
+      }).resolvedOptions().maximumFractionDigits
+    } catch (e) {
+      return 2
+    }
+  }
+  const symbol = c => (c === BASE ? SYM.trim() : SYMBOLS[c] || c)
+  const formatAmount = r => symbol(r.currency) + " " + (r.amount || "0.00")
+  function refreshAmount() {
+    let r = rows[s.i]
+    $("amount").textContent = formatAmount(r)
+    $("amount").classList.toggle("empty", !r.amount)
+    if (r.currency !== BASE) $("amount").textContent += "   ·   " + (r.gbp ? money(cents(r)) : "Set " + BASE + " value")
+  }
+// Export guide carousel: swipeable steps with dots, auto-advancing every 3 s until touched.
+function initEx(root) {
+  const tr = root.querySelector(".exTrack"),
+    figs = [...tr.children],
+    dots = [...root.querySelectorAll(".exDots i")]
+  let cur = 0,
+    held = false
+  const cap = root.querySelector(".exCap")
+  const mark = i => {
+    cur = i
+    figs.forEach((f, j) => f.classList.toggle("on", j === i))
+    dots.forEach((d, j) => d.classList.toggle("on", j === i))
+    if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML
+  }
+  const go = i => {
+    const f = figs[i]
+    tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" })
+  }
+  tr.addEventListener(
+    "scroll",
+    () => {
+      const mid = tr.scrollLeft + tr.clientWidth / 2
+      let b = 0,
+        bd = 1e9
+      figs.forEach((f, j) => {
+        const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid)
+        if (d < bd) {
+          bd = d
+          b = j
+        }
+      })
+      if (b !== cur) mark(b)
+    },
+    { passive: true }
+  )
+  tr.addEventListener(
+    "touchstart",
+    () => {
+      held = true
+    },
+    { passive: true }
+  )
+  dots.forEach(
+    (d, j) =>
+      (d.onclick = () => {
+        held = true
+        go(j)
+      })
+  )
+  figs.forEach(
+    (f, j) =>
+      (f.onclick = () => {
+        held = true
+        go(j)
+      })
+  )
+  const fit = () =>
+    root.querySelectorAll(".exScr").forEach(x => {
+      if (x.clientWidth) x.style.setProperty("--k", x.clientWidth / 390)
+    })
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(tr)
+  fit()
+  mark(0)
+  setInterval(() => {
+    if (!held && root.offsetParent) go((cur + 1) % figs.length)
+  }, 3000)
 }
-const REVIEW_HTML=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{touch-action:manipulation}#upright{display:none}
-@media (orientation:landscape) and (max-height:540px){
-#upright{display:flex;position:fixed;inset:0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#fff);color:var(--ink,#111);font:17px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;text-align:center}
-#upright small{color:var(--muted,#888);font-size:14px}
-#upright svg{color:var(--accent,#ff573d);animation:uprightTurn 1.8s ease-in-out infinite}
-html,body{overflow:hidden!important}}
-@keyframes uprightTurn{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
-</style>
-<title>Expense Review</title>
-<style>
-:root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed}
-@media(prefers-color-scheme:dark){:root{--bg:#111;--ink:#fafafa;--muted:#aaa;--line:#383838;--strip:#1b1b1d;--accent:#ff755d;--link:#ff8c77;--tint:#371f1b}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-[hidden]{display:none!important}
-body{margin:0 auto;max-width:560px;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-button,input{appearance:none;-webkit-appearance:none;font:inherit;background:transparent;color:inherit;min-width:0;margin:0;padding:0;border:0;border-radius:0}
-button{cursor:pointer;touch-action:manipulation;min-height:44px}
-button:active{opacity:.6}button:disabled{opacity:.4}
-header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;height:48px}
-header button{justify-self:start}header small{justify-self:end}
-h1{font-size:17px;font-weight:600;margin:0}
-small,.row>span:first-child{font-size:14px;color:var(--muted)}
-.chevron:before{content:"";display:inline-block;width:11px;height:11px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg);margin-right:3px}
-.fields{padding:6px 18px 0 16px}
-.row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;min-height:48px;width:100%;text-align:left}
-.field{display:flex;align-items:center;min-height:48px;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:8px 7px;position:relative;overflow-wrap:anywhere;font-size:16px}
-.field:focus-within,.field[aria-expanded=true]{border-color:var(--accent);box-shadow:0 1px 0 var(--accent);outline:none}
-.field input{outline:0;width:100%;height:30px;line-height:1.4}
-#date,#amount{font-variant-numeric:tabular-nums}
-#extra{border-top:10px solid var(--strip);margin:20px 0 0;padding:10px 16px 0}
-.picking #extra{display:none}
-#toggleTag{font-size:13px;color:var(--muted);background:var(--strip);border-radius:18px;margin:5px 0;min-height:32px;padding:0 12px}
-#description{display:block;width:100%;background:transparent;border:0;outline:none;color:inherit;border-bottom:1px solid var(--line);font:inherit;line-height:1.4;resize:vertical;padding:10px 4px;box-sizing:border-box}
-#description:focus{border-color:var(--accent)}
-#today,#world{margin-left:auto;min-width:48px;display:grid;place-items:center}
-#today:not([hidden])~#close,#world:not([hidden])~#close{margin-left:0}
-#calendar,#calc{background:var(--bg)}
-.monthbar,.currencyBar,#fx{display:flex;align-items:center;justify-content:space-between}
-.monthbar button{width:62px;font-size:26px;font-weight:300}
-.monthbar{font-size:15px}
-.week,#days,#keys,#currencies{display:grid;text-align:center}
-.week,#days{grid-template-columns:repeat(7,1fr)}
-.week{font-size:12px;background:var(--strip);line-height:22px;color:var(--muted)}
-#days button,#keys button,#currencies button{border:solid var(--line);border-width:0 1px 1px 0;font-variant-numeric:tabular-nums}
-#days button{min-height:clamp(38px,5.7vh,52px);font-size:15px}
-#days button:nth-child(7n+1),.week span:first-child{color:#ff5545}
-#days button:nth-child(7n),.week span:last-child{color:#418bff}
-#days button.other{color:var(--muted);background:var(--strip)}
-#days button[aria-current=date]{font-weight:700;box-shadow:inset 0 0 0 1px #68759b}
-#days button[aria-pressed=true],#currencies button[aria-pressed=true]{color:#fff;background:#3f4670}
-.currencyBar{background:#40476e;color:#fff}
-#quick{display:flex}#quick button{min-width:49px;padding:0 6px;font-size:14px}
-#quick button[aria-pressed=true]{background:#21284b}
-#expression{font-size:18px;overflow-x:auto;white-space:nowrap;padding:0 12px;text-align:right;font-variant-numeric:tabular-nums}
-#keys{grid-template-columns:repeat(4,1fr)}
-#keys button{min-height:clamp(42px,6.7vh,58px);font-size:20px}
-#keys button:nth-child(-n+4),#keys button:nth-child(17),#keys button:nth-child(19){background:var(--strip)}
-#keys button.confirm{color:white;background:#fa624d;font-size:16px}
-#keys button:active,#days button:active{background:var(--tint);color:var(--link)}
-#currencies{grid-template-columns:repeat(4,1fr);max-height:290px;overflow-y:auto}
-#fx{padding:0 12px;gap:8px}
-#fxMode{color:var(--link);font-size:14px;white-space:nowrap}
-#fxMode:after{content:" ⇄"}
-#fxInput{width:100%;text-align:right;flex:1;min-height:42px}
-#calcError:not(:empty){font-size:13px;color:var(--link);padding:6px 12px}
-.empty,input::placeholder{color:var(--muted)}
-#actions{padding:20px 16px 0}
-.primary{background:#ed5039;color:white;border-radius:6px;font-weight:600;width:100%;height:46px}
-footer{display:flex;justify-content:space-between;color:var(--link)}
-#error{font-size:14px;color:var(--link);margin:0 0 12px}#error:empty{display:none}
-.picking #actions{display:none}
-#picker{border-top:12px solid var(--strip);margin-top:22px;background:var(--strip)}
-.toolbar{height:44px;background:#000;color:#fff;display:flex;align-items:center;padding-left:16px}
-#close{font-size:29px;margin-left:auto;width:54px;font-weight:300}
-#back{width:32px;text-align:left}
-#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--bg)}
-#grid button{font-size:clamp(12px,3.5vw,15px);line-height:1.2;min-height:clamp(48px,7vh,59px);border:solid var(--line);border-width:0 1px 1px 0;padding:6px 4px;overflow-wrap:anywhere}
-#grid button:nth-child(3n){border-right:0}
-#grid button[aria-pressed=true]{color:var(--link);background:var(--tint);font-weight:600}
-#prev{grid-column:1;grid-row:1;justify-self:start}
-#position{grid-column:2;grid-row:1;font-variant-numeric:tabular-nums}
-#batch{grid-column:3;grid-row:1;justify-self:end;display:flex;align-items:center;gap:6px;min-width:48px;justify-content:flex-end}
-#prev,#batch{font-size:15px;color:var(--link)}
-#prev:before{height:9px;width:9px}
-#decisions{display:grid;grid-template-columns:minmax(98px,36%) 1fr;gap:10px}
-#exclude{border:1px solid var(--line);border-radius:6px;color:var(--ink);font-size:15px;padding:0 5px}
-#yes{font-size:16px;background:#d64630}
-:root{--in:#167bd9;--out:#ed593f;--text:#484848;--sub:#808080}
-@media(prefers-color-scheme:dark){:root{--in:#6fb7ff;--out:#ff866e;--text:#f2f2f2;--sub:#afb0b6}}
-.types{display:flex;gap:7px;margin:8px 15px 4px}
-.types button{flex:1;font-size:15px;min-height:35px;border:1px solid var(--line);background:var(--strip);border-radius:6px;color:var(--muted)}
-#form[data-kind="Income"]{--accent:var(--in);--link:var(--in);--tint:rgba(50,140,250,.12)}
-#form[data-kind="Income"] #yes{background:#1675cc}
-.types button[aria-pressed=true]{color:var(--accent);background:var(--bg);border-color:var(--accent)}
-#summary header{display:flex;justify-content:space-between;flex-wrap:wrap;height:auto;min-height:48px;padding-block:6px;gap:2px 6px}
-@media(max-width:365px){#summary header{padding-inline:10px}#listTitle{font-size:15px}#position{font-size:15px}}
-.totals{display:flex;padding:7px 8px 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--text);font-size:14px;text-align:center}
-.totals>div{flex:1;min-width:0}
-.totals strong{display:block;font-size:16px;font-weight:500;margin-top:4px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.income{color:var(--in)}.expense{color:var(--out)}
-.day{display:flex;align-items:center;gap:6px;margin:0;padding:7px 15px;line-height:1.15;font-size:14px;font-weight:400;border-bottom:1px solid var(--line)}
-.day:not(:first-child){border-top:9px solid var(--strip)}
-.dayNo{font-size:21px;letter-spacing:-.5px}
-.weekday{font-size:11px;color:#fff;background:#8a8a8a;padding:2px 5px;border-radius:3px}
-.d0{background:#ff776b}.d6{background:#529cf2}
-.month{font-size:12px;white-space:nowrap}
-.figures{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px clamp(10px,6vw,32px);min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#items button{width:100%;display:grid;grid-template-columns:20% minmax(0,1fr) fit-content(35%);align-items:center;text-align:left;column-gap:9px;min-height:52px;padding:7px 15px;line-height:1.27;color:var(--text)}
-#items button:active{background:var(--strip)}
-.cat,.merchant{display:block;min-width:0}
-.cat span,.merchant small,#items strong small{display:block;font-size:12px;font-weight:400;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cat span+span,.merchant small,#items strong small{margin-top:3px}
-.merchant>span{display:block;font-weight:550;font-size:15px;overflow-wrap:anywhere;letter-spacing:-.18px}
-#items strong{font-size:15px;font-weight:500;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#items .Pending{opacity:.47;font-style:italic}
-#items .Excluded{opacity:.68}
-#items .Excluded .cat,#items .Excluded .merchant,#items .Excluded strong{text-decoration:line-through;text-decoration-thickness:1.3px;color:var(--muted)}
-#items .Excluded span span,#items .Excluded small{text-decoration:line-through}
-@media(max-width:355px){#items button{padding:7px 10px;column-gap:7px}.day{padding:7px 10px}.merchant>span,#items strong,.totals strong{font-size:14px}.cat span,.merchant small{font-size:11px}.figures{font-size:13px}}
-#reviewActions{padding:6px 16px;align-items:center}
-#reviewActions button{font-size:15px}
-#next{font-weight:600}
-#all{color:var(--muted)}
-#bottom{padding:0 16px 12px}
-#why{margin:10px 16px 0;font-size:13px;line-height:1.35;background:rgba(50,140,250,.1);color:var(--in);border-radius:8px;padding:8px 10px}
-#useRule{display:block;margin-top:6px;min-height:32px;padding:0 10px;border:1px solid currentColor;border-radius:6px;font-size:13px}
-.picking #why{display:none}
+  setTimeout(() => document.querySelectorAll(".ex").forEach(initEx), 0)
+  function roundTo(x, dp) {
+    let scale = 10 ** dp
+    return (Math.round((x + Number.EPSILON * Math.max(1, Math.abs(x))) * scale) / scale).toFixed(dp)
+  }
+  // Show amounts the way Money Manager does: £23 -> 23.00
+  for (const r of rows) {
+    const fix = (v, c) => {
+      const t = String(v == null ? "" : v)
+        .trim()
+        .replace(/,/g, "")
+      return /^-?\d+(\.\d+)?$/.test(t) ? roundTo(Number(t), digits(c)) : v
+    }
+    r.amount = fix(r.amount, r.currency)
+    if (r.gbp) r.gbp = fix(r.gbp, BASE)
+  }
+  // Standard operator precedence. No code evaluation.
+  function compute(expr) {
+    if (!/^\d+(?:\.\d*)?(?:[+−×÷]\d+(?:\.\d*)?)*$/.test(expr)) return null
+    let parts = expr.split(/([+−×÷])/),
+      total = 0,
+      term = Number(parts[0])
+    for (let i = 1; i < parts.length; i += 2) {
+      let op = parts[i],
+        v = Number(parts[i + 1])
+      if (op === "×") term *= v
+      if (op === "÷") {
+        if (!v) return null
+        term /= v
+      }
+      if (op === "+" || op === "−") {
+        total += term
+        term = op === "+" ? v : -v
+      }
+    }
+    let result = total + term
+    return Number.isFinite(result) && Math.abs(result) < 1e12 ? result : null
+  }
+  let code, expr, replace, fxMode, fxInput
+  function fxValue() {
+    if (!/^\d{1,8}(\.\d{1,10})?$/.test(fxInput) || Number(fxInput) <= 0) return ""
+    if (fxMode === "paid" && !/^\d+(\.\d{1,2})?$/.test(fxInput)) return ""
+    const x = compute(expr)
+    if (x === null || x <= 0) return ""
+    const value = fxMode === "paid" ? Number(fxInput) : Number(roundTo(x, digits(code))) * Number(fxInput)
+    return value >= 0.005 && value < 1e8 ? roundTo(value, 2) : ""
+  }
+  function draw() {
+    $("expression").textContent = expr || "0"
+    $("expression").scrollLeft = $("expression").scrollWidth
+    $("fx").hidden = code === BASE
+    $("fxMode").textContent =
+      fxMode === "paid" ? (rows[s.i].type === "Income" ? BASE + " received" : BASE + " paid") : SYM + " per " + code
+    $("fxInput").placeholder = fxMode === "paid" ? BASE + " amount" : "Rate"
+    $("fxInput").value = fxInput
+    $("fxResult").textContent = fxMode === "rate" && fxValue() ? SYM + fxValue() : ""
+    $("calcError").textContent = ""
+  }
+  function chooseCode(c) {
+    if (code !== c) {
+      fxInput = ""
+      fxMode = "paid"
+      code = c
+    }
+    $("currencies").hidden = true
+    $("keyboard").hidden = false
+    $("quick").replaceChildren()
+    for (let cur of new Set([BASE, BASE === "EUR" ? "USD" : "EUR", code])) {
+      let b = btn("quick", symbol(cur), () => chooseCode(cur), "", cur)
+      b.setAttribute("aria-pressed", String(cur === code))
+    }
+    draw()
+    reveal()
+  }
+  function openCalc() {
+    panel("amount")
+    let r = rows[s.i]
+    expr = r.amount
+    replace = true
+    code = r.currency
+    fxMode = "paid"
+    fxInput = r.gbp || ""
+    chooseCode(code)
+  }
+  $("amount").onclick = () => ($("amount").getAttribute("aria-expanded") === "true" ? closePicker() : openCalc())
 
-#counts{font-size:12px}
-#total{font-size:19px}
-#empty,#shareHint{margin:8px 0;color:var(--muted);font-size:14px;text-align:center}
-#shareHint:empty{display:none}
-#tipWrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:30;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-#tip{width:100%;max-width:520px;margin:0 auto;background:var(--bg,#fff);border-radius:20px;padding:18px 18px 12px;box-shadow:0 20px 40px -16px rgba(0,0,0,.4)}
-.tipTitle{display:block;font-size:18px;text-align:center;margin-bottom:12px}
-.mock{border-radius:14px;background:#f2f2f7;padding:10px;color:#111}
-.mockFile{display:flex;gap:10px;align-items:center;background:#fff;border-radius:10px;padding:8px 10px;font-size:14px}
-.mockFile small{display:block;color:#8e8e93;font-size:12px}
-.mockDoc{width:26px;height:32px;border-radius:4px;background:#e5e5ea;border:1px solid #d1d1d6}
-.mockApps{display:flex;justify-content:space-around;padding:12px 0 4px;font-size:11px;text-align:center}
-.mockApps span{display:flex;flex-direction:column;align-items:center;gap:5px;width:64px;color:#3c3c43}
-.mockApps i{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-style:normal;font-weight:700;color:#fff;font-size:13px}
-.a1{background:linear-gradient(#5ac8fa,#007aff)}.a2{background:linear-gradient(#5be36f,#28c840)}.a3{background:#ff573d}.a4{background:#d1d1d6;color:#555!important}
-.mockApps .hl{color:#ff573d;font-weight:600}
-.mockApps .hl i{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff573d;animation:tipPulse 1.4s ease-in-out infinite}
-#tip{max-height:calc(100vh - 20px);overflow:auto}
-html:has(#tipWrap:not([hidden])){background:#a6a6a6}
-@media(prefers-color-scheme:dark){html:has(#tipWrap:not([hidden])){background:#0b0b0b}}
-.g-scrim:not([hidden]),#tipWrap:not([hidden]){animation:scrimIn .25s ease-out}
-.g-scrim:not([hidden])>.g-sheet,#tipWrap:not([hidden])>#tip{animation:sheetUp .38s cubic-bezier(.22,1.12,.36,1)}
-@keyframes scrimIn{from{background:rgba(0,0,0,0)}}
-@keyframes sheetUp{from{transform:translateY(110%)}to{transform:none}}
-button{transition:transform .18s cubic-bezier(.3,.7,.4,1.3),background-color .2s,opacity .2s}
-button:active{transform:scale(.97)}
-.g-row:active,button.g-row:active{transform:none;background:var(--strip)}
-details>summary{transition:background-color .2s}
-details[open]>*:not(summary){animation:foldIn .28s ease-out}
-@keyframes foldIn{from{opacity:0;transform:translateY(-6px)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
+// Money Manager-style currency picker: search box, A-Z headers, current one ticked.
+function curList(box, current, pick, list) {
+  const rn = (() => {
+      try {
+        return new Intl.DisplayNames(["en"], { type: "region" })
+      } catch (e) {
+        return null
+      }
+    })(),
+    cn = (() => {
+      try {
+        return new Intl.DisplayNames(["en"], { type: "currency" })
+      } catch (e) {
+        return null
+      }
+    })()
+  const SPECIAL = {
+    EUR: "Euro",
+    XAF: "Central Africa",
+    XOF: "West Africa",
+    XCD: "East Caribbean",
+    XPF: "CFP Franc",
+    BTC: "Bitcoin"
+  }
+  const nameOf = c => {
+    if (SPECIAL[c]) return SPECIAL[c]
+    let n = ""
+    try {
+      n = rn && rn.of(c.slice(0, 2))
+    } catch (e) {}
+    if (!n || n === c.slice(0, 2)) {
+      try {
+        n = cn && cn.of(c)
+      } catch (e) {}
+    }
+    return n || c
+  }
+  const symOf = c => {
+    try {
+      const p = new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "narrowSymbol" })
+        .formatToParts(1)
+        .find(x => x.type === "currency")
+      return p ? p.value : c
+    } catch (e) {
+      return c
+    }
+  }
+  const ACTIVE = new Set(
+    "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL".split(
+      " "
+    )
+  )
+  const all = [...new Set(list)]
+    .filter(c => /^[A-Z]{3}$/.test(c) && (ACTIVE.has(c) || c === current))
+    .sort()
+    .map(c => ({ c, label: c + " - " + nameOf(c) + " (" + symOf(c) + ")" }))
+  box.innerHTML =
+    '<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
+  const inp = box.querySelector("input"),
+    out = box.querySelector(".cl-list")
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase()
+    let html = "",
+      last = ""
+    for (const x of all) {
+      if (q && !x.label.toLowerCase().includes(q)) continue
+      if (x.c[0] !== last) {
+        last = x.c[0]
+        html += '<div class="cl-head">' + last + "</div>"
+      }
+      html +=
+        '<button class="cl-row' +
+        (x.c === current ? " on" : "") +
+        '" data-c="' +
+        x.c +
+        '">' +
+        x.label.replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+        "</button>"
+    }
+    out.innerHTML = html || '<div class="cl-empty">No matches</div>'
+  }
+  inp.oninput = draw
+  draw()
+  out.onclick = e => {
+    const b = e.target.closest("[data-c]")
+    if (b) pick(b.dataset.c)
+  }
+  setTimeout(() => {
+    const on = out.querySelector(".on")
+    if (on) on.scrollIntoView({ block: "center" })
+  }, 30)
+}
+  $("world").onclick = () => {
+    let ov = document.getElementById("curPage")
+    if (!ov) {
+      ov = document.createElement("div")
+      ov.id = "curPage"
+      document.body.appendChild(ov)
+    }
+    ov.innerHTML =
+      '<header class="cl-bar"><button class="cl-back">‹ Back</button><h1>Currency Setting</h1><span></span></header><div class="cl-body"></div>'
+    const shut = () => {
+      ov.classList.remove("in")
+      setTimeout(() => (ov.hidden = true), 260)
+    }
+    ov.querySelector(".cl-back").onclick = shut
+    curList(
+      ov.querySelector(".cl-body"),
+      code,
+      c => {
+        shut()
+        chooseCode(c)
+      },
+      codes
+    )
+    ov.hidden = false
+    requestAnimationFrame(() => ov.classList.add("in"))
+  }
+  $("fxMode").onclick = () => {
+    fxMode = fxMode === "rate" ? "paid" : "rate"
+    fxInput = ""
+    draw()
+    $("fxInput").focus()
+  }
+  $("fxInput").oninput = () => {
+    fxInput = $("fxInput").value.trim().replace(",", ".")
+    $("fxResult").textContent = fxMode === "rate" && fxValue() ? SYM + fxValue() : ""
+    $("calcError").textContent = ""
+  }
+  function keyPress(k) {
+    let err = msg => {
+      $("calcError").textContent = msg
+      reveal()
+    }
+    if (k === "OK" || k === "=") {
+      let value = compute(expr)
+      if (value === null) return err("Check the calculation. Division by zero is unavailable.")
+      if (k === "=") {
+        if (value < 0) return err("Use a positive amount.")
+        expr = roundTo(value, 10).replace(/0+$/, "").replace(/\.$/, "")
+        replace = true
+        draw()
+        return
+      }
+      let amount = roundTo(value, digits(code))
+      if (Number(amount) <= 0 || Number(amount) >= 1e8)
+        return err("Enter an amount from one minor unit to under 100 million.")
+      let gbp = code === BASE ? "" : fxValue()
+      if (code !== BASE && !gbp) return err("Enter the " + BASE + " equivalent or tap ⇄ for a rate.")
+      let r = rows[s.i]
+      if (amount !== r.amount || code !== r.currency || gbp !== r.gbp) {
+        Object.assign(r, { amount, currency: code, gbp })
+        changed()
+      }
+      closePicker()
+      refreshAmount()
+      return
+    }
+    let old = expr
+    if (k === "C") {
+      expr = ""
+      replace = false
+    } else if (k === "⌫") {
+      expr = expr.slice(0, -1)
+      replace = false
+    } else if (["+", "−", "×", "÷"].includes(k)) {
+      if (!expr) return
+      expr = expr.replace(/[+−×÷]$/, "") + k
+      replace = false
+    } else {
+      if (replace) expr = ""
+      replace = false
+      let last = expr.split(/[+−×÷]/).pop()
+      if (k === "." && last.includes(".")) return
+      if (k === "." && !last) expr += "0"
+      if (last === "0" && k !== ".") expr = expr.slice(0, -1)
+      expr += k
+    }
+    if (expr.length > 70) {
+      expr = old
+      return err("Tap = before adding more terms.")
+    }
+    if (expr !== old && fxMode === "paid") fxInput = ""
+    draw()
+  }
+  for (let key of [
+    "+",
+    "−",
+    "×",
+    "÷",
+    "7",
+    "8",
+    "9",
+    "=",
+    "4",
+    "5",
+    "6",
+    ".",
+    "1",
+    "2",
+    "3",
+    "⌫",
+    "C",
+    "0",
+    "00",
+    "OK"
+  ]) {
+    btn("keys", key, () => keyPress(key), key === "OK" ? "confirm" : "", key === "⌫" ? "Delete last digit" : key)
+  }
+  for (let k of ["note", "description", "tag"]) {
+    $(k).onfocus = closePicker
+    $(k).oninput = () => {
+      rows[s.i][k] = $(k).value
+      changed()
+    }
+  }
+  $("toggleTag").onclick = () => {
+    $("tagLine").hidden = false
+    $("toggleTag").hidden = true
+    $("tag").focus()
+  }
+  // Keep the original row IDs and TSV order, including when a date changes.
+  function dayKey(x) {
+    let d = x.date
+    return /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d
+      ? d
+      : ""
+  }
+  function ordered() {
+    return rows
+      .map((r, i) => ({ i, day: dayKey(r) }))
+      .sort((a, b) => (a.day === b.day ? a.i - b.i : a.day < b.day ? 1 : -1))
+      .map(item => item.i)
+  }
+  function dayTitle(d) {
+    if (!d) return "Check date"
+    return new Date(d + "T12:00:00").toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    })
+  }
+  const history = []
+  let listOffset = 0
+  function openRow(i) {
+    listOffset = (document.documentElement.classList.contains("sheet") ? document.body.scrollTop : window.scrollY) || 0
+    history.length = 0
+    go(i)
+  }
+  function node(parent, tag, cls, text) {
+    const e = document.createElement(tag)
+    e.className = cls
+    e.textContent = text
+    parent.append(e)
+    return e
+  }
+  function sums(list) {
+    let income = 0,
+      expense = 0
+    for (const x of list)
+      if (approved(x)) {
+        if (x.type === "Income") income += cents(x)
+        else expense += cents(x)
+      }
+    return { income, expense, net: income - expense }
+  }
+  function drawList() {
+    const yes = rows.filter(approved),
+      n = rows.filter(pending).length
+    const sum = sums(yes),
+      hasIncome = rows.some(r => r.type === "Income" && r.status !== "Skipped")
+    $("inBox").hidden = !hasIncome
+    $("incTotal").textContent = money(sum.income)
+    $("expTotal").textContent = money(sum.expense)
+    $("total").textContent = money(sum.net)
+    $("total").setAttribute("aria-label", "Approved net " + money(sum.net))
+    $("listTitle").textContent = s.sample ? "Sample transactions" : "Transactions"
+    $("counts").textContent = yes.length + " approved" + (n ? " · " + n + " pending" : "")
+    $("shareHint").textContent = ""
+    $("items").replaceChildren()
+    const groups = new Map()
+    for (const j of ordered()) {
+      const key = dayKey(rows[j])
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(j)
+    }
+    let lastMonth = ""
+    for (const [day, indices] of groups) {
+      const dayRows = indices.map(i => rows[i]),
+        split = sums(dayRows)
+      const h = node($("items"), "h2", "day", "")
+      h.setAttribute(
+        "aria-label",
+        dayTitle(day) + ", approved " + money(split.income) + " income and " + money(split.expense) + " expenses"
+      )
+      if (day) {
+        const d = new Date(day + "T12:00:00"),
+          dow = d.getDay()
+        node(h, "b", "dayNo", day.slice(-2))
+        node(h, "span", "weekday d" + dow, ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dow])
+        const month = day.slice(0, 7)
+        if (month !== lastMonth)
+          node(h, "small", "month", d.toLocaleDateString("en-GB", { month: "short", year: "numeric" }))
+        lastMonth = month
+      } else node(h, "span", "invalid", "Check date")
+      const figures = node(h, "span", "figures", "")
+      if (dayRows.some(r => r.type === "Income" && r.status !== "Skipped"))
+        node(figures, "span", "income", money(split.income))
+      if (dayRows.some(r => r.type !== "Income" && r.status !== "Skipped"))
+        node(figures, "span", "expense", money(split.expense))
+      for (const j of indices) {
+        const x = rows[j],
+          b = document.createElement("button")
+        const name = x.note.trim() || x.description.trim() || "Transaction " + (j + 1)
+        const value =
+          x.amount && Number.isFinite(Number(x.amount))
+            ? x.currency === BASE
+              ? money(cents(x))
+              : formatAmount(x)
+            : "—"
+        const equivalent = x.currency !== BASE && x.gbp ? money(cents(x)) : ""
+        const status = x.status === "Skipped" ? "Excluded" : x.status
+        b.className = status
+        b.setAttribute(
+          "aria-label",
+          [name, x.type, value, equivalent, x.account, x.category, x.subcategory, status, "Tap to edit"]
+            .filter(Boolean)
+            .join(", ")
+        )
+        let cat = node(b, "span", "cat", "")
+        if (notInBackup(x).length) b.classList.add("nibRow")
+        node(cat, "span", "", x.category || "Category")
+        if (x.subcategory) node(cat, "span", "", x.subcategory)
+        let title = node(b, "span", "merchant", "")
+        node(title, "span", "", name)
+        node(title, "small", "", x.account || "Account")
+        let amount = node(b, "strong", x.type === "Income" ? "income" : "expense", value)
+        if (equivalent) node(amount, "small", "", equivalent)
+        b.onclick = () => openRow(j)
+        $("items").append(b)
+      }
+    }
+    $("all").hidden = !n || rows.length === 1
+    $("reviewActions").hidden = !n
+    $("export").hidden = $("export").disabled = !!n || !yes.length
+    $("empty").hidden = n > 0 || yes.length > 0
+  }
+  function go(i) {
+    closePicker()
+    s.i = i
+    let r = rows[i]
+    const wasForm = !$("form").hidden,
+      first = go.n === undefined
+    go.n = (go.n || 0) + 1
+    $("form").hidden = !r
+    $("summary").hidden = !!r
+    if (!first) {
+      const el = r ? $("form") : $("summary"),
+        c = r && !wasForm ? "a-push" : !r && wasForm ? "a-pop" : r ? "a-next" : ""
+      el.classList.remove("a-push", "a-pop", "a-next")
+      if (c) {
+        void el.offsetWidth
+        el.classList.add(c)
+      }
+    }
+    $("error").textContent = ""
+    if (r) {
+      displayType()
+      for (let k of ["note", "description", "tag"]) $(k).value = r[k]
+      $("tagLine").hidden = !r.tag
+      $("toggleTag").hidden = !!r.tag
+      $("date").textContent = dateLabel(r.date)
+      refreshAmount()
+      displayChoice()
+      $("why").hidden = !r.why
+      $("whyText").textContent = r.why ? "💡 " + r.why : ""
+      $("useRule").hidden = !r.suggest
+      if (r.suggest)
+        $("useRule").textContent =
+          "Use " + r.suggest.category + (r.suggest.subcategory ? " / " + r.suggest.subcategory : "")
+      $("prev").hidden = false
+      $("exclude").textContent = r.status === "Skipped" ? "Keep excluded" : "Exclude"
+      $("yes").textContent =
+        r.status === "Skipped"
+          ? "Include & approve"
+          : rows.some((x, j) => j !== i && pending(x))
+            ? "Approve & next"
+            : "Approve"
+    } else drawList()
+    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo(0, r ? 0 : listOffset)
+    save()
+  }
+  function advance(accept) {
+    const r = rows[s.i]
+    if (accept && issue(r)) {
+      $("error").textContent = issue(r)
+      return
+    }
+    if (accept) r.amount = roundTo(Number(r.amount), digits(r.currency))
+    r.status = accept ? "Approved" : "Skipped"
+    const order = ordered(),
+      cut = order.indexOf(s.i) + 1
+    const next = order
+      .slice(cut)
+      .concat(order.slice(0, cut))
+      .find(i => pending(rows[i]))
+    if (next !== undefined) history.push(s.i)
+    go(next === undefined ? rows.length : next)
+  }
+  $("useRule").onclick = () => {
+    const r = rows[s.i]
+    if (!r.suggest) return
+    r.category = r.suggest.category
+    r.subcategory = r.suggest.subcategory
+    delete r.suggest
+    $("useRule").hidden = true
+    displayChoice()
+    changed()
+  }
+  $("yes").onclick = () => advance(true)
+  $("exclude").onclick = () => advance(false)
+  $("prev").onclick = () => go(rows.length)
+  $("batch").onclick = () => go(rows.length)
+  $("all").onclick = () => {
+    let j = ordered().find(i => pending(rows[i]) && issue(rows[i]))
+    if (j !== undefined) {
+      openRow(j)
+      $("error").textContent = issue(rows[j])
+      return
+    }
+    rows.forEach(x => {
+      if (pending(x)) {
+        x.amount = roundTo(Number(x.amount), digits(x.currency))
+        x.status = "Approved"
+      }
+    })
+    go(rows.length)
+  }
+  // Ask for a share once per tap. Keep the list visible on cancellation.
+  let sharing = false,
+    previousTime = 0
+  // Money Manager lists files in the folder's on-disk order, which on iPhone (APFS) is sorted by
+  // crc32c(name as UTF-32) & 0x3FFFFF. Picking a 4-character tag whose hash is tiny puts the file at the top.
+// Money Manager's Backup screen doesn't list files by date. It lists them in the
+// order of APFS's directory hash: ascending crc32c(name as UTF-32LE, starting at
+// 0xFFFFFFFF, no final xor) & 0x3FFFFF. Choosing a random 4-character tag that
+// makes the hash tiny puts the new import file first in that list.
+const CRC32C = (() => {
+  const t = []
+  for (let i = 0; i < 256; i++) {
+    let c = i
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0x82f63b78 : c >>> 1
+    t.push(c >>> 0)
+  }
+  return t
+})()
+function apfsHash(name) {
+  let c = 0xffffffff
+  for (const ch of name) {
+    let cp = ch.codePointAt(0)
+    for (let k = 0; k < 4; k++) {
+      c = CRC32C[(c ^ cp) & 255] ^ (c >>> 8)
+      cp >>>= 8
+    }
+  }
+  return (c >>> 0) & 0x3fffff
+}
+// import-<stamp>-<tag>.tsv with the smallest hash found (almost always under 48,
+// which sorts before anything Money Manager writes itself).
+function firstFileName(stamp, random = Math.random) {
+  const A = "abcdefghijklmnopqrstuvwxyz0123456789"
+  let best = "",
+    bestH = 1e9
+  for (let i = 0; i < 400000; i++) {
+    let tag = ""
+    for (let k = 0; k < 4; k++) tag += A[(random() * 36) | 0]
+    const n = "import-" + stamp + "-" + tag + ".tsv",
+      h = apfsHash(n)
+    if (h < bestH) {
+      bestH = h
+      best = n
+      if (h < 48) break
+    }
+  }
+  return best
+}
+  function exportName() {
+    const t = Math.max(Date.now(), previousTime + 1)
+    previousTime = t
+    const d = new Date(t)
+    const stamp =
+      d.getFullYear() +
+      "-" +
+      pad(d.getMonth() + 1) +
+      "-" +
+      pad(d.getDate()) +
+      "_" +
+      pad(d.getHours()) +
+      pad(d.getMinutes()) +
+      pad(d.getSeconds())
+    return firstFileName(stamp)
+  }
+  window.finishSharing = message => {
+    window.requestExport = ""
+    sharing = false
+    $("summary").removeAttribute("inert")
+    $("export").disabled = false
+    $("export").textContent = "Share to Money Manager"
+    $("shareHint").textContent = message || ""
+  }
+  // A one-screen tip before iOS's share menu, until "Don't show again".
+  $("export").onclick = () => {
+    if (sharing || rows.some(pending) || !rows.some(approved)) return
+    const invalid = rows.findIndex(x => approved(x) && issue(x))
+    if (invalid >= 0) {
+      go(invalid)
+      $("error").textContent = issue(rows[invalid])
+      return
+    }
+    if (cfg.shareTip) {
+      $("tipWrap").hidden = false
+      return
+    }
+    doShare()
+  }
+  $("tipGo").onclick = () => {
+    $("tipWrap").hidden = true
+    doShare()
+  }
+  $("tipWrap").onclick = e => {
+    if (e.target.id === "tipWrap") $("tipWrap").hidden = true
+  }
+  async function doShare() {
+    sharing = true
+    window.exportName = exportName()
+    $("summary").setAttribute("inert", "")
+    $("export").disabled = true
+    $("export").textContent = "Opening share sheet…"
+    $("shareHint").textContent = ""
+    if (typeof navigator !== "undefined" && navigator.share && navigator.canShare && typeof File === "function") {
+      try {
+        const data = makeFile(rows.filter(approved), BASE)
+        const transfer = {
+          files: [new File([data], classic ? "import.tsv" : window.exportName, { type: "text/tab-separated-values" })]
+        }
+        if (navigator.canShare(transfer)) {
+          await navigator.share(transfer)
+          window.requestExport = "archive"
+          return
+        }
+      } catch (e) {
+        if (e.name === "AbortError") {
+          window.finishSharing("")
+          return
+        }
+      }
+    }
+    window.requestExport = "export"
+  }
+  // New batches start at the newest date. Existing drafts reopen in place.
+  const initial = s.newReview ? rows.length : Math.min(s.i, rows.length)
+  delete s.newReview
+  go(initial)
+}
+const REVIEW_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Expense Review</title><style>.exTrack {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+.exTrack::-webkit-scrollbar {
+  display: none;
+}
+.exS {
+  flex: none;
+  margin: 0;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.exS figcaption {
+  gap: 6px;
+  align-items: flex-start;
+  justify-content: center;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: left;
+}
+.exN {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.exDots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+.exDots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: #d1d1d6;
+  transition: all 0.3s;
+}
+.exDots i.on {
+  width: 14px;
+  background: var(--accent);
+}
+.exSb {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 14px 2px;
+  font-size: 9px;
+}
+.exSb span {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.exBat {
+  width: 14px;
+  height: 7px;
+  border-radius: 2px;
+  background: #111;
+}
+.exNav > span:last-child {
+  justify-self: end;
+}
+.exBack {
+  display: flex;
+  align-items: center;
+  font-size: 9.5px;
+}
+.exStrip {
+  background: #f6f6f8;
+  color: #8e8e93;
+  font-size: 9px;
+  padding: 5px 10px;
+  border-bottom: 1px solid #eee;
+}
+.exRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-bottom: 1px solid #f2f2f2;
+  color: #111;
+}
+.exRow svg {
+  color: #8e8e93;
+  flex: none;
+}
+.exRow small {
+  display: block;
+  color: #8e8e93;
+  font-size: 8.5px;
+}
+.exRow em {
+  font-style: normal;
+  color: #ff573d;
+  font-size: 8.5px;
+}
+@keyframes exPulse {
+  50% {
+    background: rgba(255, 87, 61, 0.22);
+  }
+}
+.exTabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 5px 0 8px;
+  border-top: 1px solid #eee;
+  background: #fafafa;
+  font-size: 7.5px;
+  color: #8e8e93;
+}
+.exTabs span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.exTabs .on {
+  color: #ff573d;
+}
+@keyframes exRing {
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 87, 61, 0.18);
+  }
+}
+.exDoc {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  background: #f2f2f2;
+  border-radius: 2px;
+  box-shadow: 0 0 0 0.5px #d1d1d6;
+  flex: none;
+}
+.exDoc i {
+  width: 9px;
+  height: 7px;
+  border-radius: 2px;
+  background: #e5533d;
+}
+.exScr:has(.exMail) {
+  background: #eef1f7;
+}
+.exShare {
+  margin: 8px 6px;
+  background: #f7f7f7;
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.2);
+}
+.exShHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #e5e5ea;
+  font-size: 10px;
+}
+.exShHead small {
+  display: block;
+  color: #8e8e93;
+  font-size: 8px;
+}
+.exShRow {
+  display: flex;
+  justify-content: space-around;
+  padding: 7px 0;
+  border-bottom: 1px solid #e5e5ea;
+  text-align: center;
+}
+.exShRow:last-child {
+  border-bottom: 0;
+}
+.exShRow span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 7.5px;
+  width: 25%;
+}
+.exShRow i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #d1d1d6;
+  display: grid;
+  place-items: center;
+}
+.exShRow .g1 {
+  background: #c9cde6;
+}
+.exShRow .g2 {
+  background: #e6d0c9;
+}
+.exShRow .g3 {
+  background: #c9e2d2;
+}
+.exShRow .g4 {
+  background: #ddd0e6;
+}
+.exShRow .ap {
+  border-radius: 8px;
+}
+.exShRow.acts i {
+  background: #e9e9eb;
+}
+.exShRow .hl {
+  color: #ff573d;
+  font-weight: 600;
+}
+.exShRow .hl i {
+  box-shadow: 0 0 0 2px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exC {
+  flex: 0 1 auto;
+}
+.exScr p,
+.exScr small,
+.exScr b,
+.exScr span {
+  font-size: inherit;
+  line-height: 1.25;
+}
+.exScr small {
+  font-size: 8px;
+}
+.exScr .exRow small {
+  font-size: 8.5px;
+}
+.exNav b {
+  font-size: 11px;
+}
+.exScr {
+  height: auto;
+}
+.exPh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 390px;
+  height: 844px;
+  transform-origin: 0 0;
+  transform: scale(var(--k, 0.56));
+  font-size: 17px;
+  line-height: 1.25;
+}
+.exPh small {
+  font-size: 14px;
+}
+.exPh .exSb {
+  font-size: 17px;
+}
+.exPh .exSb svg {
+  width: 18px;
+  height: 18px;
+}
+.exPh .exBat {
+  width: 27px;
+  height: 13px;
+  border-radius: 4px;
+}
+.exPh .exNav {
+  padding: 12px 16px;
+  font-size: 17px;
+  gap: 8px;
+}
+.exPh .exNav b {
+  font-size: 17px;
+}
+.exPh .exBack {
+  font-size: 17px;
+}
+.exPh .exNav svg {
+  width: 22px;
+  height: 22px;
+}
+.exPh .exStrip {
+  font-size: 15px;
+  padding: 10px 20px;
+}
+.exPh .exRow {
+  padding: 14px 20px;
+  gap: 16px;
+  font-size: 17px;
+}
+.exPh .exRow svg {
+  width: 24px;
+  height: 24px;
+}
+.exPh .exRow small,
+.exPh .exRow em {
+  font-size: 14px;
+}
+.exPh .exTabs {
+  padding: 8px 0 26px;
+  font-size: 11px;
+}
+.exPh .exTabs svg {
+  width: 26px;
+  height: 26px;
+}
+.exPh .exDoc {
+  width: 34px;
+  height: 44px;
+  border-radius: 3px;
+}
+.exPh .exDoc i {
+  width: 20px;
+  height: 15px;
+  border-radius: 4px;
+}
+.exPh .exShHead {
+  gap: 16px;
+  font-size: 18px;
+  padding-bottom: 14px;
+}
+.exPh .exShHead small {
+  font-size: 15px;
+}
+.exPh .exShRow {
+  padding: 14px 0;
+}
+.exPh .exShRow span {
+  font-size: 13px;
+  gap: 6px;
+}
+.exPh .exShRow i {
+  width: 64px;
+  height: 64px;
+}
+.exPh .exShRow .ap {
+  border-radius: 15px;
+}
+.exPh .exShRow svg {
+  width: 26px;
+  height: 26px;
+}
+.exPh::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 124px;
+  height: 36px;
+  border-radius: 18px;
+  background: #000;
+  z-index: 5;
+}
+.exPh::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140px;
+  height: 5px;
+  border-radius: 3px;
+  background: #111;
+  z-index: 5;
+}
+.exPh .exSb {
+  height: 54px;
+  box-sizing: border-box;
+  padding: 18px 32px 0 40px;
+}
+.exPh .exTabs {
+  padding-bottom: 34px;
+}
+.exS:not(.on) {
+  opacity: 0.35;
+  transform: scale(0.88);
+}
+.exS {
+  scroll-snap-align: center;
+  width: 150px;
+}
+.exTrack {
+  scrollbar-width: none;
+  padding: 6px calc(50% - 75px) 10px;
+  gap: 22px;
+}
+.exS figcaption {
+  font-size: 13.5px;
+  margin-top: 12px;
+  display: none;
+}
+.exCap {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 10px 20px 8px;
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.exCap .exN {
+  margin-top: 0;
+}
+.cl-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #e8e8ed;
+  color: #8e8e93;
+}
+.cl-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  outline: none;
+  min-width: 0;
+  -webkit-appearance: none;
+}
+.cl-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.cl-head {
+  background: #f6f6f8;
+  color: #8e8e93;
+  font-size: 15px;
+  padding: 8px 16px 6px;
+  border-top: 1px solid #e5e5ea;
+  border-bottom: 1px solid #e5e5ea;
+}
+.cl-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg, #fff);
+  border: 0;
+  border-bottom: 1px solid #e5e5ea;
+  padding: 0 16px;
+  min-height: 50px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  border-radius: 0;
+}
+.cl-row.on {
+  color: var(--accent, #ff573d);
+  font-weight: 600;
+}
+.cl-empty {
+  padding: 24px 16px;
+  color: #8e8e93;
+}
+.cl-top .cl-search {
+  margin: 0 16px;
+}
+.cl-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+html {
+  touch-action: manipulation;
+}
+:root {
+  color-scheme: light dark;
+  --bg: white;
+  --ink: #111;
+  --muted: #747474;
+  --line: #e5e5e6;
+  --strip: #f7f7f9;
+  --accent: #ff573d;
+  --link: #ba3924;
+  --tint: #fff1ed;
+}
+@media (prefers-color-scheme: dark) {
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0 auto;
+  max-width: 560px;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px -apple-system,
+    BlinkMacSystemFont,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+button,
+input {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+button {
+  min-height: 44px;
+}
+button:active {
+  opacity: 0.6;
+}
+button:disabled {
+  opacity: 0.4;
+}
+header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 16px;
+  height: 48px;
+}
+header button {
+  justify-self: start;
+}
+header small {
+  justify-self: end;
+}
+h1 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+small,
+.row > span:first-child {
+  font-size: 14px;
+  color: var(--muted);
+}
+.chevron:before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: rotate(45deg);
+  margin-right: 3px;
+}
+.fields {
+  padding: 6px 18px 0 16px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+}
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 7px;
+  position: relative;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.field:focus-within,
+.field[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 1px 0 var(--accent);
+  outline: none;
+}
+.field input {
+  outline: 0;
+  width: 100%;
+  height: 30px;
+  line-height: 1.4;
+}
+#date,
+#amount {
+  font-variant-numeric: tabular-nums;
+}
+#extra {
+  border-top: 10px solid var(--strip);
+  margin: 20px 0 0;
+  padding: 10px 16px 0;
+}
+.picking #extra {
+  display: none;
+}
+#toggleTag {
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--strip);
+  border-radius: 18px;
+  margin: 5px 0;
+  min-height: 32px;
+  padding: 0 12px;
+}
+#description {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: inherit;
+  border-bottom: 1px solid var(--line);
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+  padding: 10px 4px;
+  box-sizing: border-box;
+}
+#description:focus {
+  border-color: var(--accent);
+}
+#today,
+#world {
+  margin-left: auto;
+  min-width: 48px;
+  display: grid;
+  place-items: center;
+}
+#today:not([hidden]) ~ #close,
+#world:not([hidden]) ~ #close {
+  margin-left: 0;
+}
+#calendar,
+#calc {
+  background: var(--bg);
+}
+.monthbar,
+.currencyBar,
+#fx {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.monthbar button {
+  width: 62px;
+  font-size: 26px;
+  font-weight: 300;
+}
+.monthbar {
+  font-size: 15px;
+}
+.week,
+#days,
+#keys,
+#currencies {
+  display: grid;
+  text-align: center;
+}
+.week,
+#days {
+  grid-template-columns: repeat(7, 1fr);
+}
+.week {
+  font-size: 12px;
+  background: var(--strip);
+  line-height: 22px;
+  color: var(--muted);
+}
+#days button,
+#keys button,
+#currencies button {
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  font-variant-numeric: tabular-nums;
+}
+#days button {
+  min-height: clamp(38px, 5.7vh, 52px);
+  font-size: 15px;
+}
+#days button:nth-child(7n + 1),
+.week span:first-child {
+  color: #ff5545;
+}
+#days button:nth-child(7n),
+.week span:last-child {
+  color: #418bff;
+}
+#days button.other {
+  color: var(--muted);
+  background: var(--strip);
+}
+#days button[aria-current="date"] {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #68759b;
+}
+#days button[aria-pressed="true"],
+#currencies button[aria-pressed="true"] {
+  color: #fff;
+  background: #3f4670;
+}
+.currencyBar {
+  background: #40476e;
+  color: #fff;
+}
+#quick {
+  display: flex;
+}
+#quick button {
+  min-width: 49px;
+  padding: 0 6px;
+  font-size: 14px;
+}
+#quick button[aria-pressed="true"] {
+  background: #21284b;
+}
+#expression {
+  font-size: 18px;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 0 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#keys {
+  grid-template-columns: repeat(4, 1fr);
+}
+#keys button {
+  min-height: clamp(42px, 6.7vh, 58px);
+  font-size: 20px;
+}
+#keys button:nth-child(-n + 4),
+#keys button:nth-child(17),
+#keys button:nth-child(19) {
+  background: var(--strip);
+}
+#keys button.confirm {
+  color: white;
+  background: #fa624d;
+  font-size: 16px;
+}
+#keys button:active,
+#days button:active {
+  background: var(--tint);
+  color: var(--link);
+}
+#currencies {
+  grid-template-columns: repeat(4, 1fr);
+  max-height: 290px;
+  overflow-y: auto;
+}
+#fx {
+  padding: 0 12px;
+  gap: 8px;
+}
+#fxMode {
+  color: var(--link);
+  font-size: 14px;
+  white-space: nowrap;
+}
+#fxMode:after {
+  content: " ⇄";
+}
+#fxInput {
+  width: 100%;
+  text-align: right;
+  flex: 1;
+  min-height: 42px;
+}
+#calcError:not(:empty) {
+  font-size: 13px;
+  color: var(--link);
+  padding: 6px 12px;
+}
+.empty,
+input::placeholder {
+  color: var(--muted);
+}
+#actions {
+  padding: 20px 16px 0;
+}
+.primary {
+  background: #ed5039;
+  color: white;
+  border-radius: 6px;
+  font-weight: 600;
+  width: 100%;
+  height: 46px;
+}
+footer {
+  display: flex;
+  justify-content: space-between;
+  color: var(--link);
+}
+#error {
+  font-size: 14px;
+  color: var(--link);
+  margin: 0 0 12px;
+}
+#error:empty {
+  display: none;
+}
+.picking #actions {
+  display: none;
+}
+#picker {
+  border-top: 12px solid var(--strip);
+  margin-top: 22px;
+  background: var(--strip);
+}
+.toolbar {
+  height: 44px;
+  background: #000;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
+}
+#close {
+  font-size: 29px;
+  margin-left: auto;
+  width: 54px;
+  font-weight: 300;
+}
+#back {
+  width: 32px;
+  text-align: left;
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--bg);
+}
+#grid button {
+  font-size: clamp(12px, 3.5vw, 15px);
+  line-height: 1.2;
+  min-height: clamp(48px, 7vh, 59px);
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  padding: 6px 4px;
+  overflow-wrap: anywhere;
+}
+#grid button:nth-child(3n) {
+  border-right: 0;
+}
+#grid button[aria-pressed="true"] {
+  color: var(--link);
+  background: var(--tint);
+  font-weight: 600;
+}
+#prev {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+#position {
+  grid-column: 2;
+  grid-row: 1;
+  font-variant-numeric: tabular-nums;
+}
+#batch {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 48px;
+  justify-content: flex-end;
+}
+#prev,
+#batch {
+  font-size: 15px;
+  color: var(--link);
+}
+#prev:before {
+  height: 9px;
+  width: 9px;
+}
+#decisions {
+  display: grid;
+  grid-template-columns: minmax(98px, 36%) 1fr;
+  gap: 10px;
+}
+#exclude {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 15px;
+  padding: 0 5px;
+}
+#yes {
+  font-size: 16px;
+  background: #d64630;
+}
+:root {
+  --in: #167bd9;
+  --out: #ed593f;
+  --text: #484848;
+  --sub: #808080;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111;
+    --ink: #fafafa;
+    --muted: #aaa;
+    --line: #383838;
+    --strip: #1b1b1d;
+    --accent: #ff755d;
+    --link: #ff8c77;
+    --tint: #371f1b;
+    --in: #6fb7ff;
+    --out: #ff866e;
+    --text: #f2f2f2;
+    --sub: #afb0b6;
+  }
+}
+.types {
+  display: flex;
+  gap: 7px;
+  margin: 8px 15px 4px;
+}
+.types button {
+  flex: 1;
+  font-size: 15px;
+  min-height: 35px;
+  border: 1px solid var(--line);
+  background: var(--strip);
+  border-radius: 6px;
+  color: var(--muted);
+}
+#form[data-kind="Income"] {
+  --accent: var(--in);
+  --link: var(--in);
+  --tint: rgba(50, 140, 250, 0.12);
+}
+#form[data-kind="Income"] #yes {
+  background: #1675cc;
+}
+.types button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--bg);
+  border-color: var(--accent);
+}
+#summary header {
+  justify-content: space-between;
+  height: auto;
+  min-height: 48px;
+  padding-block: 6px;
+  gap: 2px 6px;
+}
+@media (max-width: 365px) {
+  #summary header {
+    padding-inline: 10px;
+  }
+  #listTitle {
+    font-size: 15px;
+  }
+  #position {
+    font-size: 15px;
+  }
+}
+.totals {
+  display: flex;
+  padding: 7px 8px 10px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+}
+.totals > div {
+  flex: 1;
+  min-width: 0;
+}
+.totals strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 500;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.income {
+  color: var(--in);
+}
+.expense {
+  color: var(--out);
+}
+.day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 15px;
+  line-height: 1.15;
+  font-size: 14px;
+  font-weight: 400;
+  border-bottom: 1px solid var(--line);
+}
+.day:not(:first-child) {
+  border-top: 9px solid var(--strip);
+}
+.dayNo {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.weekday {
+  font-size: 11px;
+  color: #fff;
+  background: #8a8a8a;
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+.d0 {
+  background: #ff776b;
+}
+.d6 {
+  background: #529cf2;
+}
+.month {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.figures {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px clamp(10px, 6vw, 32px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#items button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 20% minmax(0, 1fr) fit-content(35%);
+  align-items: center;
+  text-align: left;
+  column-gap: 9px;
+  min-height: 52px;
+  padding: 7px 15px;
+  line-height: 1.27;
+  color: var(--text);
+}
+#items button:active {
+  background: var(--strip);
+}
+.cat,
+.merchant {
+  display: block;
+  min-width: 0;
+}
+.cat span,
+.merchant small,
+#items strong small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat span + span,
+.merchant small,
+#items strong small {
+  margin-top: 3px;
+}
+.merchant > span {
+  display: block;
+  font-weight: 550;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.18px;
+}
+#items strong {
+  font-size: 15px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#items .Pending {
+  opacity: 0.47;
+  font-style: italic;
+}
+#items .Excluded {
+  opacity: 0.68;
+}
+#items .Excluded .cat,
+#items .Excluded .merchant,
+#items .Excluded strong {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.3px;
+  color: var(--muted);
+}
+#items .Excluded span span,
+#items .Excluded small {
+  text-decoration: line-through;
+}
+@media (max-width: 355px) {
+  #items button {
+    padding: 7px 10px;
+    column-gap: 7px;
+  }
+  .day {
+    padding: 7px 10px;
+  }
+  .merchant > span,
+  #items strong,
+  .totals strong {
+    font-size: 14px;
+  }
+  .cat span,
+  .merchant small {
+    font-size: 11px;
+  }
+  .figures {
+    font-size: 13px;
+  }
+}
+#reviewActions {
+  padding: 6px 16px;
+  align-items: center;
+}
+#reviewActions button {
+  font-size: 15px;
+}
+#next {
+  font-weight: 600;
+}
+#all {
+  color: var(--muted);
+}
+#bottom {
+  padding: 0 16px 12px;
+}
+#why {
+  margin: 10px 16px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  background: rgba(50, 140, 250, 0.1);
+  color: var(--in);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+#useRule {
+  display: block;
+  margin-top: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.picking #why {
+  display: none;
+}
+#counts {
+  font-size: 12px;
+}
+#total {
+  font-size: 19px;
+}
+#empty,
+#shareHint {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+#shareHint:empty {
+  display: none;
+}
+#tipWrap {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: flex-end;
+  z-index: 30;
+}
+#tip {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  background: var(--bg, #fff);
+  box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.4);
+}
+.tipTitle {
+  display: block;
+  font-size: 18px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+html:has(#tipWrap:not([hidden])) {
+  background: #a6a6a6;
+}
+@media (prefers-color-scheme: dark) {
+  html:has(#tipWrap:not([hidden])) {
+    background: #0b0b0b;
+  }
+}
+.g-scrim:not([hidden]),
+#tipWrap:not([hidden]) {
+  animation: scrimIn 0.25s ease-out;
+}
+.g-scrim:not([hidden]) > .g-sheet,
+#tipWrap:not([hidden]) > #tip {
+  animation: sheetUp 0.38s cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+@keyframes scrimIn {
+  from {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes sheetUp {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 0.18s cubic-bezier(0.3, 0.7, 0.4, 1.3),
+    background-color 0.2s,
+    opacity 0.2s;
+}
+button:active {
+  transform: scale(0.97);
+}
+details > summary {
+  transition: background-color 0.2s;
+}
+details[open] > *:not(summary) {
+  animation: foldIn 0.28s ease-out;
+}
+@keyframes foldIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@keyframes tipPulse {
+  50% {
+    box-shadow:
+      0 0 0 3px #fff,
+      0 0 0 9px rgba(255, 87, 61, 0.35);
+  }
+}
+#tipGo {
+  margin-top: 12px;
+}
+@media (prefers-color-scheme: dark) {
+}
+#export {
+  background: #d64630;
+}
+#summary[inert] {
+  pointer-events: none;
+}
+@media (max-width: 350px) {
+  #counts {
+    font-size: 12px;
+  }
+  #total {
+    font-size: 17px;
+  }
+}
+@media (max-height: 670px) {
+  .fields {
+    padding-top: 0;
+  }
+  .field,
+  .row {
+    min-height: 44px;
+  }
+  .field {
+    padding-block: 6px;
+  }
+  #picker {
+    margin-top: 10px;
+    border-top-width: 6px;
+  }
+  #grid button {
+    min-height: 45px;
+  }
+}
+#summary header {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+#summary header h1 {
+  text-align: center;
+}
+.hdL {
+  justify-self: start;
+}
+#goHome {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink, #111);
+  padding: 6px 0;
+}
+#goHome[hidden] {
+  display: none;
+}
+#batch {
+  visibility: hidden;
+}
+@keyframes rvPush {
+  from {
+    transform: translateX(28%);
+    opacity: 0;
+  }
+}
+@keyframes rvPop {
+  from {
+    transform: translateX(-22%);
+    opacity: 0;
+  }
+}
+@keyframes rvNext {
+  from {
+    transform: translateX(18px);
+    opacity: 0;
+  }
+}
+.a-push {
+  animation: rvPush 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.a-pop {
+  animation: rvPop 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.a-next {
+  animation: rvNext 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-push,
+  .a-pop,
+  .a-next {
+    animation: none;
+  }
+}
+body {
+  overflow-x: hidden;
+  padding-top: max(60px, env(safe-area-inset-top));
+}
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: max(60px, env(safe-area-inset-top));
+  background: var(--bg);
+  z-index: 20;
+}
+html {
+  scroll-padding-top: calc(max(60px, env(safe-area-inset-top)) + 12px);
+}
+#countsLine {
+  color: var(--muted, #8e8e93);
+  text-align: right;
+  margin: 0 0 6px;
+  padding: 0 2px;
+}
+.exScr {
+  background: #fff;
+  color: #111;
+  font-size: 10px;
+  text-align: left;
+  position: relative;
+}
+.exNav {
+  display: grid;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid #eee;
+}
+.hl.exRow,
+.exRow.hl {
+  background: rgba(255, 87, 61, 0.12);
+  color: #ff573d;
+  font-weight: 600;
+  animation: exPulse 1.6s ease-in-out infinite;
+}
+.exNav {
+  grid-template-columns: 1fr auto 1fr;
+  gap: 4px;
+  font-size: 11px;
+}
+.exPh .exShare {
+  padding: 18px;
+  border-radius: 34px;
+}
+.exScr {
+  overflow: hidden;
+  aspect-ratio: 390/844;
+  border-radius: 24px;
+  box-shadow:
+    0 0 0 4px #1c1c1e,
+    0 0 0 5px #48484a,
+    0 14px 26px -12px rgba(0, 0, 0, 0.45);
+}
+.exPh .exShare {
+  margin: 12px 10px;
+  margin-top: 64px;
+}
+.exSvBar {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px;
+}
+.exSvBtn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px #e5e5ea;
+  font-size: 15px;
+  font-weight: 600;
+  background: #fff;
+}
+.exSvBtn.hl {
+  color: #ff573d;
+  box-shadow: 0 0 0 2px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exSvBody {
+  background: #f2f2f7;
+  padding: 16px 16px 60px;
+  font-size: 13px;
+}
+.exPh.exDim {
+  background: linear-gradient(#cfcfd4, #bdbdc3);
+}
+.exPh.exDim .exShare {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  border-radius: 28px 28px 0 0;
+  padding: 14px 12px 40px;
+}
+.exSvTop {
+  justify-self: end;
+  color: #ff573d;
+  font-weight: 700;
+  animation: exPulse 1.6s ease-in-out infinite;
+}
+.exShRow i.ap.mm {
+  background: #e5533d;
+  display: grid;
+  place-items: center;
+}
+.exShRow span.hl {
+  color: #ff573d;
+  font-weight: 600;
+}
+.exShRow span.hl i {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+#tip .ex {
+  margin: 8px -14px 6px;
+}
+.exPh.exMMs {
+  background: #e9e9ee;
+}
+.exMMSheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  bottom: 0;
+  background: #fff;
+  border-radius: 34px 34px 0 0;
+  overflow: hidden;
+}
+.exMMSheet .exSvBar {
+  padding: 16px 18px;
+}
+.exMMSheet .exSvBody {
+  background: #f2f2f7;
+  padding: 22px 20px 90px;
+  font-size: 17px;
+}
+.exEntN {
+  padding: 14px 16px;
+  font-size: 17px;
+  border-bottom: 1px solid #eee;
+}
+.exLn {
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.35;
+  border-bottom: 1px solid #eee;
+  color: #111;
+}
+html.sheet {
+  background: #7d7d82;
+  height: 100%;
+  overflow: hidden;
+}
+#sheetBack {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  pointer-events: none;
+  background: #fff;
+  z-index: 0;
+}
+@keyframes backIn {
+  from {
+    transform: none;
+    border-radius: 0;
+  }
+}
+html.hasBack::before {
+  display: none;
+}
+#sheetScrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  z-index: 1;
+  animation: dimIn 0.38s ease;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+html.sheet.waiting body {
+  animation: none;
+  transform: translateY(100vh);
+}
+@keyframes dimIn {
+  from {
+    opacity: 0;
+  }
+}
+html.sheet::before {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: max(30px, calc(env(safe-area-inset-top) - 40px));
+  bottom: 0;
+  background: #a3a3a8;
+  border-radius: 16px 16px 0 0;
+}
+@media (prefers-color-scheme: dark) {
+  html.sheet {
+    background: #000;
+  }
+  html.sheet::before {
+    background: #1c1c1e;
+  }
+}
+html.sheet body {
+  z-index: 2;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: max(150px, calc(env(safe-area-inset-top) + 64px));
+  margin: 0 auto;
+  padding-top: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  border-radius: 22px 22px 0 0;
+  background: var(--bg, #fff);
+  box-shadow: 0 -8px 30px -12px rgba(0, 0, 0, 0.35);
+  animation: sheetUp 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.sheet body::before {
+  display: none;
+}
+#sheetCap {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 26px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: var(--bg, #fff);
+  z-index: 21;
+  -webkit-tap-highlight-color: transparent;
+}
+#sheetCap i {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 38px;
+  height: 5px;
+  margin-left: -19px;
+  border-radius: 3px;
+  background: #c7c7cc;
+}
+@keyframes sheetUp {
+  from {
+    transform: translateY(100vh);
+  }
+  to {
+    transform: none;
+  }
+}
+#tipWrap {
+  padding: 0 8px 8px;
+}
+#tip {
+  max-height: calc(100vh - max(60px, env(safe-area-inset-top)) - 20px);
+  max-height: calc(100dvh - max(60px, env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));
+  overflow: auto;
+  border-radius: 36px 36px 54px 54px;
+  padding: 22px 18px 28px;
+  clip-path: none;
+}
+html.pre.sheet body,
+html.pre #sheetScrim {
+  animation: none;
+}
+html.sheet::before {
+  content: "";
+  display: none;
+}
+html.hasBack {
+  background: var(--bg, #fff);
+}
+#nib {
+  margin: 10px 16px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  background: #fff4e0;
+  color: #8a5a00;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+#nib[hidden] {
+  display: none;
+}
+.nibRow .cat::after {
+  content: "⚠ not in backup";
+  display: block;
+  color: #c27c00;
+  font-size: 11px;
+  font-style: normal;
+  margin-top: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  .cl-search {
+    background: #2c2c2e;
+  }
+  .cl-head {
+    background: #1c1c1e;
+    border-color: #38383a;
+  }
+  .cl-row {
+    border-color: #38383a;
+  }
+}
+#curPage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg, #fff);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+#curPage.in {
+  transform: none;
+}
+#curPage[hidden] {
+  display: none;
+}
+html.sheet #curPage {
+  top: max(150px, calc(env(safe-area-inset-top) + 64px));
+  border-radius: 22px 22px 0 0;
+}
+.cl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 12px 6px;
+  font-size: 17px;
+}
+.cl-bar h1 {
+  font-size: 17px;
+  margin: 0;
+  font-weight: 600;
+}
+.cl-back {
+  justify-self: start;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  min-height: 40px;
+}
+.cl-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.cl-head {
+  position: sticky;
+}
+.cl-top {
+  top: var(--clTop, 0px);
+  z-index: 3;
+  background: var(--bg, #fff);
+  position: static;
+  padding: 8px 0 10px;
+  flex: 0 0 auto;
+}
+.cl-head {
+  z-index: 2;
+  top: -1px;
+}
+#curPage .cl-body {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #upright {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: var(--bg, #fff);
+    color: var(--ink, #111);
+    font:
+      17px -apple-system,
+      BlinkMacSystemFont,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    text-align: center;
+  }
+  #upright small {
+    color: var(--muted, #888);
+    font-size: 14px;
+  }
+  #upright svg {
+    color: var(--accent, #ff573d);
+    animation: uprightTurn 1.8s ease-in-out infinite;
+  }
+  html,
+  body {
+    overflow: hidden !important;
+  }
+}
+@keyframes uprightTurn {
+  0%,
+  30% {
+    transform: rotate(-90deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+}
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><main id="main"><div id="form"><header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1><button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header><div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div><div class="fields"><label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label><label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label><label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label><label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label><label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label></div><div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div><section id="picker" hidden><div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button><button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div><div id="grid"></div><div id="calendar" hidden><div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div><div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="days"></div></div><div id="calc" hidden><div id="currencies" hidden></div><div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div><div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div><div id="calcError" role="alert"></div><div id="keys"></div></div></div></section><div id="extra"><button id="toggleTag">＋ Tag</button><label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label><textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div><div id="actions"><p id="error" role="alert"></p><div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div><div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header><div class="totals" aria-label="Approved totals"><div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div><div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div><div><span>Total</span><strong id="total"></strong></div></div><section id="items" aria-label="Transactions by date"></section><footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer><div id="bottom"><p id="empty" hidden>Tap a transaction to include it again.</p><p id="countsLine"><small id="counts"></small></p><button class="primary" id="export">Share to Money Manager</button><p id="shareHint" role="status"></p></div></div></main><div id="tipWrap" hidden><div id="tip"><b class="tipTitle">Getting it into Money Manager</b><div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="primary" id="tipGo">Continue to Share</button></div></div></body></html>`
 
-.tipStep{display:flex;gap:10px;margin:10px 0}
-.tipN{flex:none;width:24px;height:24px;border-radius:50%;background:#ff573d;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
-.tipBody{flex:1;min-width:0;font-size:15px;line-height:1.4}
-.tipBody small{display:block;color:var(--muted,#888);font-size:13px}
-.tipBody .mock{margin-top:8px}
-.mock.mockApps{padding:10px 4px 6px}
-.mockSave{display:flex;align-items:center;gap:8px}
-.mockSave .ln{height:8px;flex:1}
-.ln{display:block;height:8px;border-radius:4px;background:#d1d1d6;width:70%}
-.ln.short{flex:.5!important}
-.mockBtn{padding:6px 14px;border-radius:8px;background:#ff573d;color:#fff;font-weight:600;font-size:13px}
-.mockBtn.hl{box-shadow:0 0 0 3px #fff,0 0 0 5px #ff573d}
-.mockList .row{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid #e5e5ea;font-size:13px}
-.mockList .row:last-child{border-bottom:0}
-.mockList .row.hl{background:rgba(255,87,61,.12);border-radius:8px;color:#ff573d;font-weight:600}
-.fileIc{width:14px;height:18px;border-radius:3px;background:#e5e5ea;border:1px solid #d1d1d6}
-.mockList .chev{margin-left:auto}
-@media(prefers-color-scheme:dark){.ln{background:#48484a}.mockList .row{border-color:#3a3a3c}}
-.mock.share{padding:10px 10px 6px}
-.mFile{display:flex;gap:10px;align-items:center;font-size:13px;padding:2px 2px 8px;border-bottom:1px solid rgba(0,0,0,.08)}
-.mFile small{display:block;color:#8e8e93;font-size:11px}
-.mDoc{width:22px;height:28px;border-radius:4px;background:#fff;border:1px solid #d1d1d6}
-.mPeople{display:flex;justify-content:space-around;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.08)}
-.mPeople i{width:34px;height:34px;border-radius:50%;background:#d1d1d6}
-.mock.share .mockApps{padding:8px 0 6px;border-bottom:1px solid rgba(0,0,0,.08)}
-.a3 svg{display:block}
-.a3{background:linear-gradient(#ef6a55,#d9432c)!important}
-.a5{background:#e5e5ea}
-.mActs{display:flex;justify-content:space-around;padding:8px 0 2px;font-size:10px;color:#3c3c43;text-align:center}
-.mActs span{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px}
-.mActs i{width:34px;height:34px;border-radius:50%;background:#e5e5ea;display:grid;place-items:center}
-@media(prefers-color-scheme:dark){.mPeople i,.mActs i,.a5{background:#48484a}.mActs{color:#ddd}.mFile,.mPeople,.mock.share .mockApps{border-color:rgba(255,255,255,.1)}}
-.ss{margin-top:8px;border-radius:14px;background:#f5f2f0;padding:10px;color:#111;font-size:12px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
-.ssFile{display:flex;gap:10px;align-items:center;padding:2px 2px 9px;border-bottom:1px solid rgba(0,0,0,.08)}
-.ssFile b{font-size:12px;word-break:break-all}.ssFile small{display:block;color:#8e8e93;font-size:11px}
-.ssDoc{flex:none;width:26px;height:32px;border-radius:5px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6;padding:5px 4px;display:flex;flex-direction:column;gap:3px}
-.ssDoc i{display:block;height:2px;background:#c7c7cc;border-radius:1px}
-.ssRow{display:flex;justify-content:space-around;padding:9px 0 7px;border-bottom:1px solid rgba(0,0,0,.08);text-align:center}
-.ssRow:last-child{border-bottom:0}
-.ssRow span{display:flex;flex-direction:column;align-items:center;gap:4px;width:25%;font-size:10.5px;line-height:1.2;color:#1c1c1e}
-.ssPeople i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:600;font-size:13px}
-.ssApps .ic{width:44px;height:44px;border-radius:11px;display:grid;place-items:center}
-.ic.air{background:linear-gradient(#4aa8ff,#1a73e8)}.ic.mm{background:linear-gradient(#ef6a55,#d9432c)}.ic.msg{background:linear-gradient(#5be36f,#28c840)}.ic.mail{background:linear-gradient(#5ac8fa,#1e88f0)}
-.ssApps .hl{color:#ff573d;font-weight:600}
-.ssApps .hl .ic{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d}
-.ssActs i{width:36px;height:36px;border-radius:50%;background:#e9e6e4;display:grid;place-items:center}
-.ssMM{background:#fff;padding:0;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6}
-.mmBar{display:grid;grid-template-columns:40px 1fr 56px;align-items:center;height:36px;padding:0 8px;font-size:13px;text-align:center;border-bottom:1px solid #eee}
-.mmBar>span:first-child{display:grid;place-items:center}
-.mmSave{color:#ff573d;font-weight:600;border-radius:6px;padding:3px 0}
-.mmSave.hl{box-shadow:0 0 0 2px #ff573d}
-.mmDay{padding:7px 10px;border-bottom:1px solid #eee;font-size:12px;color:#888}.mmDay b{font-size:16px;color:#111}.mmDay em{font-style:normal;background:#4a90e2;color:#fff;border-radius:3px;padding:0 4px;font-size:11px}
-.mmTx{display:flex;align-items:center;padding:7px 10px;gap:8px;border-bottom:1px solid #f2f2f2}
-.mmTx .c{width:62px;color:#888}.mmTx .n{flex:1}.mmTx .n small{display:block;color:#888;font-size:11px}.mmTx .a{color:#ff573d}
-.mmFile{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #f2f2f2;font-size:12px}
-.mmFile span{display:grid;place-items:center}
-.mmFile.hl{background:rgba(255,87,61,.1);color:#ff573d;font-weight:600}
-.mmFile em{margin-left:auto;font-style:normal}
-@media(prefers-color-scheme:dark){.ss{background:#2c2c2e;color:#fff}.ssRow span{color:#eee}.ssActs i{background:#3a3a3c}.ssMM{background:#1c1c1e}.mmBar,.mmDay,.mmTx,.mmFile{border-color:#333}.mmDay b{color:#fff}}
-.ssSheet{background:#f2f2f7;padding:0;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6}
-.shBar{display:flex;justify-content:space-between;align-items:center;padding:8px;background:#fff}
-.shBtn{padding:6px 14px;border-radius:999px;font-weight:600;font-size:13px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6,0 2px 6px -3px rgba(0,0,0,.25)}
-.shBtn.hl{box-shadow:0 0 0 2px #ff573d,0 2px 6px -3px rgba(0,0,0,.25);color:#ff573d}
-.shBody{padding:12px 12px 28px;font-size:12px}
-@media(prefers-color-scheme:dark){.ssSheet{background:#1c1c1e}.shBar,.shBtn{background:#2c2c2e}}
-.mmBar{grid-template-columns:76px 1fr 64px!important}
-.mmBack{display:flex!important;align-items:center;gap:1px;font-size:12px;justify-content:flex-start!important}
-.mmSave{border:1px solid #c7c7cc;border-radius:6px;color:#111!important;font-weight:500!important;font-size:12px;padding:3px 0}
-.mmSave.hl{border-color:#ff573d;box-shadow:0 0 0 1.5px #ff573d}
-.mmStrip{background:#f6f6f8;color:#8e8e93;font-size:11px;padding:6px 10px;border-bottom:1px solid #eee}
-.mmFile.dim{color:#555}
-.mmLine{padding:8px 10px;font-size:10.5px;color:#555;border-bottom:1px solid #eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(prefers-color-scheme:dark){.mmStrip{background:#2c2c2e;border-color:#333}.mmLine{color:#bbb;border-color:#333}.mmSave{color:#eee!important}}
-@keyframes tipPulse{50%{box-shadow:0 0 0 3px #fff,0 0 0 9px rgba(255,87,61,.35)}}
-.mockApps .hl i{animation:tipPulse 1.4s ease-in-out infinite}
-.tipSteps{margin:12px 0 6px;padding-left:20px;font-size:15px;line-height:1.45}
-.tipSteps small{color:var(--muted,#888)}
-.tipHide{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:var(--muted,#888);margin:14px 0 14px}
-#tipGo{margin-top:12px}
-.tipHide input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px}
-@media(prefers-color-scheme:dark){.mock{background:#2c2c2e;color:#fff}.mockFile{background:#3a3a3c}.mockApps span{color:#ddd}}
-
-#export{background:#d64630}
-#summary[inert]{pointer-events:none}
-@media(max-width:350px){#counts{font-size:12px}#total{font-size:17px}}
-@media(max-height:670px){.fields{padding-top:0}.field,.row{min-height:44px}.field{padding-block:6px}#picker{margin-top:10px;border-top-width:6px}#grid button{min-height:45px}}
-#homeBar{display:flex;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line,#e5e5ea)}
-#homeBar[hidden]{display:none}
-#goHome{background:none;border:0;font:inherit;font-size:16px;color:var(--ink,#111);padding:6px 4px}
-#summary header{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center;flex-wrap:nowrap}
-#summary header h1{text-align:center}
-.hdL{justify-self:start}
-#goHome{background:none;border:0;font:inherit;font-size:16px;color:var(--ink,#111);padding:6px 0}
-#goHome[hidden]{display:none}
-#countsLine{text-align:center;margin:0 0 10px;color:var(--muted,#8e8e93)}
-#batch{visibility:hidden}
-body{overflow-x:hidden}
-@keyframes rvPush{from{transform:translateX(28%);opacity:0}}
-@keyframes rvPop{from{transform:translateX(-22%);opacity:0}}
-@keyframes rvNext{from{transform:translateX(18px);opacity:0}}
-.a-push{animation:rvPush .34s cubic-bezier(.2,.8,.2,1)}
-.a-pop{animation:rvPop .34s cubic-bezier(.2,.8,.2,1)}
-.a-next{animation:rvNext .28s cubic-bezier(.2,.8,.2,1)}
-@media(prefers-reduced-motion:reduce){.a-push,.a-pop,.a-next{animation:none}}
-body{padding-top:max(60px,env(safe-area-inset-top))}
-body::before{content:"";position:fixed;top:0;left:0;right:0;height:max(60px,env(safe-area-inset-top));background:var(--bg);z-index:20}
-html{scroll-padding-top:calc(max(60px,env(safe-area-inset-top)) + 12px)}
-#countsLine{text-align:right;margin:0 0 6px;padding:0 2px}
-@keyframes exPulse{50%{background:rgba(255,87,61,.22)}}
-@keyframes exRing{50%{box-shadow:0 0 0 6px rgba(255,87,61,.18)}}
-const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
-    let cur = 0, held = false
-    const cap = root.querySelector(".exCap")
-    const mark = i =>{ cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML }
-.flow.exp{max-width:420px}
-.g-sheet.pick .flow.exp{margin:4px 0 6px}
-.exTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 18% 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.exTrack::-webkit-scrollbar{display:none}
-.exS{flex:none;width:64%;margin:0;scroll-snap-align:center;transition:opacity .3s,transform .3s}
-.exS:not(.on){opacity:.45;transform:scale(.94)}
-.exScr{height:232px;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6,0 6px 16px -8px rgba(0,0,0,.25);color:#111;font-size:10px;text-align:left;position:relative}
-.exS figcaption{display:flex;gap:6px;align-items:flex-start;justify-content:center;font-size:12.5px;line-height:1.3;margin-top:9px;color:var(--ink);text-align:left}
-.exN{flex:none;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
-.exDots{display:flex;justify-content:center;gap:5px;margin-top:2px}
-.exDots i{width:5px;height:5px;border-radius:3px;background:#d1d1d6;transition:all .3s}
-.exDots i.on{width:14px;background:var(--accent)}
-.exSb{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 2px;font-size:9px}
-.exSb span{display:flex;gap:3px;align-items:center}
-.exBat{width:14px;height:7px;border-radius:2px;background:#111}
-.exNav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;font-size:11px}
-.exNav>span:last-child{justify-self:end}
-.exG{color:#8e8e93;font-size:9px}
-.exBack{display:flex;align-items:center;font-size:9.5px}
-.exStrip{background:#f6f6f8;color:#8e8e93;font-size:9px;padding:5px 10px;border-bottom:1px solid #eee}
-.exRow{display:flex;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #f2f2f2;color:#111}
-.exRow svg{color:#8e8e93;flex:none}
-.exRow small{display:block;color:#8e8e93;font-size:8.5px}
-.exRow em{font-style:normal;color:#ff573d;font-size:8.5px}
-.hl.exRow,.exRow.hl{background:rgba(255,87,61,.12);color:#ff573d;font-weight:600;animation:exPulse 1.6s ease-in-out infinite}
-.exTabs{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:5px 0 8px;border-top:1px solid #eee;background:#fafafa;font-size:7.5px;color:#8e8e93}
-.exTabs span{display:flex;flex-direction:column;align-items:center;gap:1px}
-.exTabs .on{color:#ff573d}
-.exTop{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
-.exCirc{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 .5px #d1d1d6,0 1px 3px rgba(0,0,0,.12);background:#fff}
-.exCirc.hl{background:#ff573d;box-shadow:0 0 0 3px rgba(255,87,61,.25);animation:exRing 1.6s ease-in-out infinite}
-.exH1{font-size:15px;font-weight:800;padding:6px 10px 4px;letter-spacing:-.2px}
-.exField{margin:0 10px;padding:6px 0;border-bottom:1px solid #eee;color:#8e8e93;font-size:9px}
-.exInk{color:#111}
-.exMe{color:#111;font-weight:500}
-.exAtt{margin:12px 10px;width:84px;border:1px solid #d1d1d6;border-radius:10px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8px;color:#555}
-.exAtt small{font-size:7.5px;color:#8e8e93}
-.exDoc{display:inline-grid;place-items:center;width:16px;height:20px;background:#f2f2f2;border-radius:2px;box-shadow:0 0 0 .5px #d1d1d6;flex:none}
-.exDoc i{width:9px;height:7px;border-radius:2px;background:#e5533d}
-.exPill{display:flex;gap:8px;padding:5px 9px;border-radius:999px;box-shadow:0 0 0 .5px #d1d1d6;background:#fff}
-.exH2{font-size:12px;padding:6px 10px}
-.exH2 em{font-style:normal;font-size:8px;background:#dfe7fb;color:#1a4fb3;border-radius:3px;padding:1px 4px;vertical-align:2px}
-.exMail{margin:0 6px;background:#fff;border-radius:10px;padding:8px;box-shadow:0 0 0 .5px #e5e5ea}
-.exScr:has(.exMail){background:#eef1f7}
-.exFrom{display:flex;gap:6px;align-items:center}
-.exFrom i{width:20px;height:20px;border-radius:50%;background:#7b3fb3;color:#fff;font-style:normal;display:grid;place-items:center;font-size:10px}
-.exFrom small{color:#666;font-size:8px;margin-left:3px}
-.exFrom small+small{display:block;margin:0}
-.exMail p{margin:12px 0 8px;font-size:9.5px}
-.exChip{width:96px;background:#f1f1f1;border-radius:7px;padding:7px;font-size:8.5px}
-.exChip small{display:flex;gap:4px;align-items:center;margin-top:8px;color:#555}
-.exChip.hl{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-.exShare{margin:8px 6px;background:#f7f7f7;border-radius:16px;padding:8px;box-shadow:0 2px 10px -4px rgba(0,0,0,.2)}
-.exShHead{display:flex;gap:8px;align-items:center;padding-bottom:7px;border-bottom:1px solid #e5e5ea;font-size:10px}
-.exShHead small{display:block;color:#8e8e93;font-size:8px}
-.exShRow{display:flex;justify-content:space-around;padding:7px 0;border-bottom:1px solid #e5e5ea;text-align:center}
-.exShRow:last-child{border-bottom:0}
-.exShRow span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:7.5px;width:25%}
-.exShRow i{width:28px;height:28px;border-radius:50%;background:#d1d1d6;display:grid;place-items:center}
-.exShRow .g1{background:#c9cde6}
-.exShRow .g2{background:#e6d0c9}
-.exShRow .g3{background:#c9e2d2}
-.exShRow .g4{background:#ddd0e6}
-.exShRow .ap{border-radius:8px}
-.exShRow.acts i{background:#e9e9eb}
-.exShRow .hl{color:#ff573d;font-weight:600}
-.exShRow .hl i{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-.exLoc{font-size:10.5px;flex:1;margin-left:6px}
-.exSave{background:#0a84ff;color:#fff;font-weight:600;font-size:10px;padding:5px 11px;border-radius:999px}
-.exSave.hl{box-shadow:0 0 0 3px rgba(255,87,61,.55);animation:exRing 1.6s ease-in-out infinite}
-.exSearch{margin:4px 8px;background:#eeeef0;border-radius:999px;padding:5px 8px;color:#8e8e93;font-size:9px;display:flex;gap:4px;align-items:center}
-.exGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 6px;padding:8px 12px;opacity:.45}
-.exGrid span{display:flex;flex-direction:column;align-items:center;gap:3px}
-.exGrid i{width:30px;height:38px;background:#f1f1f3;box-shadow:0 0 0 .5px #d1d1d6}
-.exGrid b{width:34px;height:4px;background:#d1d1d6;border-radius:2px}
-.exGrid small{width:20px;height:3px;background:#e5e5ea;border-radius:2px}
-.exSaveAs{position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6,0 3px 10px -4px rgba(0,0,0,.2);font-size:10px}
-.exSaveAs small{display:block;color:#8e8e93;font-size:7.5px}
-.exC{flex:0 1 auto}
-.exScr p,.exScr small,.exScr b,.exScr span{font-size:inherit;line-height:1.25}
-.exScr .exMail p{font-size:9.5px;margin:12px 0 8px}
-.exScr small{font-size:8px}
-.exScr .exRow small{font-size:8.5px}
-.exScr .exH1{font-size:14px}
-.exScr .exH2{font-size:11.5px}
-.exNav{gap:4px;font-size:11px}
-.exNav b{font-size:11px}
-.exScr .exSave{font-size:10px}
-.exScr .exLoc{font-size:10.5px}
-.exScr{height:auto;aspect-ratio:390/560}
-.exPh{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0;transform:scale(var(--k,.56));font-size:17px;line-height:1.25}
-.exPh small{font-size:14px}
-.exPh .exSb{padding:16px 30px 8px;font-size:17px}
-.exPh .exSb svg{width:18px;height:18px}
-.exPh .exBat{width:27px;height:13px;border-radius:4px}
-.exPh .exNav{padding:12px 16px;font-size:17px;gap:8px}
-.exPh .exNav b{font-size:17px}
-.exPh .exG{font-size:15px}
-.exPh .exBack{font-size:17px}
-.exPh .exNav svg{width:22px;height:22px}
-.exPh .exStrip{font-size:15px;padding:10px 20px}
-.exPh .exRow{padding:14px 20px;gap:16px;font-size:17px}
-.exPh .exRow svg{width:24px;height:24px}
-.exPh .exRow small,.exPh .exRow em{font-size:14px}
-.exPh .exTabs{padding:8px 0 26px;font-size:11px}
-.exPh .exTabs svg{width:26px;height:26px}
-.exPh .exTop{padding:8px 16px}
-.exPh .exCirc{width:48px;height:48px}
-.exPh .exCirc svg{width:22px;height:22px}
-.exPh .exH1{font-size:30px;padding:16px 18px 10px}
-.exPh .exField{margin:0 18px;padding:14px 0;font-size:16px}
-.exPh .exAtt{margin:28px 18px;width:180px;padding:18px 12px;border-radius:18px;font-size:15px;gap:6px}
-.exPh .exAtt small{font-size:13px}
-.exPh .exDoc{width:34px;height:44px;border-radius:3px}
-.exPh .exDoc i{width:20px;height:15px;border-radius:4px}
-.exPh .exPill{gap:24px;padding:12px 20px}
-.exPh .exPill svg{width:22px;height:22px}
-.exPh .exH2{font-size:24px;padding:14px 22px}
-.exPh .exH2 em{font-size:14px;padding:2px 6px}
-.exPh .exMail{margin:0 10px;padding:18px;border-radius:22px}
-.exPh .exFrom{gap:12px;font-size:16px}
-.exPh .exFrom i{width:44px;height:44px;font-size:20px}
-.exPh .exFrom small{font-size:14px}
-.exPh .exMail p{font-size:17px;margin:30px 0 16px}
-.exPh .exChip{width:180px;padding:14px;border-radius:12px;font-size:15px}
-.exPh .exChip small{font-size:14px;margin-top:22px}
-.exPh .exChip svg{width:16px;height:16px}
-.exPh .exShare{margin:12px 10px;padding:18px;border-radius:34px}
-.exPh .exShHead{gap:16px;font-size:18px;padding-bottom:14px}
-.exPh .exShHead small{font-size:15px}
-.exPh .exShRow{padding:14px 0}
-.exPh .exShRow span{font-size:13px;gap:6px}
-.exPh .exShRow i{width:64px;height:64px}
-.exPh .exShRow .ap{border-radius:15px}
-.exPh .exShRow svg{width:26px;height:26px}
-.exPh .exLoc{font-size:19px;margin-left:12px}
-.exPh .exSave{font-size:17px;padding:10px 22px}
-.exPh .exSearch{margin:10px 16px;padding:10px 16px;font-size:17px;gap:8px}
-.exPh .exSearch svg{width:18px;height:18px}
-.exPh .exGrid{gap:20px 14px;padding:18px 24px}
-.exPh .exGrid i{width:70px;height:90px}
-.exPh .exGrid b{width:80px;height:9px}
-.exPh .exGrid small{width:46px;height:7px}
-.exPh .exSaveAs{left:18px;right:18px;bottom:18px;padding:12px 22px;gap:14px;font-size:19px}
-.exPh .exSaveAs small{font-size:14px}
-.exS{width:60%}
-.exS{width:76%}
-.exTrack{padding:4px 12% 8px;gap:14px}
-.exScr{aspect-ratio:390/500;border-radius:22px;box-shadow:0 0 0 5px #1c1c1e,0 0 0 6px #3a3a3c,0 14px 28px -14px rgba(0,0,0,.45)}
-.exS:not(.on){opacity:.3;transform:scale(.9)}
-.exS figcaption{font-size:14px;margin-top:14px}
-.exS{width:44%}
-.exTrack{padding:4px 28% 8px;gap:18px}
-.exScr{aspect-ratio:390/844;border-radius:24px;box-shadow:0 0 0 4px #1c1c1e,0 0 0 5px #48484a,0 14px 26px -12px rgba(0,0,0,.45)}
-.exPh::before{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:18px;background:#000;z-index:5}
-.exPh::after{content:"";position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:140px;height:5px;border-radius:3px;background:#111;z-index:5}
-.exPh .exSb{height:54px;box-sizing:border-box;padding:18px 32px 0 40px}
-.exPh .exTabs{padding-bottom:34px}
-.exPh .exShare{margin-top:64px}
-.exS figcaption{font-size:13.5px;margin-top:12px}
-.exS:not(.on){opacity:.35;transform:scale(.88)}
-.exS{width:150px}
-.exTrack{padding:6px calc(50% - 75px) 10px;gap:22px}
-.exS figcaption{display:none}
-.exCap{display:flex;gap:7px;align-items:flex-start;justify-content:center;margin:10px 20px 8px;min-height:36px;font-size:14px;line-height:1.3;color:var(--ink)}
-.exCap .exN{margin-top:0}
-.exSave{position:absolute;left:10px;right:10px;top:250px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px -8px rgba(0,0,0,.35)}
-.exSvBar{display:flex;justify-content:space-between;padding:14px}
-.exSvBtn{padding:8px 16px;border-radius:999px;box-shadow:0 0 0 1px #e5e5ea;font-size:15px;font-weight:600;background:#fff}
-.exSvBtn.hl{color:#ff573d;box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-.exSvBody{background:#f2f2f7;padding:16px 16px 60px;font-size:13px}
-.exPh.exDim{background:linear-gradient(#cfcfd4,#bdbdc3)}
-.exPh.exDim .exShare{position:absolute;left:0;right:0;bottom:0;margin:0;border-radius:28px 28px 0 0;padding:14px 12px 40px}
-.exSvTop{justify-self:end;color:#ff573d;font-weight:700;animation:exPulse 1.6s ease-in-out infinite}
-.exEnt{display:grid;grid-template-columns:1fr auto;padding:10px 14px;border-bottom:1px solid #eee;font-size:13px}
-.exEnt small{grid-column:1;color:#8e8e93;font-size:11px}.exEnt em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:#ff573d}
-.exShRow i.ap.mm{background:#e5533d;display:grid;place-items:center}
-.exShRow span.hl{color:#ff573d;font-weight:600}.exShRow span.hl i{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-#tip .ex{margin:8px -14px 6px}
-
-#tipWrap{padding:0 10px 10px}
-#tip{border-radius:16px;padding:20px 18px 16px}
-.exPh.exMMs{background:#e9e9ee}
-.exMMSheet{position:absolute;left:0;right:0;top:58px;bottom:0;background:#fff;border-radius:34px 34px 0 0;overflow:hidden}
-.exMMSheet .exSvBar{padding:16px 18px}
-.exMMSheet .exSvBody{background:#f2f2f7;padding:22px 20px 90px;font-size:17px}
-.exEntN{padding:14px 16px;font-size:17px;border-bottom:1px solid #eee}
-.exLn{padding:14px 16px;font-size:15px;line-height:1.35;border-bottom:1px solid #eee;color:#111}
-html.sheet{background:#7d7d82;height:100%;overflow:hidden}
-#sheetBack{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;pointer-events:none;background:#fff;z-index:0}
-@keyframes backIn{from{transform:none;border-radius:0}}
-html.hasBack::before{display:none}
-#sheetScrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:1;animation:dimIn .38s ease;cursor:pointer;-webkit-tap-highlight-color:transparent}
-html.sheet.waiting body{animation:none;transform:translateY(100vh)}
-@keyframes dimIn{from{opacity:0}}
-html.hasBack{background:#9a9a9f}
-html.sheet body{z-index:2}
-html.sheet::before{content:"";position:fixed;left:12px;right:12px;top:max(30px,calc(env(safe-area-inset-top) - 40px));bottom:0;background:#a3a3a8;border-radius:16px 16px 0 0}
-@media(prefers-color-scheme:dark){html.sheet{background:#000}html.sheet::before{background:#1c1c1e}}
-html.sheet body{position:fixed;left:0;right:0;bottom:0;top:max(150px,calc(env(safe-area-inset-top) + 64px));margin:0 auto;padding-top:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;background:var(--bg,#fff);box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);animation:sheetUp .38s cubic-bezier(.22,1,.36,1)}
-html.sheet body::before{display:none}
-#sheetCap{position:sticky;top:0;display:block;width:100%;height:26px;border:0;padding:0;margin:0;background:var(--bg,#fff);z-index:21;-webkit-tap-highlight-color:transparent}
-#sheetCap i{position:absolute;left:50%;top:8px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#c7c7cc}
-@keyframes sheetUp{from{transform:translateY(100vh)}to{transform:none}}
-#tipWrap{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
-#tip{max-height:calc(100vh - max(60px,env(safe-area-inset-top)) - 20px);max-height:calc(100dvh - max(60px,env(safe-area-inset-top)) - 20px - env(safe-area-inset-bottom));border-radius:16px;overflow:auto;clip-path:inset(0 round 16px)}
-#tipWrap{padding:0 8px 8px}
-#tip{border-radius:36px 36px 54px 54px;padding:22px 18px 28px;clip-path:none}
-html.pre.sheet body,html.pre #sheetScrim{animation:none}
-html.sheet::before{display:none}
-html.hasBack{background:var(--bg,#fff)}
-#nib{margin:10px 16px 0;font-size:13px;line-height:1.35;background:#fff4e0;color:#8a5a00;border-radius:8px;padding:8px 10px}
-#nib[hidden]{display:none}
-.nibRow .cat::after{content:"⚠ not in backup";display:block;color:#c27c00;font-size:11px;font-style:normal;margin-top:2px}
-.cl-search{display:flex;align-items:center;gap:8px;margin:8px 16px 10px;height:40px;padding:0 12px;border-radius:10px;background:#e8e8ed;color:#8e8e93}
-.cl-search input{flex:1;border:0;background:transparent;font:inherit;font-size:17px;color:var(--ink,#111);outline:none;min-width:0;-webkit-appearance:none}
-.cl-search input::-webkit-search-cancel-button{-webkit-appearance:none}
-.cl-head{background:#f6f6f8;color:#8e8e93;font-size:15px;padding:8px 16px 6px;border-top:1px solid #e5e5ea;border-bottom:1px solid #e5e5ea}
-.cl-row{display:block;width:100%;text-align:left;background:var(--bg,#fff);border:0;border-bottom:1px solid #e5e5ea;padding:0 16px;min-height:50px;font:inherit;font-size:17px;color:var(--ink,#111);border-radius:0}
-.cl-row.on{color:var(--accent,#ff573d);font-weight:600}
-.cl-empty{padding:24px 16px;color:#8e8e93}
-@media(prefers-color-scheme:dark){.cl-search{background:#2c2c2e}.cl-head{background:#1c1c1e;border-color:#38383a}.cl-row{border-color:#38383a}}
-#curPage{position:fixed;inset:0;z-index:60;background:var(--bg,#fff);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .26s cubic-bezier(.2,.9,.2,1)}
-#curPage.in{transform:none}
-#curPage[hidden]{display:none}
-html.sheet #curPage{top:max(150px,calc(env(safe-area-inset-top) + 64px));border-radius:22px 22px 0 0}
-.cl-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 12px 6px;font-size:17px}
-.cl-bar h1{font-size:17px;margin:0;font-weight:600}
-.cl-back{justify-self:start;background:none;border:0;font:inherit;font-size:17px;color:var(--ink,#111);min-height:40px}
-.cl-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.cl-top{position:sticky;top:var(--clTop,0px);z-index:3;background:var(--bg,#fff);padding:8px 0 10px}
-.cl-top .cl-search{margin:0 16px}
-.cl-head{position:sticky;top:calc(var(--clTop,0px) + 58px);z-index:2}
-.cl-top{position:static;padding:8px 0 10px;flex:0 0 auto}
-.cl-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.cl-head{top:-1px}
-#curPage .cl-body{overflow:hidden;display:flex;flex-direction:column;min-height:0}
-</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
-
-<main id="main"><div id="form">
-<header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1>
-<button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header>
-<div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div>
-<div class="fields">
-<label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label>
-<label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label>
-<label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label>
-<label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label>
-<label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label>
-</div>
-<div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div>
-<section id="picker" hidden>
-<div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button>
-<button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div>
-<div id="grid"></div>
-<div id="calendar" hidden>
-<div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div>
-<div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-<div id="days"></div></div>
-<div id="calc" hidden>
-<div id="currencies" hidden></div>
-<div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div>
-<div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div>
-<div id="calcError" role="alert"></div><div id="keys"></div></div></div>
-</section>
-<div id="extra"><button id="toggleTag">＋ Tag</button>
-<label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label>
-<textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div>
-
-<div id="actions"><p id="error" role="alert"></p>
-<div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div>
-<div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header>
-<div class="totals" aria-label="Approved totals">
-<div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div>
-<div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div>
-<div><span>Total</span><strong id="total"></strong></div></div>
-<section id="items" aria-label="Transactions by date"></section>
-<footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer>
-<div id="bottom">
-<p id="empty" hidden>Tap a transaction to include it again.</p>
-<p id="countsLine"><small id="counts"></small></p>
-<button class="primary" id="export">Share to Money Manager</button>
-<p id="shareHint" role="status"></p></div></div></main>
-<div id="tipWrap" hidden><div id="tip">
-  <b class="tipTitle">Getting it into Money Manager</b>
-<div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div>
-  <button class="primary" id="tipGo">Continue to Share</button>
-</div></div>
-</body></html>`
-// ==REVIEW END==
-
-// ==SETTINGS START==
-// Runs inside the settings web view. Talks to the script through window.req / window.reply.
+// The Home and Settings screens' page code, injected into a web view with
+// settings.html. It talks to the script through window.req (page to script) and
+// window.reply (script to page).
 function settingsUI(state) {
   const $ = id => document.getElementById(id)
-  const esc = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-  let S = state.settings, R = state.rules, W = state.watching, info = state.info || {}
+  const esc = v =>
+    String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+  let S = state.settings,
+    R = state.rules,
+    W = state.watching,
+    info = state.info || {}
   window.req = ""
-  const send = (action, data) => { window.req = JSON.stringify({ action, data, t: Date.now() }) }
+  const send = (action, data) => {
+    window.req = JSON.stringify({ action, data, t: Date.now() })
+  }
   function toast(msg) {
-    const t = $("toast"), m = typeof msg === "string" ? { title: msg } : msg
+    const t = $("toast"),
+      m = typeof msg === "string" ? { title: msg } : msg
     t.className = m.kind || ""
-    t.innerHTML = '<span class="tIc">' + (m.kind === "bad" ? "!" : "✓") + '</span><div><b>' + esc(m.title) + '</b>' + (m.sub ? '<small>' + esc(m.sub) + '</small>' : "") + '</div>'
-    t.hidden = false; t.classList.remove("in"); void t.offsetWidth; t.classList.add("in")
-    t.onclick = () => { t.hidden = true }
-    clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true }, m.sub ? 5200 : 2600)
+    t.innerHTML =
+      '<span class="tIc">' +
+      (m.kind === "bad" ? "!" : "✓") +
+      "</span><div><b>" +
+      esc(m.title) +
+      "</b>" +
+      (m.sub ? "<small>" + esc(m.sub) + "</small>" : "") +
+      "</div>"
+    t.hidden = false
+    t.classList.remove("in")
+    void t.offsetWidth
+    t.classList.add("in")
+    t.onclick = () => {
+      t.hidden = true
+    }
+    clearTimeout(toast.h)
+    toast.h = setTimeout(
+      () => {
+        t.hidden = true
+      },
+      m.sub ? 5200 : 2600
+    )
   }
   let TAB = "settings"
   const TABS = ["settings", "prefs"]
   let CUR = null
   show.chk = Date.now()
   function show(id) {
-    const from = CUR; CUR = id
-    const D = { settings: 0, prefs: 0, list: 2, item: 3, renPage: 4 }, dp = x => D[x] ?? 1
+    const from = CUR
+    CUR = id
+    const D = { settings: 0, prefs: 0, list: 2, item: 3, renPage: 4 },
+      dp = x => D[x] ?? 1
     const anim = !from || from === id ? "" : dp(id) === dp(from) ? "a-fade" : dp(id) > dp(from) ? "a-push" : "a-pop"
-    const el = $(id); el.classList.remove("a-fade", "a-push", "a-pop"); if (anim) { void el.offsetWidth; el.classList.add(anim) }
+    const el = $(id)
+    el.classList.remove("a-fade", "a-push", "a-pop")
+    if (anim) {
+      void el.offsetWidth
+      el.classList.add(anim)
+    }
     if (TABS.includes(id)) TAB = id
-    if (id === "prefs" && from && from !== "prefs" && Date.now() - show.chk > 15000) { show.chk = Date.now(); send("checkUpdate") }
-    document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== id })
+    if (id === "prefs" && from && from !== "prefs" && Date.now() - show.chk > 15000) {
+      show.chk = Date.now()
+      send("checkUpdate")
+    }
+    document.querySelectorAll("section").forEach(s => {
+      s.hidden = s.id !== id
+    })
     $("tabbar").hidden = !TABS.includes(id)
     document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === id))
-    document.querySelectorAll("[data-back]").forEach(b => { b.textContent = "‹ " + (TAB === "prefs" ? "Settings" : "Home") })
+    document.querySelectorAll("[data-back]").forEach(b => {
+      b.textContent = "‹ " + (TAB === "prefs" ? "Settings" : "Home")
+    })
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
     window.scrollTo(0, 0)
     if (typeof fitLock === "function") requestAnimationFrame(fitLock)
   }
   // Export guide: swipeable steps that play on their own until touched
-  function initEx(root) {
-    const tr = root.querySelector(".exTrack"), figs = [...tr.children], dots = [...root.querySelectorAll(".exDots i")]
-    let cur = 0, held = false
-    const cap = root.querySelector(".exCap")
-    const mark = i => { cur = i; figs.forEach((f, j) => f.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML }
-    const go = i => { const f = figs[i]; tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" }) }
-    tr.addEventListener("scroll", () => { const mid = tr.scrollLeft + tr.clientWidth / 2; let b = 0, bd = 1e9; figs.forEach((f, j) => { const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid); if (d < bd) { bd = d; b = j } }); if (b !== cur) mark(b) }, { passive: true })
-    tr.addEventListener("touchstart", () => { held = true }, { passive: true })
-    dots.forEach((d, j) => d.onclick = () => { held = true; go(j) })
-    figs.forEach((f, j) => f.onclick = () => { held = true; go(j) })
-    const fit = () => root.querySelectorAll(".exScr").forEach(x => { if (x.clientWidth) x.style.setProperty("--k", x.clientWidth / 390) })
-    if (window.ResizeObserver) new ResizeObserver(fit).observe(tr); fit()
-    mark(0)
-    setInterval(() => { if (!held && root.offsetParent) go((cur + 1) % figs.length) }, 3000)
+// Export guide carousel: swipeable steps with dots, auto-advancing every 3 s until touched.
+function initEx(root) {
+  const tr = root.querySelector(".exTrack"),
+    figs = [...tr.children],
+    dots = [...root.querySelectorAll(".exDots i")]
+  let cur = 0,
+    held = false
+  const cap = root.querySelector(".exCap")
+  const mark = i => {
+    cur = i
+    figs.forEach((f, j) => f.classList.toggle("on", j === i))
+    dots.forEach((d, j) => d.classList.toggle("on", j === i))
+    if (cap) cap.innerHTML = figs[i].querySelector("figcaption").innerHTML
   }
+  const go = i => {
+    const f = figs[i]
+    tr.scrollTo({ left: f.offsetLeft - (tr.clientWidth - f.clientWidth) / 2, behavior: "smooth" })
+  }
+  tr.addEventListener(
+    "scroll",
+    () => {
+      const mid = tr.scrollLeft + tr.clientWidth / 2
+      let b = 0,
+        bd = 1e9
+      figs.forEach((f, j) => {
+        const d = Math.abs(f.offsetLeft + f.clientWidth / 2 - mid)
+        if (d < bd) {
+          bd = d
+          b = j
+        }
+      })
+      if (b !== cur) mark(b)
+    },
+    { passive: true }
+  )
+  tr.addEventListener(
+    "touchstart",
+    () => {
+      held = true
+    },
+    { passive: true }
+  )
+  dots.forEach(
+    (d, j) =>
+      (d.onclick = () => {
+        held = true
+        go(j)
+      })
+  )
+  figs.forEach(
+    (f, j) =>
+      (f.onclick = () => {
+        held = true
+        go(j)
+      })
+  )
+  const fit = () =>
+    root.querySelectorAll(".exScr").forEach(x => {
+      if (x.clientWidth) x.style.setProperty("--k", x.clientWidth / 390)
+    })
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(tr)
+  fit()
+  mark(0)
+  setInterval(() => {
+    if (!held && root.offsetParent) go((cur + 1) % figs.length)
+  }, 3000)
+}
   document.querySelectorAll(".ex").forEach(initEx)
   document.querySelectorAll(".gRun").forEach(g => {
-    const T = [2800, 2200, 2800, 2600, 2800, 3400, 3000, 3600], N = 8
-    const ovs = [...g.querySelectorAll(".gO")], a5 = g.querySelector('.gApp[data-k="5"]'), a6 = g.querySelector('.gApp[data-k="6"]')
-    const segs = [...g.querySelectorAll(".gSeg i")], cap = g.querySelector(".exCap"), tapEl = g.querySelector(".gTap"), scr = g.querySelector(".exScr")
+    const T = [2800, 2200, 2800, 2600, 2800, 3400, 3000, 3600],
+      N = 8
+    const ovs = [...g.querySelectorAll(".gO")],
+      a5 = g.querySelector('.gApp[data-k="5"]'),
+      a6 = g.querySelector('.gApp[data-k="6"]')
+    const segs = [...g.querySelectorAll(".gSeg i")],
+      cap = g.querySelector(".exCap"),
+      tapEl = g.querySelector(".gTap"),
+      scr = g.querySelector(".exScr")
     const capOf = k => g.querySelector('template[data-k="' + k + '"]').innerHTML
-    let k = 0, timer = 0, auto = true, busy = false
-    const layer = k => k < 5 ? ovs[k] : k < 7 ? a5 : a6
+    let k = 0,
+      timer = 0,
+      auto = true,
+      busy = false
+    const layer = k => (k < 5 ? ovs[k] : k < 7 ? a5 : a6)
     const render = () => {
       ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 5))
-      a5.classList.toggle("on", k >= 5); a5.classList.toggle("under", k === 7); a6.classList.toggle("on", k === 7)
-      g.classList.toggle("send", k === 5); g.classList.toggle("back", k === 6); cap.innerHTML = capOf(k); g.querySelector(".gPrev").disabled = k === 0
-      segs.forEach((sg, j) => { sg.classList.toggle("done", j < k); sg.classList.remove("cur", "hold"); if (j === k) { void sg.offsetWidth; sg.classList.add("cur"); if (!auto) sg.classList.add("hold"); sg.style.setProperty("--t", T[k] + "ms") } })
+      a5.classList.toggle("on", k >= 5)
+      a5.classList.toggle("under", k === 7)
+      a6.classList.toggle("on", k === 7)
+      g.classList.toggle("send", k === 5)
+      g.classList.toggle("back", k === 6)
+      cap.innerHTML = capOf(k)
+      g.querySelector(".gPrev").disabled = k === 0
+      segs.forEach((sg, j) => {
+        sg.classList.toggle("done", j < k)
+        sg.classList.remove("cur", "hold")
+        if (j === k) {
+          void sg.offsetWidth
+          sg.classList.add("cur")
+          if (!auto) sg.classList.add("hold")
+          sg.style.setProperty("--t", T[k] + "ms")
+        }
+      })
     }
-    const press = (done) => {
-      const sel = layer(k).dataset.tap, t = sel && layer(k).querySelector(sel)
+    const press = done => {
+      const sel = layer(k).dataset.tap,
+        t = sel && layer(k).querySelector(sel)
       if (!t) return done()
-      const r = t.getBoundingClientRect(), b = scr.getBoundingClientRect()
-      tapEl.style.left = (r.left - b.left + r.width * .62) + "px"; tapEl.style.top = (r.top - b.top + r.height / 2) + "px"
-      tapEl.classList.remove("go"); void tapEl.offsetWidth; tapEl.classList.add("go"); t.classList.add("gPress")
-      setTimeout(() => { t.classList.remove("gPress"); done() }, auto ? 380 : 160)
+      const r = t.getBoundingClientRect(),
+        b = scr.getBoundingClientRect()
+      tapEl.style.left = r.left - b.left + r.width * 0.62 + "px"
+      tapEl.style.top = r.top - b.top + r.height / 2 + "px"
+      tapEl.classList.remove("go")
+      void tapEl.offsetWidth
+      tapEl.classList.add("go")
+      t.classList.add("gPress")
+      setTimeout(
+        () => {
+          t.classList.remove("gPress")
+          done()
+        },
+        auto ? 380 : 160
+      )
     }
-    const go = (n, withTap) => { if (busy) return; busy = true; const fin = () => { k = (n + N) % N; render(); busy = false; schedule() }; if (!withTap) return fin(); if (!auto) { press(() => {}); return fin() } press(fin) }
-    const schedule = () => { clearTimeout(timer); if (auto && g.offsetParent !== null) timer = setTimeout(() => go(k + 1, true), T[k]); else if (auto) timer = setTimeout(schedule, 800) }
-    const manual = () => { auto = false; clearTimeout(timer); g.classList.add("manual"); segs[k].classList.add("hold") }
-    g.addEventListener("click", e => { if (e.target.closest(".gSeg")) return; manual(); if (e.target.closest(".gPrev")) return go(k - 1, false); if (e.target.closest(".gNext")) return go(k + 1, true); const r = g.getBoundingClientRect(); if (e.clientX < r.left + r.width * .28) go(k - 1, false); else go(k + 1, true) })
-    segs.forEach((sg, j) => sg.onclick = () => { manual(); go(j, false) })
-    render(); schedule()
+    const go = (n, withTap) => {
+      if (busy) return
+      busy = true
+      const fin = () => {
+        k = (n + N) % N
+        render()
+        busy = false
+        schedule()
+      }
+      if (!withTap) return fin()
+      if (!auto) {
+        press(() => {})
+        return fin()
+      }
+      press(fin)
+    }
+    const schedule = () => {
+      clearTimeout(timer)
+      if (auto && g.offsetParent !== null) timer = setTimeout(() => go(k + 1, true), T[k])
+      else if (auto) timer = setTimeout(schedule, 800)
+    }
+    const manual = () => {
+      auto = false
+      clearTimeout(timer)
+      g.classList.add("manual")
+      segs[k].classList.add("hold")
+    }
+    g.addEventListener("click", e => {
+      if (e.target.closest(".gSeg")) return
+      manual()
+      if (e.target.closest(".gPrev")) return go(k - 1, false)
+      if (e.target.closest(".gNext")) return go(k + 1, true)
+      const r = g.getBoundingClientRect()
+      if (e.clientX < r.left + r.width * 0.28) go(k - 1, false)
+      else go(k + 1, true)
+    })
+    segs.forEach(
+      (sg, j) =>
+        (sg.onclick = () => {
+          manual()
+          go(j, false)
+        })
+    )
+    render()
+    schedule()
   })
   // No page scrolling (or scroll bar) on Home and Settings when everything fits
   function fitLock() {
-    const h = document.documentElement; h.classList.remove("lock")
+    const h = document.documentElement
+    h.classList.remove("lock")
     if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
   }
   addEventListener("resize", fitLock)
   // WebKit can keep stale row heights if the sheet resizes while opening; force a fresh layout.
-  const relayout = () => document.querySelectorAll("#settings .g-two").forEach(el => { el.style.display = "none"; void el.offsetHeight; el.style.display = "" })
-  addEventListener("resize", relayout); setTimeout(relayout, 300); setTimeout(relayout, 1200)
+  const relayout = () =>
+    document.querySelectorAll("#settings .g-two").forEach(el => {
+      el.style.display = "none"
+      void el.offsetHeight
+      el.style.display = ""
+    })
+  addEventListener("resize", relayout)
+  setTimeout(relayout, 300)
+  setTimeout(relayout, 1200)
   // iPhone-style confirmation sheet: action first, Cancel last.
   function confirmSheet(title, msg, label, onYes) {
-    $("sheetTitle").textContent = title; $("sheetMsg").textContent = msg; $("sheetYes").textContent = label
+    $("sheetTitle").textContent = title
+    $("sheetMsg").textContent = msg
+    $("sheetYes").textContent = label
     $("sheetWrap").hidden = false
-    $("sheetYes").onclick = () => { $("sheetWrap").hidden = true; onYes() }
+    $("sheetYes").onclick = () => {
+      $("sheetWrap").hidden = true
+      onYes()
+    }
   }
-  $("sheetNo").onclick = () => { $("sheetWrap").hidden = true }
-  $("sheetWrap").onclick = e => { if (e.target.id === "sheetWrap") $("sheetWrap").hidden = true }
-  const countSubs = s => ["Expense", "Income"].reduce((n, k) => n + s.cats[k].reduce((m, c) => m + c.subs.length, 0), 0)
-  const ago = iso => { const d = Math.floor((Date.now() - new Date(iso)) / 864e5); if (!(d >= 0)) return "recently"; if (d < 1) return "today"; if (d < 2) return "yesterday"; if (d < 30) return d + " days ago"; const m = Math.floor(d / 30.4); if (m < 12) return m === 1 ? "a month ago" : m + " months ago"; const y = Math.floor(m / 12); return y === 1 ? "a year ago" : y + " years ago" }
-  const fmtDate = iso => { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) } catch (e) { return iso } }
-
-  const gRow = (main, sub, right) => '<div class="g-row"><div class="g-txt">' + main + (sub ? '<small>' + sub + '</small>' : "") + '</div>' + (right ? '<span class="g-val">' + right + '</span>' : "") + '</div>'
-  const gGroup = (label, rows) => '<div class="g-label">' + label + '</div><div class="g-list">' + rows + '</div>'
+  $("sheetNo").onclick = () => {
+    $("sheetWrap").hidden = true
+  }
+  $("sheetWrap").onclick = e => {
+    if (e.target.id === "sheetWrap") $("sheetWrap").hidden = true
+  }
+  const ago = iso => {
+    const d = Math.floor((Date.now() - new Date(iso)) / 864e5)
+    if (!(d >= 0)) return "recently"
+    if (d < 1) return "today"
+    if (d < 2) return "yesterday"
+    if (d < 30) return d + " days ago"
+    const m = Math.floor(d / 30.4)
+    if (m < 12) return m === 1 ? "a month ago" : m + " months ago"
+    const y = Math.floor(m / 12)
+    return y === 1 ? "a year ago" : y + " years ago"
+  }
+  const gRow = (main, sub, right) =>
+    '<div class="g-row"><div class="g-txt">' +
+    main +
+    (sub ? "<small>" + sub + "</small>" : "") +
+    "</div>" +
+    (right ? '<span class="g-val">' + right + "</span>" : "") +
+    "</div>"
+  const gGroup = (label, rows) => '<div class="g-label">' + label + '</div><div class="g-list">' + rows + "</div>"
   function tree(s, used) {
-    return ["Expense", "Income"].map(k => gGroup(k + " · " + s.cats[k].length, s.cats[k].map(c => {
-      const subs = c.subs.map(x => esc(x.name) + (used && used[k + "|" + c.name + "|" + x.name] === 0 ? ' <span class="pill">never used</span>' : "")).join(" · ")
-      const unused = used && used[k + "|" + c.name] === 0 && c.subs.every(x => used[k + "|" + c.name + "|" + x.name] === 0)
-      return gRow(esc(c.name) + (unused ? ' <span class="pill">never used</span>' : ""), subs)
-    }).join(""))).join("")
+    return ["Expense", "Income"]
+      .map(k =>
+        gGroup(
+          k + " · " + s.cats[k].length,
+          s.cats[k]
+            .map(c => {
+              const subs = c.subs
+                .map(
+                  x =>
+                    esc(x.name) +
+                    (used && used[k + "|" + c.name + "|" + x.name] === 0 ? ' <span class="pill">never used</span>' : "")
+                )
+                .join(" · ")
+              const unused =
+                used && used[k + "|" + c.name] === 0 && c.subs.every(x => used[k + "|" + c.name + "|" + x.name] === 0)
+              return gRow(esc(c.name) + (unused ? ' <span class="pill">never used</span>' : ""), subs)
+            })
+            .join("")
+        )
+      )
+      .join("")
   }
 
   // ---- Check your setup (first run and refresh) ----
   function renderCheck(s, diff) {
     $("checkBody").innerHTML =
-      gGroup("Currency", gRow("Base currency", "", esc(s.base)) + (s.currencies.length > 1 ? gRow("Other currencies", "", esc(s.currencies.filter(c => c !== s.base).join(", "))) : "")) +
-      gGroup("Accounts · " + s.accounts.length, s.accounts.map(a => gRow(esc(a.name), a.group ? esc(a.group) : "")).join("")) +
+      gGroup(
+        "Currency",
+        gRow("Base currency", "", esc(s.base)) +
+          (s.currencies.length > 1
+            ? gRow("Other currencies", "", esc(s.currencies.filter(c => c !== s.base).join(", ")))
+            : "")
+      ) +
+      gGroup(
+        "Accounts · " + s.accounts.length,
+        s.accounts.map(a => gRow(esc(a.name), a.group ? esc(a.group) : "")).join("")
+      ) +
       tree(s, info.used) +
-      (info.learned ? '<div class="g-note" style="margin-top:16px">Learned from your past entries: <b>' + info.learned.entries + ' entries → ' + info.learned.rules + ' rules</b>. Only on this phone.</div>' : "")
-    $("checkDiff").innerHTML = diff ? (
-      (diff.baseChanged ? '<div class="g-note warn">Base currency changed: ' + esc(diff.baseChanged) + '</div>' : "") +
-      (diff.added.length ? '<div class="g-note"><b>New</b><br>' + diff.added.map(esc).join("<br>") + '</div>' : "") +
-      (diff.removed.length ? '<div class="g-note warn"><b>No longer in Money Manager</b><br>' + diff.removed.map(esc).join("<br>") + '</div>' : "") +
-      (!diff.added.length && !diff.removed.length && !diff.baseChanged ? '<div class="g-note">No changes since your last import.</div>' : "")) : ""
+      (info.learned
+        ? '<div class="g-note" style="margin-top:16px">Learned from your past entries: <b>' +
+          info.learned.entries +
+          " entries → " +
+          info.learned.rules +
+          " rules</b>. Only on this phone.</div>"
+        : "")
+    $("checkDiff").innerHTML = diff
+      ? (diff.baseChanged
+          ? '<div class="g-note warn">Base currency changed: ' + esc(diff.baseChanged) + "</div>"
+          : "") +
+        (diff.added.length ? '<div class="g-note"><b>New</b><br>' + diff.added.map(esc).join("<br>") + "</div>" : "") +
+        (diff.removed.length
+          ? '<div class="g-note warn"><b>No longer in Money Manager</b><br>' +
+            diff.removed.map(esc).join("<br>") +
+            "</div>"
+          : "") +
+        (!diff.added.length && !diff.removed.length && !diff.baseChanged
+          ? '<div class="g-note">No changes since your last import.</div>'
+          : "")
+      : ""
     show("check")
   }
-  $("looksRight").onclick = () => { send("acceptImport"); $("looksRight").disabled = true }
+  $("looksRight").onclick = () => {
+    send("acceptImport")
+    $("looksRight").disabled = true
+  }
 
   // ---- Settings home ----
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
     $("lastUpdated").textContent = "Updated " + ago(S.updated)
     $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
-    $("refresh").innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'; $("edit").innerHTML = ICON.gPencil
+    $("refresh").innerHTML =
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
+    $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
   }
-  $("refresh").onclick = () => { $("pickWrap").hidden = false }
-  $("pickGo").onclick = () => { $("pickWrap").hidden = true; send("refresh") }
-  $("pickNo").onclick = () => { $("pickWrap").hidden = true }
+  $("refresh").onclick = () => {
+    $("pickWrap").hidden = false
+  }
+  $("pickGo").onclick = () => {
+    $("pickWrap").hidden = true
+    send("refresh")
+  }
+  $("pickNo").onclick = () => {
+    $("pickWrap").hidden = true
+  }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap"]) $(id).addEventListener("click", e => { if (e.target.id === id) $(id).hidden = true })
-  $("pickWrap").onclick = e => { if (e.target.id === "pickWrap") $("pickWrap").hidden = true }
-  $("openLearned").onclick = () => { renderLearned(); show("learned") }
+  for (const id of ["pickWrap", "sheetWrap"])
+    $(id).addEventListener("click", e => {
+      if (e.target.id === id) $(id).hidden = true
+    })
+  $("pickWrap").onclick = e => {
+    if (e.target.id === "pickWrap") $("pickWrap").hidden = true
+  }
+  $("openLearned").onclick = () => {
+    renderLearned()
+    show("learned")
+  }
   const ST = state.stats || {}
   const num = n => Number(n || 0).toLocaleString()
-  const money = () => { const t = ST.totals || {}, ks = Object.keys(t); if (!ks.length) return "—"; return ks.sort((a, b) => (b === S.base) - (a === S.base)).map(c => { try { return Number(t[c]).toLocaleString(undefined, { style: "currency", currency: c }) } catch (e) { return c + " " + t[c] } }).join(" · ") }
-  if ($("statsSummary")) $("statsSummary").textContent = ST.imported ? num(ST.imported) + " transactions imported" : "Nothing imported yet"
+  const money = () => {
+    const t = ST.totals || {},
+      ks = Object.keys(t)
+    if (!ks.length) return "—"
+    return ks
+      .sort((a, b) => (b === S.base) - (a === S.base))
+      .map(c => {
+        try {
+          return Number(t[c]).toLocaleString(undefined, { style: "currency", currency: c })
+        } catch (e) {
+          return c + " " + t[c]
+        }
+      })
+      .join(" · ")
+  }
+  if ($("statsSummary"))
+    $("statsSummary").textContent = ST.imported ? num(ST.imported) + " transactions imported" : "Nothing imported yet"
   $("openStats").onclick = () => {
-    const judged = (ST.kept || 0) + (ST.corrected || 0), pct = judged ? Math.round(100 * ST.kept / judged) + "%" : "—"
-    const since = ST.since ? new Date(ST.since + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Today"
-    const grp = (t, rows) => '<div class="g-label">' + t + '</div><div class="st-card">' + rows.map(r => '<div class="st-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join("") + '</div>'
+    const judged = (ST.kept || 0) + (ST.corrected || 0),
+      pct = judged ? Math.round((100 * ST.kept) / judged) + "%" : "—"
+    const since = ST.since
+      ? new Date(ST.since + "T12:00:00").toLocaleDateString(undefined, {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        })
+      : "Today"
+    const grp = (t, rows) =>
+      '<div class="g-label">' +
+      t +
+      '</div><div class="st-card">' +
+      rows.map(r => '<div class="st-row"><span>' + r[0] + "</span><b>" + r[1] + "</b></div>").join("") +
+      "</div>"
     $("statsBody").innerHTML =
-      grp("Logging", [["With Siri", num(ST.siri)], ["From your AI", num(ST.ai)], ["Transactions received", num(ST.received)]]) +
-      grp("Money Manager", [["Files shared", num(ST.files)], ["Transactions imported", num(ST.imported)], ["Excluded", num(ST.excluded)], ["Total logged", money()]]) +
-      grp("Learning", [["Kept as suggested", pct], ["Corrected by you", num(ST.corrected)], ["Working rules", num(R.length)], ["Watching", num(W.length)]]) +
-      grp("Pocket Log", [["Using since", since], ["Drafts open", num((state.drafts || []).length)]]) +
+      grp("Logging", [
+        ["With Siri", num(ST.siri)],
+        ["From your AI", num(ST.ai)],
+        ["Transactions received", num(ST.received)]
+      ]) +
+      grp("Money Manager", [
+        ["Files shared", num(ST.files)],
+        ["Transactions imported", num(ST.imported)],
+        ["Excluded", num(ST.excluded)],
+        ["Total logged", money()]
+      ]) +
+      grp("Learning", [
+        ["Kept as suggested", pct],
+        ["Corrected by you", num(ST.corrected)],
+        ["Working rules", num(R.length)],
+        ["Watching", num(W.length)]
+      ]) +
+      grp("Pocket Log", [
+        ["Using since", since],
+        ["Drafts open", num((state.drafts || []).length)]
+      ]) +
       '<p class="g-hint quiet" style="margin:12px 16px 24px">Counted on this iPhone only. Nothing is sent anywhere.</p>'
     show("stats")
   }
   $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => send("paste")
-  $("clipBar").onclick = e => { $("clipBar").hidden = true; if (e.target.closest("#clipX")) { send("dismissClip") } else { document.documentElement.classList.add("toSheet"); setTimeout(() => send("paste", "pre"), 400) } }
+  $("clipBar").onclick = e => {
+    $("clipBar").hidden = true
+    if (e.target.closest("#clipX")) {
+      send("dismissClip")
+    } else {
+      document.documentElement.classList.add("toSheet")
+      setTimeout(() => send("paste", "pre"), 400)
+    }
+  }
   $("getShortcut").onclick = () => send("getShortcut")
   $("getPhotoShortcut").onclick = () => send("getPhotoShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
-  $("resetAll").onclick = () => confirmSheet("Reset Pocket Log?", "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.", "Reset Everything", () => send("resetAll"))
+  $("resetAll").onclick = () =>
+    confirmSheet(
+      "Reset Pocket Log?",
+      "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.",
+      "Reset Everything",
+      () => send("resetAll")
+    )
   $("freshPick").onclick = () => send("refresh")
-  let draftsOpen = false
   function renderDrafts(list) {
-    const box = $("draftsBox"), page = $("draftsList")
+    const box = $("draftsBox"),
+      page = $("draftsList")
     list = list || []
-    box.innerHTML = list.length ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' + ICON.clock + '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' + list.length + '</span><span class="g-chev"></span></button></div>' : ""
+    box.innerHTML = list.length
+      ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
+        ICON.clock +
+        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' +
+        list.length +
+        '</span><span class="g-chev"></span></button></div>'
+      : ""
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
-    page.innerHTML = list.map(d => '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' + esc(d.file) + '">' + esc(d.label) + '<small>' + esc(d.detail) + '</small></button><button class="g-icon-btn danger" data-deldraft="' + esc(d.file) + '" aria-label="Delete draft">' + ICON.trash + '</button></div>').join("")
+    page.innerHTML = list
+      .map(
+        d =>
+          '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' +
+          esc(d.file) +
+          '">' +
+          esc(d.label) +
+          "<small>" +
+          esc(d.detail) +
+          '</small></button><button class="g-icon-btn danger" data-deldraft="' +
+          esc(d.file) +
+          '" aria-label="Delete draft">' +
+          ICON.trash +
+          "</button></div>"
+      )
+      .join("")
     $("draftsTitle").textContent = list.length === 1 ? "1 draft" : list.length + " drafts"
-    page.querySelectorAll("[data-draft]").forEach(b => b.onclick = () => { document.documentElement.classList.add("toSheet"); setTimeout(() => send("resume", "page:" + b.dataset.draft), 400) })
-    page.querySelectorAll("[data-deldraft]").forEach(b => b.onclick = () => confirmSheet("Delete this draft?", "Entries you haven't shared to Money Manager yet will be lost.", "Delete Draft", () => send("deleteDraft", b.dataset.deldraft)))
+    page.querySelectorAll("[data-draft]").forEach(
+      b =>
+        (b.onclick = () => {
+          document.documentElement.classList.add("toSheet")
+          setTimeout(() => send("resume", "page:" + b.dataset.draft), 400)
+        })
+    )
+    page
+      .querySelectorAll("[data-deldraft]")
+      .forEach(
+        b =>
+          (b.onclick = () =>
+            confirmSheet(
+              "Delete this draft?",
+              "Entries you haven't shared to Money Manager yet will be lost.",
+              "Delete Draft",
+              () => send("deleteDraft", b.dataset.deldraft)
+            ))
+      )
     if (!list.length && CUR === "draftsPage") show("settings")
   }
   let UPD = null
   $("installUpdate").onclick = () => {
     const ch = (UPD && UPD.changes) || []
     $("updTitle").textContent = "Version " + (UPD ? UPD.version : "")
-    $("updList").innerHTML = ch.length ? ch.map(c => "<li>" + esc(c) + "</li>").join("") : "<li>Improvements and fixes</li>"
+    $("updList").innerHTML = ch.length
+      ? ch.map(c => "<li>" + esc(c) + "</li>").join("")
+      : "<li>Improvements and fixes</li>"
     $("updWrap").hidden = false
   }
-  $("updYes").onclick = () => { $("updWrap").hidden = true; $("installUpdate").disabled = true; $("installUpdate").textContent = "Updating…"; send("installUpdate") }
-  $("updNo").onclick = () => { $("updWrap").hidden = true }
-  $("updWrap").onclick = e => { if (e.target.id === "updWrap") $("updWrap").hidden = true }
-  document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { renderSettings(); show(TAB) })
-  document.querySelectorAll("#tabbar button").forEach(b => b.onclick = () => { renderSettings(); show(b.dataset.tab) })
+  $("updYes").onclick = () => {
+    $("updWrap").hidden = true
+    $("installUpdate").disabled = true
+    $("installUpdate").textContent = "Updating…"
+    send("installUpdate")
+  }
+  $("updNo").onclick = () => {
+    $("updWrap").hidden = true
+  }
+  $("updWrap").onclick = e => {
+    if (e.target.id === "updWrap") $("updWrap").hidden = true
+  }
+  document.querySelectorAll("[data-back]").forEach(
+    b =>
+      (b.onclick = () => {
+        renderSettings()
+        show(TAB)
+      })
+  )
+  document.querySelectorAll("#tabbar button").forEach(
+    b =>
+      (b.onclick = () => {
+        renderSettings()
+        show(b.dataset.tab)
+      })
+  )
   // Swipe right from the left edge = back. The screen follows your finger.
   let sw = null
   const curSec = () => [...document.querySelectorAll("section")].find(x => !x.hidden)
-  document.addEventListener("touchstart", e => {
-    const t = e.touches[0], sec = curSec(), b = sec && sec.querySelector("header button")
-    sw = t.clientX < 28 && $("tabbar").hidden && b ? { x: t.clientX, y: t.clientY, sec, b, dx: 0, lock: null } : null
-  }, { passive: true })
-  document.addEventListener("touchmove", e => {
-    if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y
-    if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy)
-    if (!sw.lock) return
-    sw.dx = Math.max(0, dx); sw.sec.style.transition = "none"; sw.sec.style.transform = "translateX(" + sw.dx + "px)"
-    sw.sec.style.boxShadow = "-8px 0 24px -12px rgba(0,0,0,.3)"
-  }, { passive: true })
-  document.addEventListener("touchend", () => {
-    if (!sw) return; const { sec, b, dx, lock } = sw; sw = null
-    if (!lock) return
-    const done = () => { sec.style.transition = sec.style.transform = sec.style.boxShadow = "" }
-    if (dx > Math.min(110, innerWidth * 0.3)) {
-      sec.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)"; sec.style.transform = "translateX(100%)"
-      setTimeout(() => { done(); b.click() }, 230)
-    } else {
-      sec.style.transition = "transform .3s cubic-bezier(.2,1.1,.3,1)"; sec.style.transform = "translateX(0)"
-      setTimeout(done, 310)
-    }
-  }, { passive: true })
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const t = e.touches[0],
+        sec = curSec(),
+        b = sec && sec.querySelector("header button")
+      sw = t.clientX < 28 && $("tabbar").hidden && b ? { x: t.clientX, y: t.clientY, sec, b, dx: 0, lock: null } : null
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchmove",
+    e => {
+      if (!sw) return
+      const t = e.touches[0],
+        dx = t.clientX - sw.x,
+        dy = t.clientY - sw.y
+      if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy)
+      if (!sw.lock) return
+      sw.dx = Math.max(0, dx)
+      sw.sec.style.transition = "none"
+      sw.sec.style.transform = "translateX(" + sw.dx + "px)"
+      sw.sec.style.boxShadow = "-8px 0 24px -12px rgba(0,0,0,.3)"
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    () => {
+      if (!sw) return
+      const { sec, b, dx, lock } = sw
+      sw = null
+      if (!lock) return
+      const done = () => {
+        sec.style.transition = sec.style.transform = sec.style.boxShadow = ""
+      }
+      if (dx > Math.min(110, innerWidth * 0.3)) {
+        sec.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)"
+        sec.style.transform = "translateX(100%)"
+        setTimeout(() => {
+          done()
+          b.click()
+        }, 230)
+      } else {
+        sec.style.transition = "transform .3s cubic-bezier(.2,1.1,.3,1)"
+        sec.style.transform = "translateX(0)"
+        setTimeout(done, 310)
+      }
+    },
+    { passive: true }
+  )
 
   // ---- Your AI: note style ----
   $("saveStyle").onclick = () => {
-    S.ai.noteExamples = $("examples").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 12)
-    send("saveSettings", S); renderSettings(); renderLearned(); toast("Note style saved")
+    S.ai.noteExamples = $("examples")
+      .value.split("\n")
+      .map(x => x.trim())
+      .filter(Boolean)
+      .slice(0, 12)
+    send("saveSettings", S)
+    renderSettings()
+    renderLearned()
+    toast("Note style saved")
   }
 
   // ---- What I've learned ----
@@ -1706,44 +4184,123 @@ function settingsUI(state) {
     const q = ($("ruleSearch").value || "").toLowerCase()
     const list = R.filter(r => !q || r.key.includes(q) || r.category.toLowerCase().includes(q))
     $("ruleCount").textContent = R.length
-    $("examples").value = (S.ai.noteExamples || []).join("\n"); $("styleCount").textContent = (S.ai.noteExamples || []).length
-    $("rules").innerHTML = list.slice(0, 400).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + ' → ' + esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
-      '<small>' + r.catCount + ' of ' + r.n + (r.account ? ' · ' + esc(r.account) : "") + '</small></div><button class="g-icon-btn danger" data-key="' + esc(r.key) + '" aria-label="Delete rule">' + ICON.trash + '</button></div>').join("") +
-      (list.length > 400 ? '<div class="g-row"><small>' + (list.length - 400) + ' more. Search to find one.</small></div>' : "") || '<div class="g-row"><small>' + (q ? 'No rules match.' : 'No rules yet.') + '</small></div>'
+    $("examples").value = (S.ai.noteExamples || []).join("\n")
+    $("styleCount").textContent = (S.ai.noteExamples || []).length
+    $("rules").innerHTML =
+      list
+        .slice(0, 400)
+        .map(
+          r =>
+            '<div class="g-row"><div class="g-txt">' +
+            esc(r.key) +
+            " → " +
+            esc(r.category + (r.subcategory ? " / " + r.subcategory : "")) +
+            "<small>" +
+            r.catCount +
+            " of " +
+            r.n +
+            (r.account ? " · " + esc(r.account) : "") +
+            '</small></div><button class="g-icon-btn danger" data-key="' +
+            esc(r.key) +
+            '" aria-label="Delete rule">' +
+            ICON.trash +
+            "</button></div>"
+        )
+        .join("") +
+        (list.length > 400
+          ? '<div class="g-row"><small>' + (list.length - 400) + " more. Search to find one.</small></div>"
+          : "") || '<div class="g-row"><small>' + (q ? "No rules match." : "No rules yet.") + "</small></div>"
     $("watchCount").textContent = W.length
-    $("watching").innerHTML = W.slice(0, 300).map(r => '<div class="g-row"><div class="g-txt">' + esc(r.key) + '<small>' + esc(r.mixed || ("seen " + r.n + " · needs 2 matching")) + '</small></div></div>').join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
-    document.querySelectorAll("#rules [data-key]").forEach(b => b.onclick = () => { const key = b.dataset.key; R = R.filter(r => r.key !== key); send("deleteRule", key); renderLearned(); toast("Rule deleted") })
+    $("watching").innerHTML =
+      W.slice(0, 300)
+        .map(
+          r =>
+            '<div class="g-row"><div class="g-txt">' +
+            esc(r.key) +
+            "<small>" +
+            esc(r.mixed || "seen " + r.n + " · needs 2 matching") +
+            "</small></div></div>"
+        )
+        .join("") || '<div class="g-row"><small>Nothing yet.</small></div>'
+    document.querySelectorAll("#rules [data-key]").forEach(
+      b =>
+        (b.onclick = () => {
+          const key = b.dataset.key
+          R = R.filter(r => r.key !== key)
+          send("deleteRule", key)
+          renderLearned()
+          toast("Rule deleted")
+        })
+    )
   }
   $("ruleSearch").oninput = renderLearned
   const folds = [...document.querySelectorAll("#learned .g-fold")]
-  folds.forEach(d => d.addEventListener("toggle", () => {
-    if (d.open) { folds.forEach(o => { if (o !== d) o.open = false }); setTimeout(() => d.scrollIntoView({ behavior: "smooth", block: "start" }), 60) }
-    $("learned").classList.toggle("oneOpen", folds.some(o => o.open))
-    if (d.open && d.contains($("examples"))) exFade()
-  }))
-  const exFade = () => { const t = $("examples"); $("exWrap").classList.toggle("more", t.scrollHeight - t.scrollTop - t.clientHeight > 4) }
-  $("examples").addEventListener("scroll", exFade); $("examples").addEventListener("input", exFade)
-  $("resetLearning").onclick = () => confirmSheet("Reset everything learned?", "All working rules and watched places are removed. Your Money Manager settings stay.", "Reset", () => { R = []; W = []; send("resetLearning"); renderLearned(); toast("Everything learned was reset") })
+  folds.forEach(d =>
+    d.addEventListener("toggle", () => {
+      if (d.open) {
+        folds.forEach(o => {
+          if (o !== d) o.open = false
+        })
+        setTimeout(() => d.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+      }
+      $("learned").classList.toggle(
+        "oneOpen",
+        folds.some(o => o.open)
+      )
+      if (d.open && d.contains($("examples"))) exFade()
+    })
+  )
+  const exFade = () => {
+    const t = $("examples")
+    $("exWrap").classList.toggle("more", t.scrollHeight - t.scrollTop - t.clientHeight > 4)
+  }
+  $("examples").addEventListener("scroll", exFade)
+  $("examples").addEventListener("input", exFade)
+  $("resetLearning").onclick = () =>
+    confirmSheet(
+      "Reset everything learned?",
+      "All working rules and watched places are removed. Your Money Manager settings stay.",
+      "Reset",
+      () => {
+        R = []
+        W = []
+        send("resetLearning")
+        renderLearned()
+        toast("Everything learned was reset")
+      }
+    )
 
   // ---- Edit (Money Manager style: saves as you go) ----
   var ICON = {
-    minus: '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
-    importFile: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg>',
-    oldImport: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/></svg>',
-    trash: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>',
-    oldTrash: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
-    clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>',
-    oldClock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-    gPencil: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg>',
-    pencil: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19 4 20z"/><path d="M14.5 6l3.5 3.5"/></svg>'
+    minus:
+      '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
+    importFile:
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg>',
+    oldImport:
+      '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/></svg>',
+    trash:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>',
+    oldTrash:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
+    clock:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>',
+    oldClock:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    gPencil:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg>',
+    pencil:
+      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5a2 2 0 012.8 0l.7.7a2 2 0 010 2.8L8.5 19 4 20z"/><path d="M14.5 6l3.5 3.5"/></svg>'
   }
   const KIND_TITLE = { accounts: "Accounts", Expense: "Exp.", Income: "Income" }
   let ctx = { kind: "Expense", i: -1 }
   const persist = () => send("saveSettings", S)
-  const clean = v => String(v || "").replace(/[|\t\n]/g, " ").trim()
+  const clean = v =>
+    String(v || "")
+      .replace(/[|\t\n]/g, " ")
+      .trim()
   const dup = (list, n, skip) => list.some((x, j) => j !== skip && x.name.toLowerCase() === n.toLowerCase())
-  const tag = x => x.verified ? "" : ' <span class="pill warn">Not in your last backup</span>'
-  const items = () => ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind]
+  const tag = x => (x.verified ? "" : ' <span class="pill warn">Not in your last backup</span>')
+  const items = () => (ctx.kind === "accounts" ? S.accounts : S.cats[ctx.kind])
 
   function renderEditor() {
     $("baseInput").textContent = S.base + " ›"
@@ -1751,1099 +4308,4084 @@ function settingsUI(state) {
     $("countExpense").textContent = S.cats.Expense.length
     $("countIncome").textContent = S.cats.Income.length
   }
-  $("edit").onclick = () => { renderEditor(); show("editor") }
+  $("edit").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
 
   // Money Manager-style currency list: search, A–Z headers, "CODE - Country (symbol)".
-  function curList(box,current,pick,list){
-    const rn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"region"})}catch(e){return null}})(),cn=(()=>{try{return new Intl.DisplayNames(["en"],{type:"currency"})}catch(e){return null}})()
-    const SPECIAL={EUR:"Euro",XAF:"Central Africa",XOF:"West Africa",XCD:"East Caribbean",XPF:"CFP Franc",BTC:"Bitcoin"}
-    const nameOf=c=>{if(SPECIAL[c])return SPECIAL[c];let n="";try{n=rn&&rn.of(c.slice(0,2))}catch(e){}if(!n||n===c.slice(0,2)){try{n=cn&&cn.of(c)}catch(e){}}return n||c}
-    const symOf=c=>{try{const p=new Intl.NumberFormat("en",{style:"currency",currency:c,currencyDisplay:"narrowSymbol"}).formatToParts(1).find(x=>x.type==="currency");return p?p.value:c}catch(e){return c}}
-    const ACTIVE=new Set("AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL".split(" "))
-   const all=[...new Set(list)].filter(c=>/^[A-Z]{3}$/.test(c)&&(ACTIVE.has(c)||c===current)).sort().map(c=>({c,label:c+" - "+nameOf(c)+" ("+symOf(c)+")"}))
-    box.innerHTML='<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
-    const inp=box.querySelector("input"),out=box.querySelector(".cl-list")
-    const draw=()=>{const q=inp.value.trim().toLowerCase();let html="",last="";for(const x of all){if(q&&!x.label.toLowerCase().includes(q))continue;if(x.c[0]!==last){last=x.c[0];html+='<div class="cl-head">'+last+'</div>'}html+='<button class="cl-row'+(x.c===current?' on':'')+'" data-c="'+x.c+'">'+x.label.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</button>'}out.innerHTML=html||'<div class="cl-empty">No matches</div>'}
-    inp.oninput=draw;draw()
-    out.onclick=e=>{const b=e.target.closest("[data-c]");if(b)pick(b.dataset.c)}
-    setTimeout(()=>{const on=out.querySelector(".on");if(on)on.scrollIntoView({block:"center"})},30)
+// Money Manager-style currency picker: search box, A-Z headers, current one ticked.
+function curList(box, current, pick, list) {
+  const rn = (() => {
+      try {
+        return new Intl.DisplayNames(["en"], { type: "region" })
+      } catch (e) {
+        return null
+      }
+    })(),
+    cn = (() => {
+      try {
+        return new Intl.DisplayNames(["en"], { type: "currency" })
+      } catch (e) {
+        return null
+      }
+    })()
+  const SPECIAL = {
+    EUR: "Euro",
+    XAF: "Central Africa",
+    XOF: "West Africa",
+    XCD: "East Caribbean",
+    XPF: "CFP Franc",
+    BTC: "Bitcoin"
   }
+  const nameOf = c => {
+    if (SPECIAL[c]) return SPECIAL[c]
+    let n = ""
+    try {
+      n = rn && rn.of(c.slice(0, 2))
+    } catch (e) {}
+    if (!n || n === c.slice(0, 2)) {
+      try {
+        n = cn && cn.of(c)
+      } catch (e) {}
+    }
+    return n || c
+  }
+  const symOf = c => {
+    try {
+      const p = new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "narrowSymbol" })
+        .formatToParts(1)
+        .find(x => x.type === "currency")
+      return p ? p.value : c
+    } catch (e) {
+      return c
+    }
+  }
+  const ACTIVE = new Set(
+    "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL".split(
+      " "
+    )
+  )
+  const all = [...new Set(list)]
+    .filter(c => /^[A-Z]{3}$/.test(c) && (ACTIVE.has(c) || c === current))
+    .sort()
+    .map(c => ({ c, label: c + " - " + nameOf(c) + " (" + symOf(c) + ")" }))
+  box.innerHTML =
+    '<div class="cl-top"><div class="cl-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg><input type="search" placeholder="" autocomplete="off" aria-label="Search currencies"></div></div><div class="cl-list"></div>'
+  const inp = box.querySelector("input"),
+    out = box.querySelector(".cl-list")
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase()
+    let html = "",
+      last = ""
+    for (const x of all) {
+      if (q && !x.label.toLowerCase().includes(q)) continue
+      if (x.c[0] !== last) {
+        last = x.c[0]
+        html += '<div class="cl-head">' + last + "</div>"
+      }
+      html +=
+        '<button class="cl-row' +
+        (x.c === current ? " on" : "") +
+        '" data-c="' +
+        x.c +
+        '">' +
+        x.label.replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+        "</button>"
+    }
+    out.innerHTML = html || '<div class="cl-empty">No matches</div>'
+  }
+  inp.oninput = draw
+  draw()
+  out.onclick = e => {
+    const b = e.target.closest("[data-c]")
+    if (b) pick(b.dataset.c)
+  }
+  setTimeout(() => {
+    const on = out.querySelector(".on")
+    if (on) on.scrollIntoView({ block: "center" })
+  }, 30)
+}
   $("baseBtn").onclick = () => {
-    let codes = ["GBP", "USD", "EUR", "INR", "JPY", "AUD", "CAD"]; try { codes = codes.concat(Intl.supportedValuesOf("currency")) } catch (e) {}
-    curList($("curBody"), S.base, c => { S.base = c; if (!S.currencies.includes(c)) S.currencies.unshift(c); persist(); renderEditor(); show("editor"); toast("Saved") }, codes.concat(S.currencies))
+    let codes = ["GBP", "USD", "EUR", "INR", "JPY", "AUD", "CAD"]
+    try {
+      codes = codes.concat(Intl.supportedValuesOf("currency"))
+    } catch (e) {}
+    curList(
+      $("curBody"),
+      S.base,
+      c => {
+        S.base = c
+        if (!S.currencies.includes(c)) S.currencies.unshift(c)
+        persist()
+        renderEditor()
+        show("editor")
+        toast("Saved")
+      },
+      codes.concat(S.currencies)
+    )
     show("curPage")
   }
-  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { ctx = { kind: b.dataset.kind, i: -1 }; renderList(); show("list") })
-  $("listBack").onclick = () => { renderEditor(); show("editor") }
-  $("listPencil").innerHTML = ICON.pencil
-  $("listPencil").onclick = () => { $("list").classList.add("editing"); renderList() }
-  $("curBack").onclick = () => { renderEditor(); show("editor") }
+  document.querySelectorAll("[data-kind]").forEach(
+    b =>
+      (b.onclick = () => {
+        ctx = { kind: b.dataset.kind, i: -1 }
+        renderList()
+        show("list")
+      })
+  )
+  $("listBack").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
+  $("curBack").onclick = () => {
+    renderEditor()
+    show("editor")
+  }
 
   function rowHTML(x, i, sub, pencilAction) {
-    return '<div class="mmrow" data-i="' + i + '"><button class="minus" data-del="' + i + '" aria-label="Delete">' + ICON.minus + '</button>' +
-      '<div class="mmtext"><div class="mmname">' + esc(x.name) + (sub && sub.length ? '(' + sub.length + ')' : "") + tag(x) + '</div>' +
-      (sub && sub.length ? '<small class="mmsub">' + sub.map(s => esc(s.name)).join(", ") + '</small>' : (x.group ? '<small class="mmsub">' + esc(x.group) + '</small>' : "")) + '</div>' +
-      '<button class="pencil" data-edit="' + i + '" aria-label="Edit">' + ICON.pencil + '</button><button class="confirm" data-yes="' + i + '" tabindex="-1">Delete</button></div>'
+    return (
+      '<div class="mmrow" data-i="' +
+      i +
+      '"><button class="minus" data-del="' +
+      i +
+      '" aria-label="Delete">' +
+      ICON.minus +
+      "</button>" +
+      '<div class="mmtext"><div class="mmname">' +
+      esc(x.name) +
+      (sub && sub.length ? "(" + sub.length + ")" : "") +
+      tag(x) +
+      "</div>" +
+      (sub && sub.length
+        ? '<small class="mmsub">' + sub.map(s => esc(s.name)).join(", ") + "</small>"
+        : x.group
+          ? '<small class="mmsub">' + esc(x.group) + "</small>"
+          : "") +
+      "</div>" +
+      '<button class="pencil" data-edit="' +
+      i +
+      '" aria-label="Edit">' +
+      ICON.pencil +
+      '</button><button class="confirm" data-yes="' +
+      i +
+      '" tabindex="-1">Delete</button></div>'
+    )
   }
   // Money Manager rows: tap − and the row slides left to show Delete; tap anywhere else to put it back.
   function wireRows(box, onDelete, onEdit, onOpen) {
-    const disarm = except => box.querySelectorAll(".mmrow.armed").forEach(r => { if (r !== except) r.classList.remove("armed") })
-    box.querySelectorAll("[data-del]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); disarm(row); row.classList.toggle("armed") })
-    box.querySelectorAll("[data-yes]").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".mmrow"); row.classList.add("gone"); setTimeout(() => onDelete(+b.dataset.yes), 220) })
-    box.querySelectorAll("[data-edit]").forEach(b => b.onclick = e => { e.stopPropagation(); if (box.querySelector(".mmrow.armed")) return disarm(); onEdit(+b.dataset.edit) })
-    box.querySelectorAll(".mmrow").forEach(r => r.onclick = () => { if (Date.now() - (+r.dataset.swiped || 0) < 450) return; if (box.querySelector(".mmrow.armed")) return disarm(); if (onOpen) onOpen(+r.dataset.i) })
+    const disarm = except =>
+      box.querySelectorAll(".mmrow.armed").forEach(r => {
+        if (r !== except) r.classList.remove("armed")
+      })
+    box.querySelectorAll("[data-del]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          const row = b.closest(".mmrow")
+          disarm(row)
+          row.classList.toggle("armed")
+        })
+    )
+    box.querySelectorAll("[data-yes]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          const row = b.closest(".mmrow")
+          row.classList.add("gone")
+          setTimeout(() => onDelete(+b.dataset.yes), 220)
+        })
+    )
+    box.querySelectorAll("[data-edit]").forEach(
+      b =>
+        (b.onclick = e => {
+          e.stopPropagation()
+          if (box.querySelector(".mmrow.armed")) return disarm()
+          onEdit(+b.dataset.edit)
+        })
+    )
+    box.querySelectorAll(".mmrow").forEach(
+      r =>
+        (r.onclick = () => {
+          if (Date.now() - (+r.dataset.swiped || 0) < 450) return
+          if (box.querySelector(".mmrow.armed")) return disarm()
+          if (onOpen) onOpen(+r.dataset.i)
+        })
+    )
   }
   // Tap anywhere else, or swipe the row right, to put Delete away; swipe a row left to show it.
-  document.addEventListener("pointerdown", e => {
-    if (e.target.closest && e.target.closest(".mmrow")) return
-    document.querySelectorAll(".mmrow.armed").forEach(r => r.classList.remove("armed"))
-  }, true)
+  document.addEventListener(
+    "pointerdown",
+    e => {
+      if (e.target.closest && e.target.closest(".mmrow")) return
+      document.querySelectorAll(".mmrow.armed").forEach(r => r.classList.remove("armed"))
+    },
+    true
+  )
   let rowSw = null
-  document.addEventListener("touchstart", e => { const r = e.target.closest && e.target.closest(".mmrow"); if (!r || !r.querySelector("[data-del]")) return; const t = e.touches[0]; rowSw = { r, x: t.clientX, y: t.clientY } }, { passive: true })
-  document.addEventListener("touchend", e => {
-    if (!rowSw) return
-    const t = e.changedTouches[0], dx = t.clientX - rowSw.x, dy = t.clientY - rowSw.y, r = rowSw.r; rowSw = null
-    if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * 0.8) return
-    r.dataset.swiped = Date.now()
-    if (dx < 0) { document.querySelectorAll(".mmrow.armed").forEach(o => { if (o !== r) o.classList.remove("armed") }); r.classList.add("armed") }
-    else r.classList.remove("armed")
-  }, { passive: true })
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const r = e.target.closest && e.target.closest(".mmrow")
+      if (!r || !r.querySelector("[data-del]")) return
+      const t = e.touches[0]
+      rowSw = { r, x: t.clientX, y: t.clientY }
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    e => {
+      if (!rowSw) return
+      const t = e.changedTouches[0],
+        dx = t.clientX - rowSw.x,
+        dy = t.clientY - rowSw.y,
+        r = rowSw.r
+      rowSw = null
+      if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * 0.8) return
+      r.dataset.swiped = Date.now()
+      if (dx < 0) {
+        document.querySelectorAll(".mmrow.armed").forEach(o => {
+          if (o !== r) o.classList.remove("armed")
+        })
+        r.classList.add("armed")
+      } else r.classList.remove("armed")
+    },
+    { passive: true }
+  )
   // Edit page (like Money Manager's): one name field, plus the parent category for a subcategory
   let renCtx = null
   function openRename(o) {
     renCtx = o
     $("renBack").textContent = "‹ " + o.backLabel
     $("renLabel").textContent = o.label
-    $("renParentRow").hidden = !o.parent; $("renParent").textContent = o.parent || ""; $("renParentLab").textContent = o.parentLabel || "Category"
+    $("renParentRow").hidden = !o.parent
+    $("renParent").textContent = o.parent || ""
+    $("renParentLab").textContent = o.parentLabel || "Category"
     $("renDel").hidden = !o.del
-    $("renInput").value = o.value || ""; $("renInput").placeholder = o.add ? "Name as in Money Manager" : ""
+    $("renInput").value = o.value || ""
+    $("renInput").placeholder = o.add ? "Name as in Money Manager" : ""
     $("renTitle").textContent = o.add ? "Add" : "Edit"
     $("renGroupRow").hidden = !o.groups
-    if (o.groups) $("renGroup").innerHTML = o.groups.map(g => '<option' + (g === o.group ? " selected" : "") + '>' + esc(g) + '</option>').join("")
-    show("renPage"); setTimeout(() => { const t = $("renInput"); t.focus(); t.setSelectionRange(t.value.length, t.value.length) }, 380)
+    if (o.groups)
+      $("renGroup").innerHTML = o.groups
+        .map(g => "<option" + (g === o.group ? " selected" : "") + ">" + esc(g) + "</option>")
+        .join("")
+    show("renPage")
+    setTimeout(() => {
+      const t = $("renInput")
+      t.focus()
+      t.setSelectionRange(t.value.length, t.value.length)
+    }, 380)
   }
-  $("renBack").onclick = () => { renCtx.done(); show(renCtx.back) }
+  $("renBack").onclick = () => {
+    renCtx.done()
+    show(renCtx.back)
+  }
   $("renDel").innerHTML = ICON.trash
-  $("renDel").onclick = () => confirmSheet("Delete " + renCtx.value + "?", "It's removed from Pocket Log only. Money Manager is not changed.", "Delete", () => { renCtx.list.splice(renCtx.i, 1); persist(); renCtx.done(); show(renCtx.back); toast("Deleted") })
+  $("renDel").onclick = () =>
+    confirmSheet(
+      "Delete " + renCtx.value + "?",
+      "It's removed from Pocket Log only. Money Manager is not changed.",
+      "Delete",
+      () => {
+        renCtx.list.splice(renCtx.i, 1)
+        persist()
+        renCtx.done()
+        show(renCtx.back)
+        toast("Deleted")
+      }
+    )
   $("renSave").onclick = () => {
     const n = clean($("renInput").value)
     if (!n) return toast("Enter a name")
     const g = renCtx.groups ? $("renGroup").value : null
     if (renCtx.add) {
       if (dup(renCtx.list, n)) return toast("Already there")
-      renCtx.list.push(renCtx.make(n, g)); persist(); toast("Added. Add it in Money Manager too")
+      renCtx.list.push(renCtx.make(n, g))
+      persist()
+      toast("Added. Add it in Money Manager too")
     } else if (n !== renCtx.value || (g !== null && g !== renCtx.group)) {
       if (n !== renCtx.value && dup(renCtx.list, n, renCtx.i)) return toast("Already there")
       const x = renCtx.list[renCtx.i]
-      if (n !== renCtx.value) { x.name = n; x.verified = false }
+      if (n !== renCtx.value) {
+        x.name = n
+        x.verified = false
+      }
       if (g !== null) x.group = g === "Others" && !renCtx.hadOthers ? "" : g
-      persist(); toast(n !== renCtx.value ? "Saved. Make sure Money Manager uses the same name" : "Saved")
+      persist()
+      toast(n !== renCtx.value ? "Saved. Make sure Money Manager uses the same name" : "Saved")
     }
-    renCtx.done(); show(renCtx.back)
+    renCtx.done()
+    show(renCtx.back)
   }
-  $("renInput").onkeydown = e => { if (e.key === "Enter") $("renSave").onclick() }
+  $("renInput").onkeydown = e => {
+    if (e.key === "Enter") $("renSave").onclick()
+  }
 
   // List: Accounts / Exp. / Income
-  const accGroups = () => { const g = [...new Set(S.accounts.map(x => x.group || "Others"))]; ["Cash", "Accounts", "Card", "Savings", "Others"].forEach(d => { if (!g.includes(d)) g.push(d) }); return g }
+  const accGroups = () => {
+    const g = [...new Set(S.accounts.map(x => x.group || "Others"))]
+    ;["Cash", "Accounts", "Card", "Savings", "Others"].forEach(d => {
+      if (!g.includes(d)) g.push(d)
+    })
+    return g
+  }
   function renderList() {
     const acc = ctx.kind === "accounts"
     $("listTitle").textContent = KIND_TITLE[ctx.kind]
-    $("listPencil").hidden = true
-    $("addBox").hidden = true
     const list = items()
     if (acc) {
       const gs = accGroups().filter(g => list.some(x => (x.group || "Others") === g))
-      $("listBody").innerHTML = gs.map(g => '<div class="mmhead">' + esc(g) + '</div>' + list.map((x, i) => [x, i]).filter(([x]) => (x.group || "Others") === g).map(([x, i]) => rowHTML(Object.assign({}, x, { group: "" }), i, null)).join("")).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
-    } else $("listBody").innerHTML = list.map((x, i) => rowHTML(x, i, x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
-    const rename = i => openRename(acc ? { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", groups: accGroups(), group: list[i].group || "Others", hadOthers: list.some(x => x.group === "Others"), value: list[i].name, list, i, del: true, done: renderList } : { back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", value: list[i].name, list, i, del: true, done: renderList })
-    wireRows($("listBody"), i => { list.splice(i, 1); persist(); renderList() }, rename, i => {
-      if (acc) return rename(i)
-      ctx.i = i; renderItem(); show("item")
-    })
+      $("listBody").innerHTML =
+        gs
+          .map(
+            g =>
+              '<div class="mmhead">' +
+              esc(g) +
+              "</div>" +
+              list
+                .map((x, i) => [x, i])
+                .filter(([x]) => (x.group || "Others") === g)
+                .map(([x, i]) => rowHTML(Object.assign({}, x, { group: "" }), i, null))
+                .join("")
+          )
+          .join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    } else
+      $("listBody").innerHTML =
+        list.map((x, i) => rowHTML(x, i, x.subs)).join("") || '<p class="hint">Nothing here yet. Tap ＋ to add.</p>'
+    const rename = i =>
+      openRename(
+        acc
+          ? {
+              back: "list",
+              backLabel: KIND_TITLE[ctx.kind],
+              label: "Name",
+              groups: accGroups(),
+              group: list[i].group || "Others",
+              hadOthers: list.some(x => x.group === "Others"),
+              value: list[i].name,
+              list,
+              i,
+              del: true,
+              done: renderList
+            }
+          : {
+              back: "list",
+              backLabel: KIND_TITLE[ctx.kind],
+              label: "Category",
+              value: list[i].name,
+              list,
+              i,
+              del: true,
+              done: renderList
+            }
+      )
+    wireRows(
+      $("listBody"),
+      i => {
+        list.splice(i, 1)
+        persist()
+        renderList()
+      },
+      rename,
+      i => {
+        if (acc) return rename(i)
+        ctx.i = i
+        renderItem()
+        show("item")
+      }
+    )
   }
-  function renameInline(box, i, list, done) {
-    const row = box.querySelector('.mmrow[data-i="' + i + '"] .mmname')
-    row.innerHTML = '<input class="inline" value="' + esc(list[i].name) + '">'
-    const inp = row.querySelector("input"); inp.focus(); inp.select()
-    const finish = () => {
-      const n = clean(inp.value)
-      if (n && n !== list[i].name) { if (dup(list, n, i)) toast("Already there"); else { list[i].name = n; list[i].verified = false; persist(); toast("Saved. Make sure Money Manager uses the same name") } }
-      done()
-    }
-    inp.onblur = finish; inp.onkeydown = e => { if (e.key === "Enter") inp.blur() }
-  }
-  function openAdd(placeholder, onAdd) {
-    $("addBox").hidden = false; $("addInput").value = ""; $("addInput").placeholder = placeholder; $("addInput").focus()
-    $("addOk").onclick = () => { const n = clean($("addInput").value); if (!n) return; if (onAdd(n) !== false) { $("addBox").hidden = true } }
-    $("addInput").onkeydown = e => { if (e.key === "Enter") $("addOk").onclick() }
-  }
-  $("addCancel").onclick = () => { $("addBox").hidden = true }
   $("listAdd").onclick = () => {
-    const list = items(), acc = ctx.kind === "accounts"
-    openRename(acc ? { add: true, back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Name", groups: accGroups(), group: accGroups()[0], list, make: (n, g) => ({ name: n, group: g === "Others" ? "" : g, verified: false }), done: renderList }
-      : { add: true, back: "list", backLabel: KIND_TITLE[ctx.kind], label: "Category", list, make: n => ({ name: n, verified: false, subs: [] }), done: renderList })
+    const list = items(),
+      acc = ctx.kind === "accounts"
+    openRename(
+      acc
+        ? {
+            add: true,
+            back: "list",
+            backLabel: KIND_TITLE[ctx.kind],
+            label: "Name",
+            groups: accGroups(),
+            group: accGroups()[0],
+            list,
+            make: (n, g) => ({ name: n, group: g === "Others" ? "" : g, verified: false }),
+            done: renderList
+          }
+        : {
+            add: true,
+            back: "list",
+            backLabel: KIND_TITLE[ctx.kind],
+            label: "Category",
+            list,
+            make: n => ({ name: n, verified: false, subs: [] }),
+            done: renderList
+          }
+    )
   }
-
 
   // One category: name + subcategories
   function renderItem() {
     const c = S.cats[ctx.kind][ctx.i]
     $("itemTitle").textContent = c.name
     $("itemBack").textContent = "‹ " + KIND_TITLE[ctx.kind]
-    $("renameBox").hidden = true
-    $("subAddBox").hidden = true
-    $("subBody").innerHTML = c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
-    wireRows($("subBody"), j => { c.subs.splice(j, 1); persist(); renderItem() }, j => openRename({ back: "item", backLabel: c.name, label: "Subcategory", parent: c.name, value: c.subs[j].name, list: c.subs, i: j, done: renderItem }))
+    $("subBody").innerHTML =
+      c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
+    wireRows(
+      $("subBody"),
+      j => {
+        c.subs.splice(j, 1)
+        persist()
+        renderItem()
+      },
+      j =>
+        openRename({
+          back: "item",
+          backLabel: c.name,
+          label: "Subcategory",
+          parent: c.name,
+          value: c.subs[j].name,
+          list: c.subs,
+          i: j,
+          done: renderItem
+        })
+    )
   }
-  $("itemBack").onclick = () => { renderList(); show("list") }
+  $("itemBack").onclick = () => {
+    renderList()
+    show("list")
+  }
   $("itemRename").innerHTML = ICON.pencil
-  $("itemRename").onclick = () => { const list = S.cats[ctx.kind]; openRename({ back: "item", backLabel: list[ctx.i].name, label: "Category", value: list[ctx.i].name, list, i: ctx.i, done: renderItem }) }
-  $("renameCancel").onclick = () => { $("renameBox").hidden = true }
-  $("renameOk").onclick = () => {
-    const list = S.cats[ctx.kind], c = list[ctx.i], n = clean($("itemName").value)
-    $("renameBox").hidden = true
-    if (!n || n === c.name) return
-    if (dup(list, n, ctx.i)) return toast("Already there")
-    c.name = n; c.verified = false; persist(); $("itemTitle").textContent = n; toast("Saved. Make sure Money Manager uses the same name")
+  $("itemRename").onclick = () => {
+    const list = S.cats[ctx.kind]
+    openRename({
+      back: "item",
+      backLabel: list[ctx.i].name,
+      label: "Category",
+      value: list[ctx.i].name,
+      list,
+      i: ctx.i,
+      done: renderItem
+    })
   }
-  $("itemName").onkeydown = e => { if (e.key === "Enter") $("renameOk").onclick() }
-  $("itemAdd").onclick = () => { const c = S.cats[ctx.kind][ctx.i]; openRename({ add: true, back: "item", backLabel: c.name, label: "Subcategory", parent: c.name, list: c.subs, make: n => ({ name: n, verified: false }), done: renderItem }) }
-
-  $("subAddCancel").onclick = () => { $("subAddBox").hidden = true }
+  $("itemAdd").onclick = () => {
+    const c = S.cats[ctx.kind][ctx.i]
+    openRename({
+      add: true,
+      back: "item",
+      backLabel: c.name,
+      label: "Subcategory",
+      parent: c.name,
+      list: c.subs,
+      make: n => ({ name: n, verified: false }),
+      done: renderItem
+    })
+  }
 
   // ---- Replies from the script ----
   window.reply = msg => {
-    if (msg.toast) { document.documentElement.classList.remove("toSheet"); toast(msg.toast) }
-    if (msg.drafts) renderDrafts(msg.drafts)
-    if (msg.clip) { $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"; $("clipBar").hidden = false; fitLock() }
-    if (msg.fresh) { R = []; W = []; renderDrafts([]); show("fresh") }
-    if (msg.update) {
-      const u = msg.update, btn = $("installUpdate")
-      if (u.version) { UPD = u; btn.hidden = false; btn.disabled = false; btn.textContent = "Update"; $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept." }
-      else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
+    if (msg.toast) {
+      document.documentElement.classList.remove("toSheet")
+      toast(msg.toast)
     }
-    if (msg.check) { info = Object.assign(info, msg.info || {}); renderCheck(msg.check, msg.diff); $("looksRight").disabled = false }
-    if (msg.settings) { S = msg.settings; R = msg.rules || R; W = msg.watching || W; info = Object.assign(info, msg.info || {}); renderSettings(); show(TAB) }
+    if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.clip) {
+      $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"
+      $("clipBar").hidden = false
+      fitLock()
+    }
+    if (msg.fresh) {
+      R = []
+      W = []
+      renderDrafts([])
+      show("fresh")
+    }
+    if (msg.update) {
+      const u = msg.update,
+        btn = $("installUpdate")
+      if (u.version) {
+        UPD = u
+        btn.hidden = false
+        btn.disabled = false
+        btn.textContent = "Update"
+        $("updateNote").textContent = "Version " + u.version + " is ready. Your data is kept."
+      } else $("updateNote").textContent = u === "none" ? "Up to date" : "Couldn't check for updates (offline?)"
+    }
+    if (msg.check) {
+      info = Object.assign(info, msg.info || {})
+      renderCheck(msg.check, msg.diff)
+      $("looksRight").disabled = false
+    }
+    if (msg.settings) {
+      S = msg.settings
+      R = msg.rules || R
+      W = msg.watching || W
+      info = Object.assign(info, msg.info || {})
+      renderSettings()
+      show(TAB)
+    }
   }
 
   renderSettings()
   renderDrafts(state.drafts)
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
-  if (state.saved) setTimeout(() => {
-    const el = CUR === "draftsPage" ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved) : $("openDrafts")
-    const row = el && (el.closest(".g-row") || el)
-    if (row) { row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 3000) }
-  }, 150)
-  if (state.check) renderCheck(state.check, state.diff); else show("settings")
-  if (!state.check && state.reopen && (state.drafts || []).length) { show(state.reopen); $(state.reopen).classList.remove("a-fade", "a-push", "a-pop") }
+  if (state.saved)
+    setTimeout(() => {
+      const el =
+        CUR === "draftsPage"
+          ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved)
+          : $("openDrafts")
+      const row = el && (el.closest(".g-row") || el)
+      if (row) {
+        row.classList.remove("flash")
+        void row.offsetWidth
+        row.classList.add("flash")
+        setTimeout(() => row.classList.remove("flash"), 3000)
+      }
+    }, 150)
+  if (state.check) renderCheck(state.check, state.diff)
+  else show("settings")
+  if (!state.check && state.reopen && (state.drafts || []).length) {
+    show(state.reopen)
+    $(state.reopen).classList.remove("a-fade", "a-push", "a-pop")
+  }
 }
 
-const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Pocket Core</title>
-<style>
-:root{color-scheme:light dark;--bg:white;--ink:#111;--muted:#747474;--line:#e5e5e6;--strip:#f7f7f9;--accent:#ff573d;--link:#ba3924;--tint:#fff1ed;--warnbg:#fff6e5;--warnink:#8a5a00}
-@media(prefers-color-scheme:dark){:root{--bg:#111;--ink:#fafafa;--muted:#aaa;--line:#383838;--strip:#1b1b1d;--accent:#ff755d;--link:#ff8c77;--tint:#371f1b;--warnbg:#3a2c10;--warnink:#ffd58a}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-[hidden]{display:none!important}
-body{margin:0 auto;max-width:560px;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-button,input,select,textarea{appearance:none;-webkit-appearance:none;font:inherit;background:transparent;color:inherit;margin:0;border:0;border-radius:0}
-button{cursor:pointer;min-height:44px;padding:0}
-button:active{opacity:.6}button:disabled{opacity:.4}
-header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;height:48px}
-header>:last-child{justify-self:end}
-h1{font-size:17px;font-weight:600;margin:0}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:0;padding:18px 16px 6px;font-weight:500;background:var(--strip);border-bottom:1px solid var(--line)}
-small{font-size:13px;color:var(--muted)}
-.item{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:8px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}
-.val{color:var(--muted)}
-.chev:after{content:"›";color:var(--muted);font-size:22px}
-.link{color:var(--link)}
-.tick{color:#2a9d4b;font-weight:700}
-.pill{font-size:11px;background:var(--strip);color:var(--muted);border-radius:10px;padding:2px 7px;white-space:nowrap}
-.pill.warn{background:var(--warnbg);color:var(--warnink)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px 4px}
-.mmbtn{height:44px;border:1px solid var(--accent);color:var(--accent);border-radius:6px;font-weight:600}
-.primary{display:block;width:calc(100% - 32px);margin:16px;height:50px;border-radius:8px;background:var(--accent);color:#fff;font-weight:600}
-.hint{margin:4px 16px 10px;font-size:12px;color:var(--muted);line-height:1.4}
-.note,.warn{margin:12px 16px;font-size:14px;line-height:1.45;border-radius:8px;padding:10px 12px}
-.note{background:var(--tint)}
-.warn{background:var(--warnbg);color:var(--warnink)}
-.del{color:var(--link);font-size:15px;min-height:36px}
-.mini{min-height:0;color:var(--link);font-size:12px;padding:0 3px}
-details{border-bottom:1px solid var(--line)}
-summary{list-style:none;display:flex;justify-content:space-between;padding:14px 16px;font-weight:600;background:var(--strip)}
-summary::-webkit-details-marker{display:none}
-summary:after{content:"›";color:var(--muted);transform:rotate(90deg)}
-details:not([open]) summary:after{transform:none}
-.add{display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);align-items:center}
-.add input,.add select,.search{flex:1;min-width:0;border-bottom:1px solid var(--line);height:38px}
-.add select{flex:0 0 40%;font-size:14px;color:var(--muted)}
-.add button{color:var(--accent);font-weight:600}
-.search{display:block;width:calc(100% - 32px);margin:8px 16px}
-textarea{display:block;width:calc(100% - 32px);margin:8px 16px;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:150px;line-height:1.4}
-.gap{height:28px;background:var(--strip);border-bottom:1px solid var(--line)}
-.right{text-align:right;width:40%;color:var(--muted)}
-header .back,header [data-back]{justify-self:start;font-size:17px;color:var(--ink)}
-.item.chev .val{margin-left:auto}
-.item.chev{gap:8px}
-header .hbtns{justify-self:end;display:flex;align-items:center}
-.hpencil{width:44px;display:grid;place-items:center;color:var(--ink)}
-header .plus{justify-self:end;font-size:28px;font-weight:300;line-height:1;width:44px}
-.mmrow{display:flex;align-items:center;min-height:62px;border-bottom:1px solid var(--line);padding:6px 12px 6px 14px;gap:12px}
-.minus{min-height:0;width:30px;display:grid;place-items:center;flex:0 0 auto}
-.mmtext{flex:1;min-width:0}
-.mmname{font-size:17px}
-.mmsub{display:block;font-size:15px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.pencil{min-height:0;width:40px;color:var(--muted);display:grid;place-items:center}
-.confirm{background:#f23d3d;color:#fff;border-radius:6px;padding:0 14px;min-height:36px;font-size:15px}
-.inline{border-bottom:1px solid var(--accent);width:100%;height:30px;font-size:17px}
-.addbox{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
-.addbox input{flex:1;border-bottom:1px solid var(--accent);height:36px}
-.addbox button{color:var(--accent);font-weight:600}
-.addbox .muted{color:var(--muted);font-weight:400}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 12px 6px;background:var(--strip)}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
-.cardTop{display:flex;align-items:center;gap:6px;font-size:15px}
-.badge{width:28px;height:28px;border-radius:8px;background:#fff1ee;display:grid;place-items:center;font-size:15px}
-.card p{margin:0;font-size:13px;line-height:1.35;color:var(--muted);flex:1}
-.cardBtn{background:var(--accent);color:#fff;border-radius:9px;padding:9px 6px;font-size:14px;font-weight:600}
-.cardLink{color:var(--link);font-size:12px;text-align:left;padding:0}
-.step{display:flex;gap:8px;align-items:flex-start;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px}
-.step small{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.3}
-.num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
-.step:active,.cardBtn:active{opacity:.6}
-.para{margin:10px 16px;font-size:14px;line-height:1.45}
-ol.para,ul.para{padding-left:20px}
-ol.para li,ul.para li{margin-bottom:6px}
-details.drafts{border-bottom:1px solid var(--line)}
-details.drafts>summary{padding:14px 16px;font-size:15px;list-style:none;cursor:pointer;display:flex;justify-content:space-between}
-details.drafts>summary::after{content:'›';color:var(--muted);transition:transform .2s}
-details.drafts[open]>summary::after{transform:rotate(90deg)}
-details.drafts>summary small{color:var(--muted);margin-left:4px;flex:1}
-.mmbtn.small{flex:none;padding:7px 12px;font-size:14px;background:var(--accent);color:#fff;border-color:var(--accent)}
-h2.sub{background:var(--bg);padding-top:12px}
-#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90%;text-align:center;z-index:9}
-
+const SETTINGS_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Pocket Core</title><style>.exTrack {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+.exTrack::-webkit-scrollbar {
+  display: none;
+}
+.exS {
+  flex: none;
+  margin: 0;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.exS figcaption {
+  gap: 6px;
+  align-items: flex-start;
+  justify-content: center;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: left;
+}
+.exN {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.exDots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+.exDots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: #d1d1d6;
+  transition: all 0.3s;
+}
+.exDots i.on {
+  width: 14px;
+  background: var(--accent);
+}
+.exSb {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 14px 2px;
+  font-size: 9px;
+}
+.exSb span {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.exBat {
+  width: 14px;
+  height: 7px;
+  border-radius: 2px;
+  background: #111;
+}
+.exNav > span:last-child {
+  justify-self: end;
+}
+.exBack {
+  display: flex;
+  align-items: center;
+  font-size: 9.5px;
+}
+.exStrip {
+  background: #f6f6f8;
+  color: #8e8e93;
+  font-size: 9px;
+  padding: 5px 10px;
+  border-bottom: 1px solid #eee;
+}
+.exRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-bottom: 1px solid #f2f2f2;
+  color: #111;
+}
+.exRow svg {
+  color: #8e8e93;
+  flex: none;
+}
+.exRow small {
+  display: block;
+  color: #8e8e93;
+  font-size: 8.5px;
+}
+.exRow em {
+  font-style: normal;
+  color: #ff573d;
+  font-size: 8.5px;
+}
+@keyframes exPulse {
+  50% {
+    background: rgba(255, 87, 61, 0.22);
+  }
+}
+.exTabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 5px 0 8px;
+  border-top: 1px solid #eee;
+  background: #fafafa;
+  font-size: 7.5px;
+  color: #8e8e93;
+}
+.exTabs span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.exTabs .on {
+  color: #ff573d;
+}
+@keyframes exRing {
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 87, 61, 0.18);
+  }
+}
+.exDoc {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  background: #f2f2f2;
+  border-radius: 2px;
+  box-shadow: 0 0 0 0.5px #d1d1d6;
+  flex: none;
+}
+.exDoc i {
+  width: 9px;
+  height: 7px;
+  border-radius: 2px;
+  background: #e5533d;
+}
+.exScr:has(.exMail) {
+  background: #eef1f7;
+}
+.exShare {
+  margin: 8px 6px;
+  background: #f7f7f7;
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.2);
+}
+.exShHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #e5e5ea;
+  font-size: 10px;
+}
+.exShHead small {
+  display: block;
+  color: #8e8e93;
+  font-size: 8px;
+}
+.exShRow {
+  display: flex;
+  justify-content: space-around;
+  padding: 7px 0;
+  border-bottom: 1px solid #e5e5ea;
+  text-align: center;
+}
+.exShRow:last-child {
+  border-bottom: 0;
+}
+.exShRow span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 7.5px;
+  width: 25%;
+}
+.exShRow i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #d1d1d6;
+  display: grid;
+  place-items: center;
+}
+.exShRow .g1 {
+  background: #c9cde6;
+}
+.exShRow .g2 {
+  background: #e6d0c9;
+}
+.exShRow .g3 {
+  background: #c9e2d2;
+}
+.exShRow .g4 {
+  background: #ddd0e6;
+}
+.exShRow .ap {
+  border-radius: 8px;
+}
+.exShRow.acts i {
+  background: #e9e9eb;
+}
+.exShRow .hl {
+  color: #ff573d;
+  font-weight: 600;
+}
+.exShRow .hl i {
+  box-shadow: 0 0 0 2px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exC {
+  flex: 0 1 auto;
+}
+.exScr p,
+.exScr small,
+.exScr b,
+.exScr span {
+  font-size: inherit;
+  line-height: 1.25;
+}
+.exScr small {
+  font-size: 8px;
+}
+.exScr .exRow small {
+  font-size: 8.5px;
+}
+.exNav b {
+  font-size: 11px;
+}
+.exScr {
+  height: auto;
+}
+.exPh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 390px;
+  height: 844px;
+  transform-origin: 0 0;
+  transform: scale(var(--k, 0.56));
+  font-size: 17px;
+  line-height: 1.25;
+}
+.exPh small {
+  font-size: 14px;
+}
+.exPh .exSb {
+  font-size: 17px;
+}
+.exPh .exSb svg {
+  width: 18px;
+  height: 18px;
+}
+.exPh .exBat {
+  width: 27px;
+  height: 13px;
+  border-radius: 4px;
+}
+.exPh .exNav {
+  padding: 12px 16px;
+  font-size: 17px;
+  gap: 8px;
+}
+.exPh .exNav b {
+  font-size: 17px;
+}
+.exPh .exBack {
+  font-size: 17px;
+}
+.exPh .exNav svg {
+  width: 22px;
+  height: 22px;
+}
+.exPh .exStrip {
+  font-size: 15px;
+  padding: 10px 20px;
+}
+.exPh .exRow {
+  padding: 14px 20px;
+  gap: 16px;
+  font-size: 17px;
+}
+.exPh .exRow svg {
+  width: 24px;
+  height: 24px;
+}
+.exPh .exRow small,
+.exPh .exRow em {
+  font-size: 14px;
+}
+.exPh .exTabs {
+  padding: 8px 0 26px;
+  font-size: 11px;
+}
+.exPh .exTabs svg {
+  width: 26px;
+  height: 26px;
+}
+.exPh .exDoc {
+  width: 34px;
+  height: 44px;
+  border-radius: 3px;
+}
+.exPh .exDoc i {
+  width: 20px;
+  height: 15px;
+  border-radius: 4px;
+}
+.exPh .exShHead {
+  gap: 16px;
+  font-size: 18px;
+  padding-bottom: 14px;
+}
+.exPh .exShHead small {
+  font-size: 15px;
+}
+.exPh .exShRow {
+  padding: 14px 0;
+}
+.exPh .exShRow span {
+  font-size: 13px;
+  gap: 6px;
+}
+.exPh .exShRow i {
+  width: 64px;
+  height: 64px;
+}
+.exPh .exShRow .ap {
+  border-radius: 15px;
+}
+.exPh .exShRow svg {
+  width: 26px;
+  height: 26px;
+}
+.exPh::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 124px;
+  height: 36px;
+  border-radius: 18px;
+  background: #000;
+  z-index: 5;
+}
+.exPh::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140px;
+  height: 5px;
+  border-radius: 3px;
+  background: #111;
+  z-index: 5;
+}
+.exPh .exSb {
+  height: 54px;
+  box-sizing: border-box;
+  padding: 18px 32px 0 40px;
+}
+.exPh .exTabs {
+  padding-bottom: 34px;
+}
+.exS:not(.on) {
+  opacity: 0.35;
+  transform: scale(0.88);
+}
+.exS {
+  scroll-snap-align: center;
+  width: 150px;
+}
+.exTrack {
+  scrollbar-width: none;
+  padding: 6px calc(50% - 75px) 10px;
+  gap: 22px;
+}
+.exS figcaption {
+  font-size: 13.5px;
+  margin-top: 12px;
+  display: none;
+}
+.exCap {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 10px 20px 8px;
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.exCap .exN {
+  margin-top: 0;
+}
+.cl-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #e8e8ed;
+  color: #8e8e93;
+}
+.cl-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  outline: none;
+  min-width: 0;
+  -webkit-appearance: none;
+}
+.cl-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.cl-head {
+  background: #f6f6f8;
+  color: #8e8e93;
+  font-size: 15px;
+  padding: 8px 16px 6px;
+  border-top: 1px solid #e5e5ea;
+  border-bottom: 1px solid #e5e5ea;
+}
+.cl-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg, #fff);
+  border: 0;
+  border-bottom: 1px solid #e5e5ea;
+  padding: 0 16px;
+  min-height: 50px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  border-radius: 0;
+}
+.cl-row.on {
+  color: var(--accent, #ff573d);
+  font-weight: 600;
+}
+.cl-empty {
+  padding: 24px 16px;
+  color: #8e8e93;
+}
+.cl-top .cl-search {
+  margin: 0 16px;
+}
+.cl-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+:root {
+  color-scheme: light dark;
+  --bg: white;
+  --ink: #111;
+  --muted: #747474;
+  --line: #e5e5e6;
+  --strip: #f7f7f9;
+  --accent: #ff573d;
+  --link: #ba3924;
+  --tint: #fff1ed;
+  --warnbg: #fff6e5;
+  --warnink: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111;
+    --ink: #fafafa;
+    --muted: #aaa;
+    --line: #383838;
+    --strip: #1b1b1d;
+    --accent: #ff755d;
+    --link: #ff8c77;
+    --tint: #371f1b;
+    --warnbg: #3a2c10;
+    --warnink: #ffd58a;
+  }
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0 auto;
+  max-width: 560px;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px -apple-system,
+    BlinkMacSystemFont,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  padding-bottom: calc(30px + env(safe-area-inset-bottom));
+}
+button,
+input,
+select,
+textarea {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+button {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0;
+}
+button:active {
+  opacity: 0.6;
+}
+button:disabled {
+  opacity: 0.4;
+}
+header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 16px;
+  height: 48px;
+}
+header > :last-child {
+  justify-self: end;
+}
+h1 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  margin: 0;
+  padding: 18px 16px 6px;
+  font-weight: 500;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+  text-align: left;
+}
+.val {
+  color: var(--muted);
+}
+.chev:after {
+  content: "›";
+  color: var(--muted);
+  font-size: 22px;
+}
+.pill {
+  font-size: 11px;
+  background: var(--strip);
+  color: var(--muted);
+  border-radius: 10px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.pill.warn {
+  background: var(--warnbg);
+  color: var(--warnink);
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 16px 4px;
+}
+.hint {
+  margin: 4px 16px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.note,
+.warn {
+  margin: 12px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.note {
+  background: var(--tint);
+}
+.warn {
+  background: var(--warnbg);
+  color: var(--warnink);
+}
+.del {
+  color: var(--link);
+  font-size: 15px;
+  min-height: 36px;
+}
+details {
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-weight: 600;
+  background: var(--strip);
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:after {
+  content: "›";
+  color: var(--muted);
+  transform: rotate(90deg);
+}
+details:not([open]) summary:after {
+  transform: none;
+}
+.add {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.add input,
+.add select,
+.search {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  height: 38px;
+}
+.add select {
+  flex: 0 0 40%;
+  font-size: 14px;
+  color: var(--muted);
+}
+.add button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.search {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 8px 16px;
+}
+textarea {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 150px;
+  line-height: 1.4;
+}
+.gap {
+  height: 28px;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+.right {
+  text-align: right;
+  width: 40%;
+  color: var(--muted);
+}
+header .back,
+header [data-back] {
+  justify-self: start;
+  font-size: 17px;
+  color: var(--ink);
+}
+.item.chev .val {
+  margin-left: auto;
+}
+.item.chev {
+  gap: 8px;
+}
+header .hbtns {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+}
+.hpencil {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+header .plus {
+  justify-self: end;
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1;
+  width: 44px;
+}
+.mmrow {
+  display: flex;
+  align-items: center;
+  min-height: 62px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 12px 6px 14px;
+  gap: 12px;
+}
+.minus {
+  min-height: 0;
+  width: 30px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.mmtext {
+  flex: 1;
+  min-width: 0;
+}
+.mmname {
+  font-size: 17px;
+}
+.mmsub {
+  display: block;
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.pencil {
+  min-height: 0;
+  width: 40px;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.confirm {
+  background: #f23d3d;
+  color: #fff;
+  border-radius: 6px;
+  padding: 0 14px;
+  min-height: 36px;
+  font-size: 15px;
+}
+.inline {
+  border-bottom: 1px solid var(--accent);
+  width: 100%;
+  height: 30px;
+  font-size: 17px;
+}
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+  flex: 1;
+}
+.step {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  font-size: 14px;
+}
+.step small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+.num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+.step:active,
+.cardBtn:active {
+  opacity: 0.6;
+}
+details.drafts {
+  border-bottom: 1px solid var(--line);
+}
+details.drafts > summary {
+  padding: 14px 16px;
+  font-size: 15px;
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+}
+details.drafts > summary::after {
+  content: "›";
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+details.drafts[open] > summary::after {
+  transform: rotate(90deg);
+}
+details.drafts > summary small {
+  color: var(--muted);
+  margin-left: 4px;
+  flex: 1;
+}
+h2.sub {
+  background: var(--bg);
+  padding-top: 12px;
+}
+#toast {
+  position: fixed;
+  z-index: 9;
+}
 /* ===== Home, setup and info screens in Money Manager's look (same markup classes, g-*). ===== */
-html{touch-action:manipulation}
-.g-wrap{padding:0 0 calc(28px + env(safe-area-inset-bottom))}
-.g-title{font-size:17px;font-weight:600;text-align:center;margin:0;height:48px;line-height:48px}
-.g-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;height:48px}
-.g-bar h1{font-size:17px;font-weight:600;white-space:nowrap}
-.g-bar>:last-child{justify-self:end}
-.g-back{justify-self:start;font-size:17px;color:var(--ink);min-height:44px}
-.g-btn{min-height:0;height:44px;border:1px solid var(--accent);color:var(--accent);border-radius:6px;font-weight:600;font-size:16px;padding:0 14px;background:transparent}
-.g-btn.small{height:32px;font-size:14px;padding:0 12px}
-.g-btn.wide{display:block;width:calc(100% - 32px);margin:16px;height:48px}
-.g-tile .g-btn.wide{width:100%;margin:12px 0 0}
-.g-btn.danger{border-color:#f23d3d;color:#f23d3d}
-.g-card .g-btn{background:var(--accent);color:#fff}
-.g-icon-btn{min-height:0;width:38px;height:38px;display:grid;place-items:center;color:var(--muted);flex:none}
-.g-icon-btn.danger{color:#f23d3d}
-.g-label{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:18px 16px 6px;font-weight:500;background:var(--strip);border-bottom:1px solid var(--line)}
-.g-list{border-bottom:0}
-.g-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 16px;border-bottom:1px solid var(--line);text-align:left;color:inherit}
-.g-txt{flex:1;min-width:0;font-size:16px;text-align:left;color:inherit;min-height:0;padding:0}
-.g-txt small{display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.3}
-.g-val{color:var(--muted)}
-.g-chev::after{content:"›";font-size:22px;color:var(--muted);display:inline-block;transition:transform .2s}
-details[open]>summary .g-chev::after{transform:rotate(90deg)}
-.g-count{font-size:15px;color:var(--muted)}
-.g-ic{flex:none;width:24px;height:24px;display:grid;place-items:center;color:var(--accent);background:none}
-.g-ic svg{stroke:currentColor}
-.g-ic.big{width:28px;height:28px}
-.g-ic.green{color:#2a9d4b}.g-ic.red{color:#f23d3d}
-.g-cards{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:16px;background:var(--strip);border-bottom:1px solid var(--line)}
-.g-card{display:flex;flex-direction:column;gap:6px;padding:12px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:10px}
-.g-card b{font-size:16px;margin-top:2px}
-.g-card>small{font-size:13px;color:var(--muted);line-height:1.3;flex:1;margin-bottom:6px}
-.g-card .g-btn{width:100%;padding:0 6px}
-.g-link{color:var(--link);font-size:13px;min-height:30px}
-.g-or{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--muted);background:var(--strip);border:1px solid var(--line);z-index:2}
-.g-step{display:flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;text-align:left}
-.g-step svg{flex:none;color:var(--accent)}
-.g-steptxt{flex:1;line-height:1.2}
-.g-num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
-details.g-list{border-bottom:0}
-details.g-list>summary{background:var(--bg);font-weight:inherit;padding:8px 16px;justify-content:flex-start;list-style:none;cursor:pointer}
-details.g-list>summary::after,details.g-list>summary::-webkit-details-marker{display:none}
-.g-draft{padding-left:52px}
-.g-open{background:none}
-.g-fold summary .g-txt{font-weight:600}
-.g-searchrow{padding:8px 16px;border-bottom:1px solid var(--line)}
-.g-search{display:block;width:100%;height:36px;border-bottom:1px solid var(--line);margin:0;font-size:16px}
-.g-hint{margin:6px 16px 10px;font-size:12px;color:var(--muted);line-height:1.4}
-.g-note{margin:12px 16px;font-size:14px;line-height:1.45;border-radius:8px;padding:10px 12px;background:var(--tint)}
-.g-note.warn{background:var(--warnbg);color:var(--warnink)}
-.g-pad{padding:12px 16px;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}
-.g-hint.quiet,.g-small{font-size:11px;color:var(--muted);opacity:.75}
-.g-small{display:block;text-align:center;margin:-6px 16px 10px;font-size:12px;color:var(--muted)}
-.g-tile .g-small{margin:8px 0 0}
-body.glass textarea{width:100%;margin:0;min-height:220px}
-.g-scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:20;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-.g-sheet{width:100%;max-width:520px;margin:0 auto;padding:16px;border-radius:14px;background:var(--bg)}
-.g-sheethead{text-align:center;padding:4px 8px 4px}
-.g-sheethead small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
-.g-sheet .g-btn.wide{width:100%;margin:12px 0 0}
-.g-sheet .g-btn.danger{background:#f23d3d;color:#fff;border-color:#f23d3d}
-.g-stack{padding:14px 16px 16px;background:var(--strip);border-bottom:1px solid var(--line)}
-.g-stack .g-card{gap:12px;padding:14px}
-.g-cardHead{display:flex;gap:12px;align-items:center}
-.g-cardHead b{font-size:17px}
-.g-cardHead small{font-size:13px}
-.g-ital{font-style:italic;font-size:12px!important}
-.g-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.g-two .g-btn{width:100%;height:42px;padding:0 6px}
-.g-btn.fill{background:var(--accent);color:#fff}
-.g-card .g-two .g-btn:not(.fill){background:transparent;color:var(--accent)}
-.g-orline{display:flex;align-items:center;gap:10px;margin:10px 4px;color:var(--muted);font-size:12px}
-.g-orline::before,.g-orline::after{content:"";flex:1;border-top:1px solid var(--line)}
-.g-two .g-step{min-height:44px}
-.g-txt.danger{color:#f23d3d}
-.g-ic.red svg{stroke:#f23d3d}
-#toast{left:12px;right:12px;transform:none;max-width:520px;margin:0 auto;display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 10px 30px -12px rgba(0,0,0,.35);font-size:15px}
-#toast .tIc{flex:none;width:22px;height:22px;border-radius:50%;background:#2a9d4b;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:1px}
-#toast.bad .tIc{background:#f23d3d}
-#toast small{display:block;color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35}
-.g-sheet.upd{gap:0;padding:22px 20px 14px}
-.updHead{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:14px}
-.updHead b{font-size:20px}
-.updHead small{color:var(--muted);font-size:13px}
-.updBadge{background:var(--accent);color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;border-radius:20px;padding:3px 9px;margin-bottom:4px}
-#updList{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--line)}
-#updList li{position:relative;padding:11px 0 11px 28px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35}
-#updList li::before{content:"";position:absolute;left:4px;top:15px;width:12px;height:7px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg)}
-.updKeep{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 14px}
-.g-sheet.upd .g-btn{margin-top:8px}
-#examples{width:100%;min-height:130px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:15px;background:var(--bg);color:var(--ink)}
-#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
-#tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#9a9aa0;font:inherit;font-size:11px;padding:4px 0}
-#tabbar button.on{color:var(--accent)}
-body:has(#tabbar:not([hidden])) .g-wrap{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-.g-list.g-first{margin-top:4px;border-top:1px solid var(--line)}
-.g-sheet.pick{align-items:center;text-align:center;gap:6px;padding:24px 20px 14px}
-.pickIc{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:#fff1ee;color:var(--accent);margin-bottom:6px}
-.g-sheet.pick>b{font-size:18px}
-.g-sheet.pick p{margin:2px 0;color:var(--ink);font-size:15px;line-height:1.4}
-.g-sheet.pick p.pickHow{color:var(--muted);font-size:12.5px;background:var(--strip);border-radius:8px;padding:8px 10px;margin:8px 0 8px}
-.g-sheet.pick .g-btn{margin-top:6px}
-#toast{left:16px;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));background:#eef8f1;border:1px solid #cfe9d7;color:#14381f;border-radius:14px;box-shadow:0 8px 24px -10px rgba(20,56,31,.35);padding:12px 14px}
-#toast small{color:#3f6b4c}
-#toast.bad{background:#fdf0ee;border-color:#f5d0ca;color:#5a1a12;box-shadow:0 8px 24px -10px rgba(90,26,18,.35)}
-#toast.bad small{color:#8a4136}
-body:has(#tabbar[hidden]) #toast{bottom:calc(20px + env(safe-area-inset-bottom))}
-#toast.in{animation:snackIn .28s cubic-bezier(.2,.9,.3,1.2)}
-@keyframes snackIn{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
-@media(prefers-color-scheme:dark){#toast{background:#16301f;border-color:#24502f;color:#dff3e5}#toast small{color:#a9d3b5}#toast.bad{background:#3a1a16;border-color:#5c2a23;color:#fbe1dc}#toast.bad small{color:#e2a99f}.pickIc{background:#3a1f1a}}
-.pv{padding:8px 16px 30px}
-.pvHero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:14px 0 18px}
-.pvShield{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:#eaf6ee;color:#2a9d4b;margin-bottom:6px}
-.pvHero b{font-size:20px}
-.pvHero small{color:var(--muted);font-size:14px}
-.pvCard{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--bg)}
-.pvH{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;margin:2px 0 10px}
-.pvH:not(:first-child){margin-top:14px}
-.pvN{width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;border-radius:20px;padding:5px 10px}
-.chip.ok{background:#eaf6ee;color:#1d6b35}
-.chip.no{background:var(--strip);color:#555}
-.pvAlert{width:230px;margin:0 auto;background:#f2f2f4;border-radius:14px;overflow:hidden;text-align:center;font-size:13px}
-.pvAlert b{display:block;padding:14px 14px 12px;font-size:13px;line-height:1.3}
-.pvAlert span{display:block;border-top:1px solid #d9d9de;padding:9px;color:#0a7aff}
-.pvAlert span.hl{font-weight:600;background:#e3efff;box-shadow:inset 0 0 0 2px #0a7aff}
-.pvTwo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-.pvTwo div{background:var(--strip);border-radius:10px;padding:10px}
-.pvTwo b{display:block;font-size:14px;margin-bottom:3px}
-.pvTwo small{color:var(--muted);font-size:12px;line-height:1.35}
-.pvFoot{display:block;text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
-@media(prefers-color-scheme:dark){.pvShield,.chip.ok{background:#16301f;color:#7fd39a}.chip.no{color:#bbb}.pvAlert{background:#2c2c2e}.pvAlert span{border-color:#3a3a3c}.pvAlert span.hl{background:#10304f}}
-#settings .g-stack{display:flex;flex-direction:column;padding:8px 16px 16px;background:none;border:0}
-#settings .g-stack .g-card{padding:20px 16px 16px;gap:16px;border-radius:16px;box-shadow:0 2px 10px -6px rgba(0,0,0,.15)}
-#settings .g-cardHead{flex-direction:column;align-items:flex-start;gap:10px}
-#settings .g-cardHead .g-ic.big{width:40px;height:40px;border-radius:11px}
-#settings .g-cardHead b{font-size:18px}
-#settings .g-cardHead small{font-size:14px;margin-top:2px;line-height:1.35}
-#settings .g-two .g-btn{height:44px;font-size:15px;border-radius:10px}
-#settings .g-two .g-step{min-height:48px;border-radius:10px}
-#settings .g-orline{margin:12px 8px;font-size:12px}
-#settings #draftsBox{margin:0 16px 12px}
-#settings .g-cardHead .g-ic.big.coral{background:#fff1ee}
-#settings .g-cardHead .g-ic.big.blue{background:#eaf2ff;color:#2f6fdb}
-@media(prefers-color-scheme:dark){#settings .g-cardHead .g-ic.big.coral{background:#3a1f1a}#settings .g-cardHead .g-ic.big.blue{background:#16263f}}
-.g-scrim:not([hidden]),#tipWrap:not([hidden]){animation:scrimIn .25s ease-out}
-.g-scrim:not([hidden])>.g-sheet,#tipWrap:not([hidden])>#tip{animation:sheetUp .38s cubic-bezier(.22,1.12,.36,1)}
-@keyframes scrimIn{from{background:rgba(0,0,0,0)}}
-@keyframes sheetUp{from{transform:translateY(110%)}to{transform:none}}
-button{transition:transform .18s cubic-bezier(.3,.7,.4,1.3),background-color .2s,opacity .2s}
-button:active{transform:scale(.97)}
-.g-row:active,button.g-row:active{transform:none;background:var(--strip)}
-details>summary{transition:background-color .2s}
-details[open]>*:not(summary){animation:foldIn .28s ease-out}
-@keyframes foldIn{from{opacity:0;transform:translateY(-6px)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-section.a-fade{animation:tabFade .3s ease-out}
-section.a-push{animation:pushIn .34s cubic-bezier(.2,.8,.2,1)}
-section.a-pop{animation:popIn .34s cubic-bezier(.2,.8,.2,1)}
-@keyframes tabFade{from{opacity:0;transform:translateY(6px)}}
-@keyframes pushIn{from{transform:translateX(40%);opacity:0}}
-@keyframes popIn{from{transform:translateX(-25%);opacity:0}}
-#tabbar button svg{transition:transform .25s cubic-bezier(.3,.7,.4,1.4)}
-#tabbar button.on svg{transform:translateY(-1px) scale(1.08)}
-body{overflow-x:hidden}
-#settings .g-main{height:46px;font-size:16px;border-radius:10px;margin:0}
-.g-link{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:2px 0 0;align-self:center}
-.g-link:active{transform:none;opacity:.6}
-html:has(.g-scrim:not([hidden])){background:#a6a6a6}
-@media(prefers-color-scheme:dark){html:has(.g-scrim:not([hidden])){background:#0b0b0b}}
-.flowCard{padding:18px 16px 14px;border-bottom:1px solid var(--line)}
-.flow{display:block;width:100%;max-width:420px;margin:0 auto;height:auto;font-family:inherit}
-.flow text{font-size:10.5px;fill:var(--ink)}
-.flow .cap{font-size:10px;fill:var(--muted);letter-spacing:.02em}
-.flow .cOut{fill:#fff1ee;stroke:#ffc9bf}
-.flow .cIn{fill:var(--bg);stroke:var(--line)}
-.flow .lk{fill:#8e8e93}.flow .lkS{fill:none;stroke:#8e8e93;stroke-width:1.4}
-.flow .lane{fill:none;stroke:#ffb4a6;stroke-width:1.5;stroke-dasharray:3 4}
-.flow .pk{fill:var(--accent)}
-.flow .pkIn{fill:#b5b5bb}
-.flow .wall{stroke:#b5b5bb;stroke-width:2;stroke-linecap:round}
-.flow .ai{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
-.flow .aiIc path{fill:var(--accent)}
-.flow .aiT{font-size:11px;font-weight:600}
-.flowKey{display:flex;justify-content:center;gap:16px;margin-top:10px;font-size:12px;color:var(--muted)}
-.flowKey i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.kOut{background:var(--accent)}.kIn{background:#b5b5bb}
-@media(prefers-color-scheme:dark){.flow .cOut{fill:#3a1f1a;stroke:#6b3328}.flow .lane{stroke:#7a3a2e}}
-@media(prefers-reduced-motion:reduce){.flow animate,.flow animateMotion{display:none}}
-.flow .frame{fill:#1d1d1f}
-.flow .btn{fill:#3a3a3c}
-.flow .screen{fill:var(--bg)}
-.flow .island{fill:#000}
-.flow .sb{font-size:8px;font-weight:600;fill:var(--ink)}
-.flow .sbI rect{fill:var(--ink)}.flow .sbI .bat{fill:none;stroke:var(--ink);stroke-width:1}
-.flow .home{fill:var(--ink);opacity:.8}
-.flow .aiMark path{fill:#fff}.flow .aiMark .aiDot{fill:#1d1d1f}
-.flow .aiT{font-size:12px;font-weight:600}
-.flow .screen{fill:var(--bg)}
-.flow .ttl{font-size:13px;font-weight:700;fill:var(--ink)}
-.flow .sec{font-size:6.5px;fill:var(--muted);letter-spacing:.04em}
-.flow .grp{fill:var(--strip)}
-.flow .rt{font-size:8.6px;fill:var(--ink)}
-.flow .sep{stroke:var(--line);stroke-width:.6}
-.flow .iOut{fill:var(--accent)}.flow .iIn{fill:#8e8e93}
-.flow .ri{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.flow .lock rect{fill:#aeaeb2}.flow .lock path{fill:none;stroke:#aeaeb2;stroke-width:1.1}
-.flow .sbI .bat{fill:none;stroke:var(--ink);stroke-width:.8}
-.flow .dimBg{fill:var(--bg)}
-.flow .ghost{fill:var(--strip)}
-.flow .dim{fill:#000;opacity:.28}
-.flow .alert{fill:#f2f2f4;filter:drop-shadow(0 4px 10px rgba(0,0,0,.18))}
-.flow .aTi{font-size:6.8px;font-weight:600;fill:#111}
-.flow .aSep{stroke:#d1d1d6;stroke-width:.6}
-.flow .aBt{font-size:7.4px;fill:#0a7aff}.flow .aBt.b{font-weight:700}
-.flow .aHl{fill:#dfeaff}
-.flow .tap{fill:#0a7aff}.flow .tapDot{fill:#0a7aff;opacity:.85}
-.flow .pc{fill:var(--bg);stroke:var(--line)}
-.flow .pT{font-size:12px;font-weight:600;fill:var(--ink)}
-.flow .pS{font-size:9.5px;fill:var(--muted)}
-.flow .trk{fill:var(--strip)}
-.flow .fill{fill:#aeaeb2}.flow .fill.hi{fill:var(--accent)}
-.flow .avBg{fill:var(--accent);stroke:var(--bg);stroke-width:1.5}.flow .av{fill:none;stroke:#fff;stroke-width:1.3}
-.flow.ill{max-width:400px}
-@media(prefers-color-scheme:dark){.flow .alert{fill:#2c2c2e}.flow .aTi{fill:#f2f2f7}.flow .aSep{stroke:#3a3a3c}.flow .aHl{fill:#10304f}}
-.flowCap{text-align:center;color:var(--muted);font-size:13px;line-height:1.4;margin:10px 12px 0}
-.flowCap b{color:var(--ink)}
-.cmp{padding:6px 16px 14px;border-bottom:1px solid var(--line)}
-.cmpH,.cmpR{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;align-items:center}
-.cmpH{padding:10px 0 8px}
-.cmpH b{display:block;font-size:14px}
-.cmpH small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
-.cmpH .on b{color:var(--accent)}
-.cmpR{padding:11px 0;border-top:1px solid var(--line);font-size:14px}
-.cmpR span:first-child{color:var(--muted);font-size:13px}
-.cmpR .on{font-weight:600}
-.cmpN{color:#aeaeb2}
-.cmpNote{margin:8px 0 0;font-size:11.5px;color:var(--muted);text-align:center}
-.cmp{padding:6px 16px 18px}
-.cmpH,.cmpR{grid-template-columns:1.05fr 1fr 1.05fr;gap:0 10px}
-.cmpH>span,.cmpR>span{padding:0 10px}
-.cmpH>span:first-child,.cmpR>span:first-child{padding-left:0}
-.cmpR{border-top:0;padding:0}
-.cmpR>span{padding-top:12px;padding-bottom:12px;border-top:1px solid var(--line)}
-.cmpR>span.on{border-top-color:#ffd9d1}
-.cmpR span:first-child small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.3}
-.cmp .on{background:#fff6f4}
-.cmpH>span.on.top{border-radius:12px 12px 0 0;padding-top:12px;padding-bottom:10px}
-.cmpH{padding:6px 0 0;align-items:end}
-.cmpR{align-items:stretch}.cmpR>span{display:flex;flex-direction:column;justify-content:center}
-.cmpR>span.on.bot{border-radius:0 0 12px 12px;padding-bottom:14px}
-.cmpA>span{border-top:1px solid var(--line)}
-.cmpReady{font-size:12px;color:var(--muted);line-height:1.35}
-.cmpBtn{display:block;width:100%;height:36px;border-radius:9px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:600}
-.cmpA .on small{display:block;font-size:10px;color:var(--muted);text-align:center;margin-top:6px;font-weight:400;line-height:1.3}
-@media(prefers-color-scheme:dark){.cmp .on{background:#2a1714}.cmpR>span.on{border-top-color:#4a2620}}
-.flow.exp{max-width:420px}
-.flow .xT{font-size:7.5px;font-weight:700;fill:var(--ink)}
-.flow .xStrip{fill:var(--strip)}
-.flow .xS{font-size:4.8px;fill:var(--muted)}
-.flow .xR{font-size:5.1px;fill:var(--ink)}.flow .xB{font-weight:600}
-.flow .xHl{fill:#ffe3dd}
-.flow .mail{fill:var(--bg);stroke:#c7c7cc;stroke-width:1.4}
-.flow .mailF{fill:none;stroke:#c7c7cc;stroke-width:1.4;stroke-linejoin:round}
-.flow .att{fill:#fff1ee;stroke:#ffc9bf}
-.flow .attI{fill:var(--accent)}
-.flow .attT{font-size:7.4px;fill:var(--ink);font-weight:600}
-.flow .fold{fill:#5aa9f6}.flow .foldF{fill:#7cbcf9}
-.flow .ok{fill:#fff}.flow .okT{fill:none;stroke:#2a9d4b;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.flow .xL{font-size:10px;fill:var(--muted)}
-.g-sheet.pick .flow.exp{margin:4px 0 6px}
-@media(prefers-color-scheme:dark){.flow .xHl{fill:#4a2620}.flow .att{fill:#3a1f1a;stroke:#6b3328}}
-.ex{margin:6px -16px 4px}
-.exTrack{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 18% 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.exTrack::-webkit-scrollbar{display:none}
-.exS{flex:none;width:64%;margin:0;scroll-snap-align:center;transition:opacity .3s,transform .3s}
-.exS:not(.on){opacity:.45;transform:scale(.94)}
-.exScr{height:232px;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 0 0 .5px #d1d1d6,0 6px 16px -8px rgba(0,0,0,.25);color:#111;font-size:10px;text-align:left;position:relative}
-.exS figcaption{display:flex;gap:6px;align-items:flex-start;justify-content:center;font-size:12.5px;line-height:1.3;margin-top:9px;color:var(--ink);text-align:left}
-.exN{flex:none;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
-.exDots{display:flex;justify-content:center;gap:5px;margin-top:2px}
-.exDots i{width:5px;height:5px;border-radius:3px;background:#d1d1d6;transition:all .3s}
-.exDots i.on{width:14px;background:var(--accent)}
-.exSb{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 2px;font-size:9px}
-.exSb span{display:flex;gap:3px;align-items:center}.exBat{width:14px;height:7px;border-radius:2px;background:#111}
-.exNav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;font-size:11px}
-.exNav>span:last-child{justify-self:end}.exG{color:#8e8e93;font-size:9px}
-.exBack{display:flex;align-items:center;font-size:9.5px}
-.exStrip{background:#f6f6f8;color:#8e8e93;font-size:9px;padding:5px 10px;border-bottom:1px solid #eee}
-.exRow{display:flex;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #f2f2f2;color:#111}
-.exRow svg{color:#8e8e93;flex:none}.exRow small{display:block;color:#8e8e93;font-size:8.5px}.exRow em{font-style:normal;color:#ff573d;font-size:8.5px}
-.hl.exRow,.exRow.hl{background:rgba(255,87,61,.12);color:#ff573d;font-weight:600;animation:exPulse 1.6s ease-in-out infinite}
-@keyframes exPulse{50%{background:rgba(255,87,61,.22)}}
-.exTabs{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:5px 0 8px;border-top:1px solid #eee;background:#fafafa;font-size:7.5px;color:#8e8e93}
-.exTabs span{display:flex;flex-direction:column;align-items:center;gap:1px}.exTabs .on{color:#ff573d}
-.exTop{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
-.exCirc{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 .5px #d1d1d6,0 1px 3px rgba(0,0,0,.12);background:#fff}
-.exCirc.hl{background:#ff573d;box-shadow:0 0 0 3px rgba(255,87,61,.25);animation:exRing 1.6s ease-in-out infinite}
-@keyframes exRing{50%{box-shadow:0 0 0 6px rgba(255,87,61,.18)}}
-.exH1{font-size:15px;font-weight:800;padding:6px 10px 4px;letter-spacing:-.2px}
-.exField{margin:0 10px;padding:6px 0;border-bottom:1px solid #eee;color:#8e8e93;font-size:9px}
-.exInk{color:#111}.exMe{color:#111;font-weight:500}
-.exAtt{margin:12px 10px;width:84px;border:1px solid #d1d1d6;border-radius:10px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8px;color:#555}
-.exAtt small{font-size:7.5px;color:#8e8e93}
-.exDoc{display:inline-grid;place-items:center;width:16px;height:20px;background:#f2f2f2;border-radius:2px;box-shadow:0 0 0 .5px #d1d1d6;flex:none}
-.exDoc i{width:9px;height:7px;border-radius:2px;background:#e5533d}
-.exPill{display:flex;gap:8px;padding:5px 9px;border-radius:999px;box-shadow:0 0 0 .5px #d1d1d6;background:#fff}
-.exH2{font-size:12px;padding:6px 10px}.exH2 em{font-style:normal;font-size:8px;background:#dfe7fb;color:#1a4fb3;border-radius:3px;padding:1px 4px;vertical-align:2px}
-.exMail{margin:0 6px;background:#fff;border-radius:10px;padding:8px;box-shadow:0 0 0 .5px #e5e5ea}
-.exScr:has(.exMail){background:#eef1f7}
-.exFrom{display:flex;gap:6px;align-items:center}.exFrom i{width:20px;height:20px;border-radius:50%;background:#7b3fb3;color:#fff;font-style:normal;display:grid;place-items:center;font-size:10px}
-.exFrom small{color:#666;font-size:8px;margin-left:3px}.exFrom small+small{display:block;margin:0}
-.exMail p{margin:12px 0 8px;font-size:9.5px}
-.exChip{width:96px;background:#f1f1f1;border-radius:7px;padding:7px;font-size:8.5px}
-.exChip small{display:flex;gap:4px;align-items:center;margin-top:8px;color:#555}
-.exChip.hl{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-.exShare{margin:8px 6px;background:#f7f7f7;border-radius:16px;padding:8px;box-shadow:0 2px 10px -4px rgba(0,0,0,.2)}
-.exShHead{display:flex;gap:8px;align-items:center;padding-bottom:7px;border-bottom:1px solid #e5e5ea;font-size:10px}
-.exShHead small{display:block;color:#8e8e93;font-size:8px}
-.exShRow{display:flex;justify-content:space-around;padding:7px 0;border-bottom:1px solid #e5e5ea;text-align:center}
-.exShRow:last-child{border-bottom:0}
-.exShRow span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:7.5px;width:25%}
-.exShRow i{width:28px;height:28px;border-radius:50%;background:#d1d1d6;display:grid;place-items:center}
-.exShRow .g1{background:#c9cde6}.exShRow .g2{background:#e6d0c9}.exShRow .g3{background:#c9e2d2}.exShRow .g4{background:#ddd0e6}
-.exShRow .ap{border-radius:8px}.ap.air{background:linear-gradient(#4aa8ff,#1a73e8)}.ap.msg{background:linear-gradient(#5be36f,#28c840)}.ap.mail{background:linear-gradient(#5ac8fa,#1e88f0)}.ap.drv{background:conic-gradient(#fbbc04 0 33%,#34a853 0 66%,#4285f4 0)}
-.exShRow.acts i{background:#e9e9eb}
-.exShRow .hl{color:#ff573d;font-weight:600}.exShRow .hl i{box-shadow:0 0 0 2px #ff573d;animation:exRing 1.6s ease-in-out infinite}
-.exLoc{font-size:10.5px;flex:1;margin-left:6px}
-.exSave{background:#0a84ff;color:#fff;font-weight:600;font-size:10px;padding:5px 11px;border-radius:999px}
-.exSave.hl{box-shadow:0 0 0 3px rgba(255,87,61,.55);animation:exRing 1.6s ease-in-out infinite}
-.exSearch{margin:4px 8px;background:#eeeef0;border-radius:999px;padding:5px 8px;color:#8e8e93;font-size:9px;display:flex;gap:4px;align-items:center}
-.exGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 6px;padding:8px 12px;opacity:.45}
-.exGrid span{display:flex;flex-direction:column;align-items:center;gap:3px}.exGrid i{width:30px;height:38px;background:#f1f1f3;box-shadow:0 0 0 .5px #d1d1d6}
-.exGrid b{width:34px;height:4px;background:#d1d1d6;border-radius:2px}.exGrid small{width:20px;height:3px;background:#e5e5ea;border-radius:2px}
-.exSaveAs{position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 .5px #d1d1d6,0 3px 10px -4px rgba(0,0,0,.2);font-size:10px}
-.exSaveAs small{display:block;color:#8e8e93;font-size:7.5px}
-html.lock{overflow:hidden;overscroll-behavior:none}
-body{min-height:100vh;box-sizing:border-box}
-.exC{flex:0 1 auto}
-.exScr p,.exScr small,.exScr b,.exScr span{font-size:inherit;line-height:1.25}
-.exScr .exMail p{font-size:9.5px;margin:12px 0 8px}
-.exScr small{font-size:8px}.exScr .exRow small{font-size:8.5px}
-.exScr .exH1{font-size:14px}.exScr .exH2{font-size:11.5px}
-.exNav{gap:4px;font-size:11px}.exNav b{font-size:11px}
-.exScr .exSave{font-size:10px}.exScr .exLoc{font-size:10.5px}
-.exScr{height:auto;aspect-ratio:390/560}
-.exPh{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0;transform:scale(var(--k,.56));font-size:17px;line-height:1.25}
-.exPh small{font-size:14px}
-.exPh .exSb{padding:16px 30px 8px;font-size:17px}.exPh .exSb svg{width:18px;height:18px}.exPh .exBat{width:27px;height:13px;border-radius:4px}
-.exPh .exNav{padding:12px 16px;font-size:17px;gap:8px}.exPh .exNav b{font-size:17px}.exPh .exG{font-size:15px}
-.exPh .exBack{font-size:17px}.exPh .exNav svg{width:22px;height:22px}
-.exPh .exStrip{font-size:15px;padding:10px 20px}
-.exPh .exRow{padding:14px 20px;gap:16px;font-size:17px}.exPh .exRow svg{width:24px;height:24px}.exPh .exRow small,.exPh .exRow em{font-size:14px}
-.exPh .exTabs{padding:8px 0 26px;font-size:11px}.exPh .exTabs svg{width:26px;height:26px}
-.exPh .exTop{padding:8px 16px}.exPh .exCirc{width:48px;height:48px}.exPh .exCirc svg{width:22px;height:22px}
-.exPh .exH1{font-size:30px;padding:16px 18px 10px}.exPh .exField{margin:0 18px;padding:14px 0;font-size:16px}
-.exPh .exAtt{margin:28px 18px;width:180px;padding:18px 12px;border-radius:18px;font-size:15px;gap:6px}.exPh .exAtt small{font-size:13px}
-.exPh .exDoc{width:34px;height:44px;border-radius:3px}.exPh .exDoc i{width:20px;height:15px;border-radius:4px}
-.exPh .exPill{gap:24px;padding:12px 20px}.exPh .exPill svg{width:22px;height:22px}
-.exPh .exH2{font-size:24px;padding:14px 22px}.exPh .exH2 em{font-size:14px;padding:2px 6px}
-.exPh .exMail{margin:0 10px;padding:18px;border-radius:22px}.exPh .exFrom{gap:12px;font-size:16px}.exPh .exFrom i{width:44px;height:44px;font-size:20px}.exPh .exFrom small{font-size:14px}
-.exPh .exMail p{font-size:17px;margin:30px 0 16px}.exPh .exChip{width:180px;padding:14px;border-radius:12px;font-size:15px}.exPh .exChip small{font-size:14px;margin-top:22px}.exPh .exChip svg{width:16px;height:16px}
-.exPh .exShare{margin:12px 10px;padding:18px;border-radius:34px}.exPh .exShHead{gap:16px;font-size:18px;padding-bottom:14px}.exPh .exShHead small{font-size:15px}
-.exPh .exShRow{padding:14px 0}.exPh .exShRow span{font-size:13px;gap:6px}.exPh .exShRow i{width:64px;height:64px}.exPh .exShRow .ap{border-radius:15px}.exPh .exShRow svg{width:26px;height:26px}
-.exPh .exLoc{font-size:19px;margin-left:12px}.exPh .exSave{font-size:17px;padding:10px 22px}
-.exPh .exSearch{margin:10px 16px;padding:10px 16px;font-size:17px;gap:8px}.exPh .exSearch svg{width:18px;height:18px}
-.exPh .exGrid{gap:20px 14px;padding:18px 24px}.exPh .exGrid i{width:70px;height:90px}.exPh .exGrid b{width:80px;height:9px}.exPh .exGrid small{width:46px;height:7px}
-.exPh .exSaveAs{left:18px;right:18px;bottom:18px;padding:12px 22px;gap:14px;font-size:19px}.exPh .exSaveAs small{font-size:14px}
-.exS{width:60%}
-.exS{width:76%}
-.exTrack{padding:4px 12% 8px;gap:14px}
-.exScr{aspect-ratio:390/500;border-radius:22px;box-shadow:0 0 0 5px #1c1c1e,0 0 0 6px #3a3a3c,0 14px 28px -14px rgba(0,0,0,.45)}
-.ex{margin-top:14px}
-.exS:not(.on){opacity:.3;transform:scale(.9)}
-.exS figcaption{font-size:14px;margin-top:14px}
-.g-sheet.pick:has(.ex) .pickIc{display:none}
-.g-fold>summary,.g-fold>summary .g-txt{font-weight:400}
-body{padding-top:max(60px,env(safe-area-inset-top))}
-body:has(#settings:not([hidden])),body:has(#prefs:not([hidden])){padding-top:max(50px,calc(env(safe-area-inset-top) - 57px))}
-.g-scrim{padding:0 8px 8px}
-.g-sheet{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
-.opts{padding:4px 16px 16px;display:flex;flex-direction:column;gap:10px}
-.opt{border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px}
-.opt.on{border-color:#ffc9bf;background:#fff8f6}
-.optH{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.optH b{display:block;font-size:16px}.optH small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
-.opt.on .optH b{color:var(--accent)}
-.optTag{font-size:12px;color:var(--muted);background:var(--strip,#f2f2f7);border-radius:999px;padding:4px 10px;white-space:nowrap}
-.optBtn{border:0;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:7px 14px;white-space:nowrap}
-.opt ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
-.opt li{display:flex;gap:8px;align-items:center;font-size:14.5px}
-.opt li svg{flex:none;color:#34a853}.opt.on li svg{color:var(--accent)}
-.optWhere{display:block;margin-top:10px;font-size:12px;color:var(--muted)}
-.optNote{margin:2px 4px 0;font-size:12px;color:var(--muted)}
-@media(prefers-color-scheme:dark){.opt.on{background:#2a1714;border-color:#4a2620}}
-#tabbar{background:#f7f7f9;border-top:1px solid #e3e3e6;padding:6px 0 max(30px,calc(env(safe-area-inset-bottom) + 8px))}
-#tabbar button{font-size:11px;gap:3px}
-#tabbar button svg{width:26px;height:26px}
-body:has(#tabbar:not([hidden])) .g-wrap{padding-bottom:max(92px,calc(env(safe-area-inset-bottom) + 70px))}
-body:has(#tabbar:not([hidden])) #toast{bottom:max(100px,calc(env(safe-area-inset-bottom) + 80px))}
-@media(prefers-color-scheme:dark){#tabbar{background:#1c1c1e;border-top-color:#2c2c2e}}
-.exS{width:44%}
-.exTrack{padding:4px 28% 8px;gap:18px}
-.exScr{aspect-ratio:390/844;border-radius:24px;box-shadow:0 0 0 4px #1c1c1e,0 0 0 5px #48484a,0 14px 26px -12px rgba(0,0,0,.45)}
-.exPh::before{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:18px;background:#000;z-index:5}
-.exPh::after{content:"";position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:140px;height:5px;border-radius:3px;background:#111;z-index:5}
-.exPh .exSb{height:54px;box-sizing:border-box;padding:18px 32px 0 40px}
-.exPh .exTabs{padding-bottom:34px}
-.exPh .exShare{margin-top:64px}
-.exS figcaption{font-size:13.5px;margin-top:12px}
-.exS:not(.on){opacity:.35;transform:scale(.88)}
-.exS{width:150px}
-.exTrack{padding:6px calc(50% - 75px) 10px;gap:22px}
-.exS figcaption{display:none}
-.exCap{display:flex;gap:7px;align-items:flex-start;justify-content:center;margin:10px 20px 8px;min-height:36px;font-size:14px;line-height:1.3;color:var(--ink)}
-.exCap .exN{margin-top:0}
-.opts{padding:14px 16px 18px;gap:12px}
-.opt,.opt.on{border-color:var(--line);background:var(--bg)}
-.opt li svg,.opt.on li svg{color:#8e8e93}
-.opt li span small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
-.opt li{align-items:flex-start}.opt li svg{margin-top:3px}
-.optSet{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--ink)}
-.optSet i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(#a5a5aa,#6d6d72);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
-.optSet:active i{filter:brightness(.85)}
-.alert{fill:rgba(236,236,240,.97);stroke:rgba(0,0,0,.06);stroke-width:.5}
-.alert.ghost1{opacity:.75}.alert.ghost2{opacity:.5}
-.flow .aTi{font-size:6.6px;font-weight:500}
-.pGrey{fill:#c9c9ce}.pBlue{fill:#2f7cf6}.pPress{fill:#000;fill-opacity:.22}
-.flow .aP{font-size:6.8px;font-weight:500;fill:#111}.flow .aP.w{fill:#fff}
-@media(prefers-color-scheme:dark){.alert{fill:rgba(58,58,62,.97)}.pGrey{fill:#636366}.flow .aP{fill:#f2f2f7}.flow .aP.w{fill:#fff}}
-#settings .g-title,#prefs .g-title{margin-bottom:8px}
-.exRun{margin:4px -16px 18px}
-.exPh.exDark{background:#1d1814;color:#fff}.exPh.exDark .exBat{background:#fff}
-.exWall{position:absolute;inset:0;background:radial-gradient(120% 70% at 30% 30%,#6b5641 0,#2b231c 55%,#14110e 100%)}
-.exGrid{position:absolute;top:120px;left:28px;right:28px;display:grid;grid-template-columns:repeat(4,1fr);gap:34px 26px}
-.exGrid i,.exDock i{display:block;aspect-ratio:1;border-radius:16px;opacity:.9}
-.exDock{position:absolute;left:16px;right:16px;bottom:22px;padding:16px 18px;border-radius:36px;background:rgba(255,255,255,.18);display:grid;grid-template-columns:repeat(4,1fr);gap:26px}
-.exGlow{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 6px rgba(255,120,90,.0),inset 0 0 40px 10px rgba(255,90,140,.55),inset 0 0 90px 20px rgba(90,140,255,.45);animation:exGlow 2.4s ease-in-out infinite}
-@keyframes exGlow{50%{opacity:.6}}
-.exSay{position:absolute;left:24px;right:24px;bottom:150px;text-align:center;font-size:26px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5)}
-.exPanel{position:absolute;left:10px;right:10px;top:66px;height:250px;border-radius:44px;background:rgba(236,236,240,.96);color:#111;padding:28px 28px 0;box-sizing:border-box;font-size:22px}
-.exPh2{color:#8e8e93}
-.exStop{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 4px #b8b8bd;display:grid;place-items:center}
-.exStop i{width:22px;height:22px;border-radius:5px;background:#e5533d}
-.exPanel .exStop{animation:exRing 1.6s ease-in-out infinite}
-.exAlert{position:absolute;left:10px;right:10px;top:66px;border-radius:44px;background:rgba(232,230,226,.97);color:#111;padding:26px 16px 16px;text-align:center;font-size:21px;line-height:1.25}
-.exAlert>b{font-weight:500;display:block;padding:0 6px 18px}
-.exAlert.stack>b{border-bottom:1px solid rgba(0,0,0,.12);margin-bottom:14px}
-.exItems{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:16px;text-align:left;padding:0 6px 16px}
-.exPills{display:grid;gap:12px}.exPills.two{grid-template-columns:1fr 1fr}
-.exPills span{height:56px;border-radius:999px;display:grid;place-items:center;font-size:20px;font-weight:500;background:#2f7cf6;color:#fff}
-.exPills .g{background:rgba(120,120,128,.22);color:#111}
-.exPills .hl,.exRvBtns .hl{animation:exRing 1.6s ease-in-out infinite}
-.exRvBar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 16px;font-size:17px}
-.exRvBar span:first-child{display:flex;align-items:center;color:#c0392b}
-.exSeg{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 14px 10px}
-.exSeg span{height:34px;border-radius:5px;display:grid;place-items:center;background:#f5f5f5;color:#8e8e93;border:1px solid #e3e3e3}
-.exSeg .on{background:#fff;color:#ff573d;border-color:#ff573d}
-.exF{display:grid;grid-template-columns:72px 1fr;align-items:center;padding:0 14px;height:48px;font-size:16px}
-.exF span{color:#8e8e93;font-size:14px}.exF b{font-weight:400;border-bottom:1px solid #e5e5e6;height:100%;display:flex;align-items:center}
-.exRvBtns{display:grid;grid-template-columns:1fr 1.7fr;gap:10px;padding:26px 14px}
-.exRvBtns span{height:46px;border-radius:6px;display:grid;place-items:center;border:1px solid #ddd;font-size:16px}
-.exRvBtns .ap{background:#c8503b;color:#fff;border-color:#c8503b;font-weight:600}
-.exDH{font-size:30px;font-weight:800;padding:10px 20px 8px}
-.exDS{font-size:13px;color:#8e8e93;letter-spacing:.3px;padding:12px 26px 6px}
-.exDG{margin:0 14px;background:#f2f2f7;border-radius:14px}
-.exDr{display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:17px;border-bottom:1px solid #e5e5ea}.exDr:last-child{border-bottom:0}
-.exDr span{flex:1}.exDr i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff}
-.exDr i.o{background:#e5533d}.exDr i.s{background:#8e8e93}
-.exFlow{position:relative;height:70px}
-.exFlow i{position:absolute;left:50%;top:0;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#e5533d;animation:exDrop 1.5s linear infinite;opacity:0}
-.exFlow i:nth-child(2){animation-delay:.5s;margin-left:-30px}.exFlow i:nth-child(3){animation-delay:1s;margin-left:20px}
-@keyframes exDrop{10%{opacity:1}80%{opacity:1}100%{transform:translateY(64px);opacity:0}}
-.exBadge{width:78px;height:78px;margin:0 auto;border-radius:20px;background:linear-gradient(135deg,#2c2c2e,#0b0b0c);display:grid;place-items:center;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
-.exBT{text-align:center;font-size:17px;font-weight:600;margin:8px 0 6px}.exBT small{display:block;font-weight:400;color:#8e8e93;font-size:14px}
-.gRun{margin:6px 0 16px}
-.gStage{display:flex;justify-content:center;align-items:flex-start;gap:0}
-.gPhone{position:relative;width:150px;flex:none}
-.gPhone .exScr{width:150px;--k:.3846;position:relative}
-.gRun .exPh{position:absolute;top:0;left:0;opacity:0;transition:opacity .5s ease}
-.gRun .exPh.on{opacity:1}
-.gb{position:absolute;width:3px;border-radius:2px;background:linear-gradient(90deg,#2a2a2c,#4a4a4e);z-index:-1}
-.gb.a{left:-6px;top:56px;height:14px}.gb.v1{left:-6px;top:82px;height:26px}.gb.v2{left:-6px;top:114px;height:26px}.gb.p{right:-6px;top:92px;height:40px}
-.gLanes{flex:none;opacity:.25;transition:opacity .4s}
-.gRun.send .gLanes{opacity:1}
-.gLane{fill:none;stroke:#f2a693;stroke-width:1.3;stroke-dasharray:3 4}
-.gPk{fill:#e5533d;opacity:0;transition:opacity .3s}
-.gRun.send .gPk{opacity:1}
-.gBadge{flex:none;width:80px;margin-top:47px;text-align:center;font-size:13px}
-.gBadge span{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 6px;border-radius:16px;background:linear-gradient(135deg,#2c2c2e,#0b0b0c);box-shadow:0 8px 16px -8px rgba(0,0,0,.5);transition:transform .4s}
-.gRun.send .gBadge span{animation:gPulse 1.2s ease-in-out infinite}
-@keyframes gPulse{50%{transform:scale(1.07)}}
-.gBadge b{display:block}.gBadge small{color:var(--muted);font-size:11.5px}
-.gRun .exCap{min-height:40px;margin-top:12px}
-.exDS.gap{padding-top:30px}
-.hGrid{position:absolute;top:96px;left:22px;right:22px;display:grid;grid-template-columns:repeat(4,1fr);gap:20px 18px}
-.hA{display:flex;flex-direction:column;align-items:center;gap:6px}
-.hA i{display:grid;place-items:center;width:64px;height:64px;border-radius:15px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.25)}
-.hA b{font-weight:500;font-size:12.5px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)}
-.hDock{position:absolute;left:14px;right:14px;bottom:20px;padding:14px 16px;border-radius:38px;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}
-.g-scrim{padding:0 8px 8px}
-.g-sheet{border-radius:36px 36px 54px 54px;padding:22px 18px 28px}
-.gRun .exPh{opacity:1;transition:none}
-.gSeg{display:flex;gap:4px;width:220px;margin:0 auto 12px}
-.gSeg i{flex:1;height:3px;border-radius:2px;background:#e3e3e6;overflow:hidden;cursor:pointer}
-.gSeg b{display:block;height:100%;width:0;background:var(--accent)}
-.gSeg i.done b{width:100%}
-.gSeg i.cur b{animation:gFill var(--t,3s) linear forwards}
-.gSeg i.cur.hold b{animation:none;width:100%}
-@keyframes gFill{from{width:0}to{width:100%}}
-.gO{position:absolute;inset:0;opacity:0;transform:translateY(-14px) scale(.94);transform-origin:50% 12%;transition:opacity .3s ease,transform .5s cubic-bezier(.2,1.25,.35,1);pointer-events:none}
-.gO.on{opacity:1;transform:none}
-.gO[data-k="0"]{transform:none}
-.gApp{position:absolute;inset:0;transition:transform .55s cubic-bezier(.2,.9,.2,1),opacity .3s;z-index:2}
-.gApp.up{transform:translateY(105%)}.gApp.push{transform:translateX(105%);z-index:3}
-.gApp.on{transform:none}
-.gApp.under{transform:translateX(-25%);opacity:.6}
-.gPress{transform:scale(.94)!important;filter:brightness(.82);transition:transform .12s,filter .12s}
-.gTap{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1.5px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.25);opacity:0;z-index:6;pointer-events:none}
-.gTap.go{animation:gTap .55s ease-out}
-@keyframes gTap{0%{opacity:0;transform:scale(.5)}25%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
-.gHit{position:absolute;top:0;bottom:0;z-index:7;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
-.gHit.l{left:0;width:38%}.gHit.r{right:0;width:62%}
-.gHint{text-align:center;font-size:12.5px;color:var(--muted);margin:2px 0 0;transition:opacity .3s}
-.gRun.manual .gHint{opacity:0}
-.gApp .exPh{background:#fff}
-.gSeg{margin:18px auto 16px}
-.g-clip{display:flex;align-items:center;gap:12px;margin:0 16px 12px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--tint,#fff1ed);animation:clipIn .45s cubic-bezier(.2,1.2,.35,1)}
-.g-clipIc{color:var(--accent);display:grid}
-.g-clipT{flex:1;min-width:0}.g-clipT b{display:block;font-size:15px}.g-clipT small{color:var(--muted);font-size:13px}
-#clipGo{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;font-size:14px;height:34px;padding:0 14px;border-radius:6px}
-#clipX{border:0;background:none;color:var(--muted);font-size:15px;width:28px;height:34px;padding:0}
-@keyframes clipIn{from{opacity:0;transform:translateY(-8px)}}
-#pickNo,#sheetNo{display:none}
-.optLink{display:block;margin:10px 0 0;padding:0;border:0;background:none;font:inherit;font-size:13.5px;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
-.gRun{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-.gRun .exCap{margin-top:22px}
-.exSiriB{position:absolute;left:12px;right:12px;top:62px;height:74px;border-radius:37px;background:rgba(245,245,247,.92);display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 24px;color:#111;font-size:20px;font-weight:500;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
-.exOrb{width:50px;height:50px;border-radius:50%;background:conic-gradient(from 0deg,#ff5f6d,#ffc371,#47e5bc,#5b8def,#c471ed,#ff5f6d);filter:blur(.5px);animation:exSpin 3s linear infinite;box-shadow:inset 0 0 0 6px rgba(255,255,255,.45)}
-@keyframes exSpin{to{transform:rotate(360deg)}}
-.lTot{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:13px;color:#8e8e93;padding:8px 0 10px;border-bottom:1px solid #eee}
-.lTot b{display:block;font-size:17px;font-weight:500;color:#111;margin-top:2px}.lTot b.i{color:#3478f6}.lTot b.e{color:#e5533d}
-.lDay{display:flex;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid #eee;background:#fafafa}
-.lDay b{font-size:22px}.lDay i{font-style:normal;font-size:11px;background:#e5533d;color:#fff;border-radius:4px;padding:1px 5px}.lDay span{font-size:12px;color:#8e8e93;flex:1}.lDay em{font-style:normal;color:#e5533d;font-size:15px}
-.lRow{display:grid;grid-template-columns:88px 1fr auto;align-items:center;padding:12px 14px;border-bottom:1px solid #f0f0f0;font-size:15px}
-.lC{color:#8e8e93;font-size:13px}.lC small,.lT small{display:block;font-size:12px;color:#8e8e93}.lT b{font-weight:500}.lRow em{font-style:normal;color:#e5533d}
-.lAct{display:flex;justify-content:flex-end;padding:16px 14px;font-size:15px}.lAct span{color:#111;padding:6px 10px;border-radius:8px}
-.lShare{margin:6px 14px;height:48px;border-radius:6px;background:#ed5039;color:#fff;display:grid;place-items:center;font-weight:600;font-size:16px}
-#clipBar{position:fixed;left:12px;right:12px;bottom:max(96px,calc(env(safe-area-inset-bottom) + 74px));margin:0;z-index:40;box-shadow:0 12px 30px -10px rgba(0,0,0,.35);cursor:pointer;animation:clipUp .5s cubic-bezier(.2,1.2,.35,1)}
-@keyframes clipUp{from{opacity:0;transform:translateY(30px)}}
-body:not(:has(#settings:not([hidden]))) #clipBar{display:none}
-.g-clipGo{color:var(--accent);font-size:24px;line-height:1;padding:0 4px}
-.g-dscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-html::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .38s ease;z-index:100}
-html::before{content:"";position:fixed;left:0;right:0;bottom:0;top:max(150px,calc(env(safe-area-inset-top) + 64px));background:linear-gradient(#c7c7cc,#c7c7cc) 50% 8px/38px 5px no-repeat,var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px -12px rgba(0,0,0,.35);transform:translateY(105vh);transition:transform .38s cubic-bezier(.22,1,.36,1);z-index:101;pointer-events:none}
-html.toSheet::before{transform:none}
-html.toSheet::after{opacity:1}
-html.noAnim::after,html.noAnim::before{transition:none}
-.gRk{fill:#34c759;opacity:0;transition:opacity .3s}
-.gRun.back .gRk{opacity:1}.gRun.back .gLanes{opacity:1}
-.gRun.back .gBadge span{animation:gPulse 1.2s ease-in-out infinite}
-.gNav{display:flex;align-items:center;gap:6px;margin:22px 4px 0}
-.gNav .exCap{flex:1;margin:0 4px;min-height:40px;align-items:center}
-.gPrev,.gNext{flex:none;width:40px;height:40px;min-height:0;min-width:40px;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center;padding:0;transition:opacity .2s,transform .12s}
-.gPrev:active,.gNext:active{transform:scale(.9)}
-.gPrev:disabled{opacity:.3}
-.gRun.manual .gNext{border-color:var(--line)}
-.gRun:not(.manual) .gNext{animation:gNudge 2.4s ease-in-out infinite}
-@keyframes gNudge{0%,70%,100%{transform:none}80%{transform:translateX(3px)}90%{transform:translateX(0)}}
-#settings .g-two{display:flex;gap:10px;align-items:stretch}
-#settings .g-two>.g-step{flex:1 1 0;min-width:0;height:auto;min-height:48px;max-height:64px}
-#upright{display:none}
-@media (orientation:landscape) and (max-height:540px){
-#upright{display:flex;position:fixed;inset:0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#fff);color:var(--ink,#111);font:17px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;text-align:center}
-#upright small{color:var(--muted,#888);font-size:14px}
-#upright svg{color:var(--accent,#ff573d);animation:uprightTurn 1.8s ease-in-out infinite}
-html,body{overflow:hidden!important}}
-@keyframes uprightTurn{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
-.st-card{background:var(--bg)}
-.st-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:16px}
-.st-row b{font-weight:400;color:var(--muted);text-align:right}
-@keyframes rowFlash{0%,55%{background:var(--tint)}100%{background:transparent}}
-.flash{animation:rowFlash 2.8s ease-out}
-.g-box{max-height:392px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-bottom:1px solid var(--line)}
-.g-searchrow{padding:10px 16px;border-bottom:1px solid var(--line)}
-.g-sbox{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:var(--strip);color:var(--muted);border:1px solid transparent;transition:border-color .2s,background .2s}
-.g-sbox:focus-within{border-color:var(--accent);background:var(--bg)}
-.g-sbox .g-search{flex:1;height:36px;border:0;background:transparent;font-size:16px;color:var(--ink);min-width:0;outline:none}
-.g-sbox .g-search::-webkit-search-cancel-button{-webkit-appearance:none}
-#examples{width:100%;min-height:150px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.5;background:var(--strip);color:var(--ink);resize:vertical;outline:none;transition:border-color .2s,background .2s}
-#examples:focus{border-color:var(--accent);background:var(--bg)}
-#examples::placeholder{color:var(--muted);opacity:.7}
-.exWrap{position:relative}
-.exWrap::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:34px;border-radius:0 0 12px 12px;background:linear-gradient(rgba(247,247,249,0),var(--strip));pointer-events:none;opacity:0;transition:opacity .2s}
-.exWrap.more::after{opacity:1}
-.exWrap:focus-within::after{background:linear-gradient(rgba(255,255,255,0),var(--bg))}
-@media(prefers-color-scheme:dark){.exWrap::after{background:linear-gradient(rgba(27,27,29,0),var(--strip))}.exWrap:focus-within::after{background:linear-gradient(rgba(17,17,17,0),var(--bg))}}
-#examples{max-height:220px}
-#learned .g-fold{transition:opacity .25s}
-#learned.oneOpen .g-fold:not([open]){opacity:.45}
-#learned .g-fold[open]>summary .g-txt{color:var(--accent);font-weight:600}
-#learned .g-fold[open]{box-shadow:inset 3px 0 0 var(--accent)}
-#learned{scroll-margin-top:0}
-#learned .g-fold{scroll-margin-top:max(60px,env(safe-area-inset-top))}
-.cl-search{display:flex;align-items:center;gap:8px;margin:8px 16px 10px;height:40px;padding:0 12px;border-radius:10px;background:#e8e8ed;color:#8e8e93}
-.cl-search input{flex:1;border:0;background:transparent;font:inherit;font-size:17px;color:var(--ink,#111);outline:none;min-width:0;-webkit-appearance:none}
-.cl-search input::-webkit-search-cancel-button{-webkit-appearance:none}
-.cl-head{background:#f6f6f8;color:#8e8e93;font-size:15px;padding:8px 16px 6px;border-top:1px solid #e5e5ea;border-bottom:1px solid #e5e5ea}
-.cl-row{display:block;width:100%;text-align:left;background:var(--bg,#fff);border:0;border-bottom:1px solid #e5e5ea;padding:0 16px;min-height:50px;font:inherit;font-size:17px;color:var(--ink,#111);border-radius:0}
-.cl-row.on{color:var(--accent,#ff573d);font-weight:600}
-.cl-empty{padding:24px 16px;color:#8e8e93}
-@media(prefers-color-scheme:dark){.cl-search{background:#2c2c2e}.cl-head{background:#1c1c1e;border-color:#38383a}.cl-row{border-color:#38383a}}
-.mmrow{position:relative;overflow:hidden;background:var(--bg);cursor:default}
-.mmrow>:not(.confirm){transition:transform .3s cubic-bezier(.2,.9,.2,1),margin .3s cubic-bezier(.2,.9,.2,1),opacity .3s}
-.mmrow.armed>:not(.confirm){transform:translateX(-80px)}
-.mmrow .confirm{position:absolute;top:0;right:0;bottom:0;width:80px;border-radius:0;min-height:0;padding:0;font-size:17px;font-weight:400;background:#ff3b30;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.9,.2,1)}
-.mmrow.armed .confirm{transform:none}
-.mmrow .minus svg{transition:transform .3s}
-.mmrow.armed .minus svg{transform:rotate(-90deg)}
-.mmrow.gone{transition:opacity .2s,transform .2s;opacity:0;transform:translateX(-30px)}
-#list.acc .pencil{display:none}
-#list.acc:not(.editing) .minus{margin-left:-42px;opacity:0;pointer-events:none}
-#list.acc:not(.editing) .mmrow{cursor:pointer}
-.renForm{padding:18px 18px 0}
-.renRow{display:grid;grid-template-columns:96px 1fr;align-items:center;min-height:58px}
-.renRow[hidden]{display:none}
-.renLab{color:var(--muted);font-size:16px}
-.renVal,.renRow input{font:inherit;font-size:18px;color:var(--ink);border:0;border-bottom:1px solid var(--line);height:56px;line-height:56px;padding:0 4px;background:transparent;outline:none;border-radius:0;width:100%;box-sizing:border-box}
-.renVal{color:var(--muted)}
-.renRow input:focus{border-bottom-color:var(--accent)}
-.renSave{display:block;width:100%;margin-top:30px;height:50px;border-radius:10px;background:var(--accent);color:#fff;font-size:17px;border:0}
-#renPage{background:var(--strip);min-height:100vh}
-#renPage header{background:var(--bg)}
-#renPage .renForm{background:var(--bg);padding:8px 18px 14px;border-bottom:1px solid var(--line)}
-#renPage .renSave{width:calc(100% - 36px);margin:16px 18px 0}
-#renPage .renVal{color:var(--ink)}
-#renDel{color:var(--ink)}
-.mmhead{background:var(--strip);color:var(--muted);font-size:15px;padding:18px 16px 8px;border-bottom:1px solid var(--line)}
-.renSel{position:relative;display:block}
-.renSel select{appearance:none;-webkit-appearance:none;width:100%;height:56px;font:inherit;font-size:18px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 28px 0 4px;outline:none}
-.renSel::after{content:"";position:absolute;right:8px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
-.renSel select:focus{border-bottom-color:var(--accent)}
-.renRow input::placeholder{color:var(--muted);opacity:.6}
-.cl-top{position:sticky;top:var(--clTop,0px);z-index:3;background:var(--bg,#fff);padding:8px 0 10px}
-.cl-top .cl-search{margin:0 16px}
-.cl-head{position:sticky;top:calc(var(--clTop,0px) + 58px);z-index:2}
-#curPage{--clTop:48px}
-#curPage>header{position:sticky;top:0;z-index:4;background:var(--bg)}
-.cl-top{position:static;padding:8px 0 10px;flex:0 0 auto}
-.cl-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.cl-head{top:-1px}
-#curPage:not([hidden]){position:fixed;left:0;right:0;bottom:0;top:max(60px,env(safe-area-inset-top));z-index:30;display:flex;flex-direction:column;background:var(--bg)}
-#curPage>header{position:static;flex:0 0 auto}
-#curBody{flex:1;min-height:0;display:flex;flex-direction:column}
-.g-two2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.g-card .g-btn.g-main.g-alt{background:transparent;color:var(--accent);border:0;box-shadow:inset 0 0 0 1.5px var(--accent)}
-</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
+html {
+  touch-action: manipulation;
+}
+.g-wrap {
+  padding: 0 0 calc(28px + env(safe-area-inset-bottom));
+}
+.g-title {
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  margin: 0;
+  height: 48px;
+  line-height: 48px;
+}
+.g-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 16px;
+  height: 48px;
+}
+.g-bar h1 {
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.g-bar > :last-child {
+  justify-self: end;
+}
+.g-back {
+  justify-self: start;
+  font-size: 17px;
+  color: var(--ink);
+  min-height: 44px;
+}
+.g-btn {
+  min-height: 0;
+  height: 44px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 16px;
+  padding: 0 14px;
+  background: transparent;
+}
+.g-btn.small {
+  height: 32px;
+  font-size: 14px;
+  padding: 0 12px;
+}
+.g-btn.wide {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 16px;
+  height: 48px;
+}
+.g-tile .g-btn.wide {
+  width: 100%;
+  margin: 12px 0 0;
+}
+.g-btn.danger {
+  border-color: #f23d3d;
+  color: #f23d3d;
+}
+.g-card .g-btn {
+  background: var(--accent);
+  color: #fff;
+}
+.g-icon-btn {
+  min-height: 0;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.g-icon-btn.danger {
+  color: #f23d3d;
+}
+.g-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  padding: 18px 16px 6px;
+  font-weight: 500;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+.g-list {
+  border-bottom: 0;
+}
+.g-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  color: inherit;
+}
+.g-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  text-align: left;
+  color: inherit;
+  min-height: 0;
+  padding: 0;
+}
+.g-txt small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+.g-val {
+  color: var(--muted);
+}
+.g-chev::after {
+  content: "›";
+  font-size: 22px;
+  color: var(--muted);
+  display: inline-block;
+  transition: transform 0.2s;
+}
+details[open] > summary .g-chev::after {
+  transform: rotate(90deg);
+}
+.g-count {
+  font-size: 15px;
+  color: var(--muted);
+}
+.g-ic {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: none;
+}
+.g-ic svg {
+  stroke: currentColor;
+}
+.g-ic.big {
+  width: 28px;
+  height: 28px;
+}
+.g-ic.red {
+  color: #f23d3d;
+}
+.g-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.g-card b {
+  font-size: 16px;
+  margin-top: 2px;
+}
+.g-card > small {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.3;
+  flex: 1;
+  margin-bottom: 6px;
+}
+.g-card .g-btn {
+  width: 100%;
+  padding: 0 6px;
+}
+.g-link {
+  min-height: 30px;
+}
+.g-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 14px;
+  text-align: left;
+}
+.g-step svg {
+  flex: none;
+  color: var(--accent);
+}
+.g-steptxt {
+  flex: 1;
+  line-height: 1.2;
+}
+.g-num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+details.g-list {
+  border-bottom: 0;
+}
+details.g-list > summary {
+  background: var(--bg);
+  font-weight: inherit;
+  padding: 8px 16px;
+  justify-content: flex-start;
+  list-style: none;
+  cursor: pointer;
+}
+details.g-list > summary::after,
+details.g-list > summary::-webkit-details-marker {
+  display: none;
+}
+.g-draft {
+  padding-left: 52px;
+}
+.g-open {
+  background: none;
+}
+.g-fold summary .g-txt {
+  font-weight: 600;
+}
+.g-search {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  font-size: 16px;
+}
+.g-hint {
+  margin: 6px 16px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.g-note {
+  margin: 12px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--tint);
+}
+.g-note.warn {
+  background: var(--warnbg);
+  color: var(--warnink);
+}
+.g-pad {
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--line);
+}
+.g-hint.quiet,
+.g-small {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.75;
+}
+body.glass textarea {
+  width: 100%;
+  margin: 0;
+  min-height: 220px;
+}
+.g-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: flex-end;
+  z-index: 20;
+}
+.g-sheet {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  background: var(--bg);
+}
+.g-sheethead {
+  text-align: center;
+  padding: 4px 8px 4px;
+}
+.g-sheethead small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.g-sheet .g-btn.wide {
+  width: 100%;
+  margin: 12px 0 0;
+}
+.g-sheet .g-btn.danger {
+  background: #f23d3d;
+  color: #fff;
+  border-color: #f23d3d;
+}
+.g-stack {
+  padding: 14px 16px 16px;
+  background: var(--strip);
+  border-bottom: 1px solid var(--line);
+}
+.g-stack .g-card {
+  gap: 12px;
+  padding: 14px;
+}
+.g-cardHead {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.g-cardHead b {
+  font-size: 17px;
+}
+.g-cardHead small {
+  font-size: 13px;
+}
+.g-ital {
+  font-style: italic;
+  font-size: 12px !important;
+}
+.g-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.g-two .g-btn {
+  width: 100%;
+  height: 42px;
+  padding: 0 6px;
+}
+.g-btn.fill {
+  background: var(--accent);
+  color: #fff;
+}
+.g-card .g-two .g-btn:not(.fill) {
+  background: transparent;
+  color: var(--accent);
+}
+.g-orline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.g-orline::before,
+.g-orline::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.g-two .g-step {
+  min-height: 44px;
+}
+.g-txt.danger {
+  color: #f23d3d;
+}
+.g-ic.red svg {
+  stroke: #f23d3d;
+}
+#toast {
+  transform: none;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  text-align: left;
+  font-size: 15px;
+}
+#toast .tIc {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #2a9d4b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+#toast.bad .tIc {
+  background: #f23d3d;
+}
+#toast small {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.g-sheet.upd {
+  gap: 0;
+  padding: 22px 20px 14px;
+}
+.updHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.updHead b {
+  font-size: 20px;
+}
+.updHead small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.updBadge {
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border-radius: 20px;
+  padding: 3px 9px;
+  margin-bottom: 4px;
+}
+#updList {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+#updList li {
+  position: relative;
+  padding: 11px 0 11px 28px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.35;
+}
+#updList li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 15px;
+  width: 12px;
+  height: 7px;
+  border-left: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(-45deg);
+}
+.updKeep {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 14px;
+}
+.g-sheet.upd .g-btn {
+  margin-top: 8px;
+}
+#tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+#tabbar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  border: 0;
+  color: #9a9aa0;
+  font: inherit;
+  padding: 4px 0;
+}
+#tabbar button.on {
+  color: var(--accent);
+}
+.g-list.g-first {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.g-sheet.pick {
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 24px 20px 14px;
+}
+.pickIc {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: #fff1ee;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.g-sheet.pick > b {
+  font-size: 18px;
+}
+.g-sheet.pick p {
+  margin: 2px 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.g-sheet.pick p.pickHow {
+  color: var(--muted);
+  font-size: 12.5px;
+  background: var(--strip);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0 8px;
+}
+.g-sheet.pick .g-btn {
+  margin-top: 6px;
+}
+#toast {
+  left: 16px;
+  right: 16px;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  background: #eef8f1;
+  border: 1px solid #cfe9d7;
+  color: #14381f;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px -10px rgba(20, 56, 31, 0.35);
+  padding: 12px 14px;
+}
+#toast small {
+  color: #3f6b4c;
+}
+#toast.bad {
+  background: #fdf0ee;
+  border-color: #f5d0ca;
+  color: #5a1a12;
+  box-shadow: 0 8px 24px -10px rgba(90, 26, 18, 0.35);
+}
+#toast.bad small {
+  color: #8a4136;
+}
+body:has(#tabbar[hidden]) #toast {
+  bottom: calc(20px + env(safe-area-inset-bottom));
+}
+#toast.in {
+  animation: snackIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes snackIn {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  #toast {
+    background: #16301f;
+    border-color: #24502f;
+    color: #dff3e5;
+  }
+  #toast small {
+    color: #a9d3b5;
+  }
+  #toast.bad {
+    background: #3a1a16;
+    border-color: #5c2a23;
+    color: #fbe1dc;
+  }
+  #toast.bad small {
+    color: #e2a99f;
+  }
+  .pickIc {
+    background: #3a1f1a;
+  }
+}
+@media (prefers-color-scheme: dark) {
+}
+#settings .g-stack {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 16px;
+  background: none;
+  border: 0;
+}
+#settings .g-stack .g-card {
+  padding: 20px 16px 16px;
+  gap: 16px;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.15);
+}
+#settings .g-cardHead {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+#settings .g-cardHead .g-ic.big {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+#settings .g-cardHead b {
+  font-size: 18px;
+}
+#settings .g-cardHead small {
+  font-size: 14px;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+#settings .g-two .g-btn {
+  height: 44px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+#settings .g-two .g-step {
+  min-height: 48px;
+  border-radius: 10px;
+}
+#settings .g-orline {
+  margin: 12px 8px;
+  font-size: 12px;
+}
+#settings #draftsBox {
+  margin: 0 16px 12px;
+}
+#settings .g-cardHead .g-ic.big.coral {
+  background: #fff1ee;
+}
+#settings .g-cardHead .g-ic.big.blue {
+  background: #eaf2ff;
+  color: #2f6fdb;
+}
+@media (prefers-color-scheme: dark) {
+  #settings .g-cardHead .g-ic.big.coral {
+    background: #3a1f1a;
+  }
+  #settings .g-cardHead .g-ic.big.blue {
+    background: #16263f;
+  }
+}
+.g-scrim:not([hidden]),
+#tipWrap:not([hidden]) {
+  animation: scrimIn 0.25s ease-out;
+}
+.g-scrim:not([hidden]) > .g-sheet,
+#tipWrap:not([hidden]) > #tip {
+  animation: sheetUp 0.38s cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+@keyframes scrimIn {
+  from {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes sheetUp {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+button {
+  transition:
+    transform 0.18s cubic-bezier(0.3, 0.7, 0.4, 1.3),
+    background-color 0.2s,
+    opacity 0.2s;
+}
+button:active {
+  transform: scale(0.97);
+}
+.g-row:active,
+button.g-row:active {
+  transform: none;
+  background: var(--strip);
+}
+details > summary {
+  transition: background-color 0.2s;
+}
+details[open] > *:not(summary) {
+  animation: foldIn 0.28s ease-out;
+}
+@keyframes foldIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+section.a-fade {
+  animation: tabFade 0.3s ease-out;
+}
+section.a-push {
+  animation: pushIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+section.a-pop {
+  animation: popIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes tabFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pushIn {
+  from {
+    transform: translateX(40%);
+    opacity: 0;
+  }
+}
+@keyframes popIn {
+  from {
+    transform: translateX(-25%);
+    opacity: 0;
+  }
+}
+#tabbar button svg {
+  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.4, 1.4);
+}
+#tabbar button.on svg {
+  transform: translateY(-1px) scale(1.08);
+}
+body {
+  overflow-x: hidden;
+}
+#settings .g-main {
+  height: 46px;
+  font-size: 16px;
+  border-radius: 10px;
+  margin: 0;
+}
+.g-link {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  padding: 2px 0 0;
+  align-self: center;
+}
+.g-link:active {
+  transform: none;
+  opacity: 0.6;
+}
+html:has(.g-scrim:not([hidden])) {
+  background: #a6a6a6;
+}
+@media (prefers-color-scheme: dark) {
+  html:has(.g-scrim:not([hidden])) {
+    background: #0b0b0b;
+  }
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-reduced-motion: reduce) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+@media (prefers-color-scheme: dark) {
+}
+.ex {
+  margin: 6px -16px 4px;
+}
+.exScr {
+  background: #fff;
+  overflow: hidden;
+  color: #111;
+  font-size: 10px;
+  text-align: left;
+  position: relative;
+}
+.exNav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid #eee;
+}
+.exG {
+  color: #8e8e93;
+  font-size: 9px;
+}
+.hl.exRow,
+.exRow.hl {
+  background: rgba(255, 87, 61, 0.12);
+  color: #ff573d;
+  font-weight: 600;
+  animation: exPulse 1.6s ease-in-out infinite;
+}
+.exTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+}
+.exCirc {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0 0 0.5px #d1d1d6,
+    0 1px 3px rgba(0, 0, 0, 0.12);
+  background: #fff;
+}
+.exCirc.hl {
+  background: #ff573d;
+  box-shadow: 0 0 0 3px rgba(255, 87, 61, 0.25);
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exH1 {
+  font-size: 15px;
+  font-weight: 800;
+  padding: 6px 10px 4px;
+  letter-spacing: -0.2px;
+}
+.exField {
+  margin: 0 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eee;
+  color: #8e8e93;
+  font-size: 9px;
+}
+.exInk {
+  color: #111;
+}
+.exMe {
+  color: #111;
+  font-weight: 500;
+}
+.exAtt {
+  margin: 12px 10px;
+  width: 84px;
+  border: 1px solid #d1d1d6;
+  border-radius: 10px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 8px;
+  color: #555;
+}
+.exAtt small {
+  font-size: 7.5px;
+  color: #8e8e93;
+}
+.exPill {
+  display: flex;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 0.5px #d1d1d6;
+  background: #fff;
+}
+.exH2 {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.exH2 em {
+  font-style: normal;
+  font-size: 8px;
+  background: #dfe7fb;
+  color: #1a4fb3;
+  border-radius: 3px;
+  padding: 1px 4px;
+  vertical-align: 2px;
+}
+.exMail {
+  margin: 0 6px;
+  background: #fff;
+  border-radius: 10px;
+  padding: 8px;
+  box-shadow: 0 0 0 0.5px #e5e5ea;
+}
+.exFrom {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.exFrom i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7b3fb3;
+  color: #fff;
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+}
+.exFrom small {
+  color: #666;
+  font-size: 8px;
+  margin-left: 3px;
+}
+.exFrom small + small {
+  display: block;
+  margin: 0;
+}
+.exMail p {
+  margin: 12px 0 8px;
+  font-size: 9.5px;
+}
+.exChip {
+  width: 96px;
+  background: #f1f1f1;
+  border-radius: 7px;
+  padding: 7px;
+  font-size: 8.5px;
+}
+.exChip small {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 8px;
+  color: #555;
+}
+.exChip.hl {
+  box-shadow: 0 0 0 2px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.ap.air {
+  background: linear-gradient(#4aa8ff, #1a73e8);
+}
+.ap.msg {
+  background: linear-gradient(#5be36f, #28c840);
+}
+.ap.mail {
+  background: linear-gradient(#5ac8fa, #1e88f0);
+}
+.ap.drv {
+  background: conic-gradient(#fbbc04 0 33%, #34a853 0 66%, #4285f4 0);
+}
+.exLoc {
+  font-size: 10.5px;
+  flex: 1;
+  margin-left: 6px;
+}
+.exSave {
+  background: #0a84ff;
+  color: #fff;
+  font-weight: 600;
+  font-size: 10px;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+.exSave.hl {
+  box-shadow: 0 0 0 3px rgba(255, 87, 61, 0.55);
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exSearch {
+  margin: 4px 8px;
+  background: #eeeef0;
+  border-radius: 999px;
+  padding: 5px 8px;
+  color: #8e8e93;
+  font-size: 9px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.exGrid {
+  padding: 8px 12px;
+  opacity: 0.45;
+}
+.exGrid span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.exGrid i {
+  width: 30px;
+  height: 38px;
+  background: #f1f1f3;
+  box-shadow: 0 0 0 0.5px #d1d1d6;
+}
+.exGrid b {
+  width: 34px;
+  height: 4px;
+  background: #d1d1d6;
+  border-radius: 2px;
+}
+.exGrid small {
+  width: 20px;
+  height: 3px;
+  background: #e5e5ea;
+  border-radius: 2px;
+}
+.exSaveAs {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px #d1d1d6,
+    0 3px 10px -4px rgba(0, 0, 0, 0.2);
+  font-size: 10px;
+}
+.exSaveAs small {
+  display: block;
+  color: #8e8e93;
+  font-size: 7.5px;
+}
+html.lock {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.exScr .exMail p {
+  font-size: 9.5px;
+  margin: 12px 0 8px;
+}
+.exScr .exH1 {
+  font-size: 14px;
+}
+.exScr .exH2 {
+  font-size: 11.5px;
+}
+.exNav {
+  gap: 4px;
+  font-size: 11px;
+}
+.exScr .exSave {
+  font-size: 10px;
+}
+.exScr .exLoc {
+  font-size: 10.5px;
+}
+.exPh .exG {
+  font-size: 15px;
+}
+.exPh .exTop {
+  padding: 8px 16px;
+}
+.exPh .exCirc {
+  width: 48px;
+  height: 48px;
+}
+.exPh .exCirc svg {
+  width: 22px;
+  height: 22px;
+}
+.exPh .exH1 {
+  font-size: 30px;
+  padding: 16px 18px 10px;
+}
+.exPh .exField {
+  margin: 0 18px;
+  padding: 14px 0;
+  font-size: 16px;
+}
+.exPh .exAtt {
+  margin: 28px 18px;
+  width: 180px;
+  padding: 18px 12px;
+  border-radius: 18px;
+  font-size: 15px;
+  gap: 6px;
+}
+.exPh .exAtt small {
+  font-size: 13px;
+}
+.exPh .exPill {
+  gap: 24px;
+  padding: 12px 20px;
+}
+.exPh .exPill svg {
+  width: 22px;
+  height: 22px;
+}
+.exPh .exH2 {
+  font-size: 24px;
+  padding: 14px 22px;
+}
+.exPh .exH2 em {
+  font-size: 14px;
+  padding: 2px 6px;
+}
+.exPh .exMail {
+  margin: 0 10px;
+  padding: 18px;
+  border-radius: 22px;
+}
+.exPh .exFrom {
+  gap: 12px;
+  font-size: 16px;
+}
+.exPh .exFrom i {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+.exPh .exFrom small {
+  font-size: 14px;
+}
+.exPh .exMail p {
+  font-size: 17px;
+  margin: 30px 0 16px;
+}
+.exPh .exChip {
+  width: 180px;
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.exPh .exChip small {
+  font-size: 14px;
+  margin-top: 22px;
+}
+.exPh .exChip svg {
+  width: 16px;
+  height: 16px;
+}
+.exPh .exShare {
+  margin: 12px 10px;
+  padding: 18px;
+  border-radius: 34px;
+}
+.exPh .exLoc {
+  font-size: 19px;
+  margin-left: 12px;
+}
+.exPh .exSave {
+  font-size: 17px;
+  padding: 10px 22px;
+}
+.exPh .exSearch {
+  margin: 10px 16px;
+  padding: 10px 16px;
+  font-size: 17px;
+  gap: 8px;
+}
+.exPh .exSearch svg {
+  width: 18px;
+  height: 18px;
+}
+.exPh .exGrid {
+  gap: 20px 14px;
+  padding: 18px 24px;
+}
+.exPh .exGrid i {
+  width: 70px;
+  height: 90px;
+}
+.exPh .exGrid b {
+  width: 80px;
+  height: 9px;
+}
+.exPh .exGrid small {
+  width: 46px;
+  height: 7px;
+}
+.exPh .exSaveAs {
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  padding: 12px 22px;
+  gap: 14px;
+  font-size: 19px;
+}
+.exPh .exSaveAs small {
+  font-size: 14px;
+}
+.ex {
+  margin-top: 14px;
+}
+.g-sheet.pick:has(.ex) .pickIc {
+  display: none;
+}
+.g-fold > summary,
+.g-fold > summary .g-txt {
+  font-weight: 400;
+}
+body {
+  padding-top: max(60px, env(safe-area-inset-top));
+}
+body:has(#settings:not([hidden])),
+body:has(#prefs:not([hidden])) {
+  padding-top: max(50px, calc(env(safe-area-inset-top) - 57px));
+}
+.opts {
+  display: flex;
+  flex-direction: column;
+}
+.opt {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 14px 12px;
+}
+.opt.on {
+  border-color: #ffc9bf;
+  background: #fff8f6;
+}
+.optH {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.optH b {
+  display: block;
+  font-size: 16px;
+}
+.optH small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.opt.on .optH b {
+  color: var(--accent);
+}
+.opt ul {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.opt li {
+  display: flex;
+  gap: 8px;
+  font-size: 14.5px;
+}
+.opt li svg {
+  color: #34a853;
+}
+.opt.on li svg {
+  color: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  .opt.on {
+    background: #2a1714;
+    border-color: #4a2620;
+  }
+}
+#tabbar {
+  z-index: 8;
+  background: #f7f7f9;
+  border-top: 1px solid #e3e3e6;
+  padding: 6px 0 max(30px, calc(env(safe-area-inset-bottom) + 8px));
+}
+#tabbar button {
+  font-size: 11px;
+  gap: 3px;
+}
+#tabbar button svg {
+  width: 26px;
+  height: 26px;
+}
+body:has(#tabbar:not([hidden])) .g-wrap {
+  padding-bottom: max(92px, calc(env(safe-area-inset-bottom) + 70px));
+}
+body:has(#tabbar:not([hidden])) #toast {
+  bottom: max(100px, calc(env(safe-area-inset-bottom) + 80px));
+}
+@media (prefers-color-scheme: dark) {
+  #tabbar {
+    background: #1c1c1e;
+    border-top-color: #2c2c2e;
+  }
+}
+.exScr {
+  aspect-ratio: 390/844;
+  border-radius: 24px;
+  box-shadow:
+    0 0 0 4px #1c1c1e,
+    0 0 0 5px #48484a,
+    0 14px 26px -12px rgba(0, 0, 0, 0.45);
+}
+.exPh .exShare {
+  margin-top: 64px;
+}
+.opts {
+  padding: 14px 16px 18px;
+  gap: 12px;
+}
+.opt,
+.opt.on {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.opt li svg,
+.opt.on li svg {
+  color: #8e8e93;
+}
+.opt li span small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.opt li {
+  align-items: flex-start;
+}
+.opt li svg {
+  flex: none;
+  margin-top: 3px;
+}
+@media (prefers-color-scheme: dark) {
+}
+#settings .g-title,
+#prefs .g-title {
+  margin-bottom: 8px;
+}
+.exPh.exDark {
+  background: #1d1814;
+  color: #fff;
+}
+.exPh.exDark .exBat {
+  background: #fff;
+}
+.exWall {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 70% at 30% 30%, #6b5641 0, #2b231c 55%, #14110e 100%);
+}
+.exGrid {
+  position: absolute;
+  top: 120px;
+  left: 28px;
+  right: 28px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 34px 26px;
+}
+.exGrid i,
+.exDock i {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  opacity: 0.9;
+}
+.exGlow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 6px rgba(255, 120, 90, 0),
+    inset 0 0 40px 10px rgba(255, 90, 140, 0.55),
+    inset 0 0 90px 20px rgba(90, 140, 255, 0.45);
+  animation: exGlow 2.4s ease-in-out infinite;
+}
+@keyframes exGlow {
+  50% {
+    opacity: 0.6;
+  }
+}
+.exPanel {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 66px;
+  height: 250px;
+  border-radius: 44px;
+  background: rgba(236, 236, 240, 0.96);
+  color: #111;
+  padding: 28px 28px 0;
+  box-sizing: border-box;
+  font-size: 22px;
+}
+.exPh2 {
+  color: #8e8e93;
+}
+.exStop {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #b8b8bd;
+  display: grid;
+  place-items: center;
+}
+.exStop i {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: #e5533d;
+}
+.exPanel .exStop {
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exAlert {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 66px;
+  border-radius: 44px;
+  background: rgba(232, 230, 226, 0.97);
+  color: #111;
+  padding: 26px 16px 16px;
+  text-align: center;
+  font-size: 21px;
+  line-height: 1.25;
+}
+.exAlert > b {
+  font-weight: 500;
+  display: block;
+  padding: 0 6px 18px;
+}
+.exAlert.stack > b {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  margin-bottom: 14px;
+}
+.exItems {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 16px;
+  text-align: left;
+  padding: 0 6px 16px;
+}
+.exPills {
+  display: grid;
+  gap: 12px;
+}
+.exPills.two {
+  grid-template-columns: 1fr 1fr;
+}
+.exPills span {
+  height: 56px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  font-weight: 500;
+  background: #2f7cf6;
+  color: #fff;
+}
+.exPills .g {
+  background: rgba(120, 120, 128, 0.22);
+  color: #111;
+}
+.exPills .hl,
+.exRvBtns .hl {
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exRvBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 16px;
+  font-size: 17px;
+}
+.exRvBar span:first-child {
+  display: flex;
+  align-items: center;
+  color: #c0392b;
+}
+.exDH {
+  font-size: 30px;
+  font-weight: 800;
+  padding: 10px 20px 8px;
+}
+.exDS {
+  font-size: 13px;
+  color: #8e8e93;
+  letter-spacing: 0.3px;
+  padding: 12px 26px 6px;
+}
+.exDG {
+  margin: 0 14px;
+  background: #f2f2f7;
+  border-radius: 14px;
+}
+.exDr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 17px;
+  border-bottom: 1px solid #e5e5ea;
+}
+.exDr:last-child {
+  border-bottom: 0;
+}
+.exDr span {
+  flex: 1;
+}
+.exDr i {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.exDr i.o {
+  background: #e5533d;
+}
+.exDr i.s {
+  background: #8e8e93;
+}
+@keyframes exDrop {
+  10% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(64px);
+    opacity: 0;
+  }
+}
+.gRun {
+  margin: 6px 0 16px;
+}
+.gStage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+}
+.gPhone {
+  position: relative;
+  width: 150px;
+  flex: none;
+}
+.gPhone .exScr {
+  width: 150px;
+  --k: 0.3846;
+  position: relative;
+}
+.gRun .exPh {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.gRun .exPh.on {
+  opacity: 1;
+}
+.gb {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2a2a2c, #4a4a4e);
+  z-index: -1;
+}
+.gb.a {
+  left: -6px;
+  top: 56px;
+  height: 14px;
+}
+.gb.v1 {
+  left: -6px;
+  top: 82px;
+  height: 26px;
+}
+.gb.v2 {
+  left: -6px;
+  top: 114px;
+  height: 26px;
+}
+.gb.p {
+  right: -6px;
+  top: 92px;
+  height: 40px;
+}
+.gLanes {
+  flex: none;
+  opacity: 0.25;
+  transition: opacity 0.4s;
+}
+.gRun.send .gLanes {
+  opacity: 1;
+}
+.gLane {
+  fill: none;
+  stroke: #f2a693;
+  stroke-width: 1.3;
+  stroke-dasharray: 3 4;
+}
+.gPk {
+  fill: #e5533d;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.gRun.send .gPk {
+  opacity: 1;
+}
+.gBadge {
+  flex: none;
+  width: 80px;
+  margin-top: 47px;
+  text-align: center;
+  font-size: 13px;
+}
+.gBadge span {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 6px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #2c2c2e, #0b0b0c);
+  box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.5);
+  transition: transform 0.4s;
+}
+.gRun.send .gBadge span {
+  animation: gPulse 1.2s ease-in-out infinite;
+}
+@keyframes gPulse {
+  50% {
+    transform: scale(1.07);
+  }
+}
+.gBadge b {
+  display: block;
+}
+.gBadge small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.gRun .exCap {
+  min-height: 40px;
+}
+.exDS.gap {
+  padding-top: 30px;
+}
+.hGrid {
+  position: absolute;
+  top: 96px;
+  left: 22px;
+  right: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px 18px;
+}
+.hA {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.hA i {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 15px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.hA b {
+  font-weight: 500;
+  font-size: 12.5px;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.hDock {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 20px;
+  padding: 14px 16px;
+  border-radius: 38px;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  justify-items: center;
+}
+.g-scrim {
+  padding: 0 8px 8px;
+}
+.g-sheet {
+  border-radius: 36px 36px 54px 54px;
+  padding: 22px 18px 28px;
+}
+.gRun .exPh {
+  opacity: 1;
+  transition: none;
+}
+.gSeg {
+  display: flex;
+  width: 220px;
+}
+.gSeg i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: #e3e3e6;
+  overflow: hidden;
+  cursor: pointer;
+}
+.gSeg b {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+.gSeg i.done b {
+  width: 100%;
+}
+.gSeg i.cur b {
+  animation: gFill var(--t, 3s) linear forwards;
+}
+.gSeg i.cur.hold b {
+  animation: none;
+  width: 100%;
+}
+@keyframes gFill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.gO {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(-14px) scale(0.94);
+  transform-origin: 50% 12%;
+  transition:
+    opacity 0.3s ease,
+    transform 0.5s cubic-bezier(0.2, 1.25, 0.35, 1);
+  pointer-events: none;
+}
+.gO.on {
+  opacity: 1;
+  transform: none;
+}
+.gO[data-k="0"] {
+  transform: none;
+}
+.gApp {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 0.55s cubic-bezier(0.2, 0.9, 0.2, 1),
+    opacity 0.3s;
+  z-index: 2;
+}
+.gApp.up {
+  transform: translateY(105%);
+}
+.gApp.push {
+  transform: translateX(105%);
+  z-index: 3;
+}
+.gApp.on {
+  transform: none;
+}
+.gApp.under {
+  transform: translateX(-25%);
+  opacity: 0.6;
+}
+.gPress {
+  transform: scale(0.94) !important;
+  filter: brightness(0.82);
+  transition:
+    transform 0.12s,
+    filter 0.12s;
+}
+.gTap {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.gTap.go {
+  animation: gTap 0.55s ease-out;
+}
+@keyframes gTap {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+.gApp .exPh {
+  background: #fff;
+}
+.gSeg {
+  gap: 4px;
+  margin: 18px auto 16px;
+}
+.g-clip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 16px 12px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 12px;
+  background: var(--tint, #fff1ed);
+  animation: clipIn 0.45s cubic-bezier(0.2, 1.2, 0.35, 1);
+}
+.g-clipIc {
+  color: var(--accent);
+  display: grid;
+}
+.g-clipT {
+  flex: 1;
+  min-width: 0;
+}
+.g-clipT b {
+  display: block;
+  font-size: 15px;
+}
+.g-clipT small {
+  color: var(--muted);
+  font-size: 13px;
+}
+#clipX {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  width: 28px;
+  height: 34px;
+  padding: 0;
+}
+@keyframes clipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+#pickNo,
+#sheetNo {
+  display: none;
+}
+.optLink {
+  display: block;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gRun {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.gRun .exCap {
+  margin-top: 22px;
+}
+.exSiriB {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 62px;
+  height: 74px;
+  border-radius: 37px;
+  background: rgba(245, 245, 247, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 24px;
+  color: #111;
+  font-size: 20px;
+  font-weight: 500;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+.exOrb {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #ff5f6d, #ffc371, #47e5bc, #5b8def, #c471ed, #ff5f6d);
+  filter: blur(0.5px);
+  animation: exSpin 3s linear infinite;
+  box-shadow: inset 0 0 0 6px rgba(255, 255, 255, 0.45);
+}
+@keyframes exSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lTot {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  font-size: 13px;
+  color: #8e8e93;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid #eee;
+}
+.lTot b {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  color: #111;
+  margin-top: 2px;
+}
+.lTot b.i {
+  color: #3478f6;
+}
+.lTot b.e {
+  color: #e5533d;
+}
+.lDay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #eee;
+  background: #fafafa;
+}
+.lDay b {
+  font-size: 22px;
+}
+.lDay i {
+  font-style: normal;
+  font-size: 11px;
+  background: #e5533d;
+  color: #fff;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.lDay span {
+  font-size: 12px;
+  color: #8e8e93;
+  flex: 1;
+}
+.lDay em {
+  font-style: normal;
+  color: #e5533d;
+  font-size: 15px;
+}
+.lRow {
+  display: grid;
+  grid-template-columns: 88px 1fr auto;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 15px;
+}
+.lC {
+  color: #8e8e93;
+  font-size: 13px;
+}
+.lC small,
+.lT small {
+  display: block;
+  font-size: 12px;
+  color: #8e8e93;
+}
+.lT b {
+  font-weight: 500;
+}
+.lRow em {
+  font-style: normal;
+  color: #e5533d;
+}
+.lAct {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 14px;
+  font-size: 15px;
+}
+.lAct span {
+  color: #111;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.lShare {
+  margin: 6px 14px;
+  height: 48px;
+  border-radius: 6px;
+  background: #ed5039;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 16px;
+}
+#clipBar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 74px));
+  margin: 0;
+  z-index: 40;
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  animation: clipUp 0.5s cubic-bezier(0.2, 1.2, 0.35, 1);
+}
+@keyframes clipUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+body:not(:has(#settings:not([hidden]))) #clipBar {
+  display: none;
+}
+.g-clipGo {
+  color: var(--accent);
+  font-size: 24px;
+  line-height: 1;
+  padding: 0 4px;
+}
+html::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.38s ease;
+  z-index: 100;
+}
+html::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: max(150px, calc(env(safe-area-inset-top) + 64px));
+  background:
+    linear-gradient(#c7c7cc, #c7c7cc) 50% 8px/38px 5px no-repeat,
+    var(--bg);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 30px -12px rgba(0, 0, 0, 0.35);
+  transform: translateY(105vh);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 101;
+  pointer-events: none;
+}
+html.toSheet::before {
+  transform: none;
+}
+html.toSheet::after {
+  opacity: 1;
+}
+html.noAnim::after,
+html.noAnim::before {
+  transition: none;
+}
+.gRk {
+  fill: #34c759;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.gRun.back .gRk {
+  opacity: 1;
+}
+.gRun.back .gLanes {
+  opacity: 1;
+}
+.gRun.back .gBadge span {
+  animation: gPulse 1.2s ease-in-out infinite;
+}
+.gNav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 22px 4px 0;
+}
+.gNav .exCap {
+  flex: 1;
+  margin: 0 4px;
+  min-height: 40px;
+  align-items: center;
+}
+.gPrev,
+.gNext {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  min-width: 40px;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition:
+    opacity 0.2s,
+    transform 0.12s;
+}
+.gPrev:active,
+.gNext:active {
+  transform: scale(0.9);
+}
+.gPrev:disabled {
+  opacity: 0.3;
+}
+.gRun.manual .gNext {
+  border-color: var(--line);
+}
+.gRun:not(.manual) .gNext {
+  animation: gNudge 2.4s ease-in-out infinite;
+}
+@keyframes gNudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateX(3px);
+  }
+  90% {
+    transform: translateX(0);
+  }
+}
+#settings .g-two {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+#settings .g-two > .g-step {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  max-height: 64px;
+}
+.st-card {
+  background: var(--bg);
+}
+.st-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+}
+.st-row b {
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
+@keyframes rowFlash {
+  0%,
+  55% {
+    background: var(--tint);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.flash {
+  animation: rowFlash 2.8s ease-out;
+}
+.g-box {
+  max-height: 392px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--line);
+}
+.g-searchrow {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.g-sbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--strip);
+  color: var(--muted);
+  border: 1px solid transparent;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.g-sbox:focus-within {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.g-sbox .g-search {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: var(--ink);
+  min-width: 0;
+  outline: none;
+}
+.g-sbox .g-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+#examples {
+  min-height: 150px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--strip);
+  color: var(--ink);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+#examples:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+#examples::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.exWrap {
+  position: relative;
+}
+.exWrap::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 34px;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(rgba(247, 247, 249, 0), var(--strip));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.exWrap.more::after {
+  opacity: 1;
+}
+.exWrap:focus-within::after {
+  background: linear-gradient(rgba(255, 255, 255, 0), var(--bg));
+}
+@media (prefers-color-scheme: dark) {
+  .exWrap::after {
+    background: linear-gradient(rgba(27, 27, 29, 0), var(--strip));
+  }
+  .exWrap:focus-within::after {
+    background: linear-gradient(rgba(17, 17, 17, 0), var(--bg));
+  }
+}
+#examples {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  max-height: 220px;
+}
+#learned.oneOpen .g-fold:not([open]) {
+  opacity: 0.45;
+}
+#learned .g-fold[open] > summary .g-txt {
+  color: var(--accent);
+  font-weight: 600;
+}
+#learned .g-fold[open] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+#learned {
+  scroll-margin-top: 0;
+}
+#learned .g-fold {
+  transition: opacity 0.25s;
+  scroll-margin-top: max(60px, env(safe-area-inset-top));
+}
+@media (prefers-color-scheme: dark) {
+  .cl-search {
+    background: #2c2c2e;
+  }
+  .cl-head {
+    background: #1c1c1e;
+    border-color: #38383a;
+  }
+  .cl-row {
+    border-color: #38383a;
+  }
+}
+.mmrow {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: default;
+}
+.mmrow > :not(.confirm) {
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1),
+    margin 0.3s cubic-bezier(0.2, 0.9, 0.2, 1),
+    opacity 0.3s;
+}
+.mmrow.armed > :not(.confirm) {
+  transform: translateX(-80px);
+}
+.mmrow .confirm {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 80px;
+  border-radius: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 400;
+  background: #ff3b30;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.mmrow.armed .confirm {
+  transform: none;
+}
+.mmrow .minus svg {
+  transition: transform 0.3s;
+}
+.mmrow.armed .minus svg {
+  transform: rotate(-90deg);
+}
+.mmrow.gone {
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  opacity: 0;
+  transform: translateX(-30px);
+}
+.renForm {
+  padding: 18px 18px 0;
+}
+.renRow {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  min-height: 58px;
+}
+.renRow[hidden] {
+  display: none;
+}
+.renLab {
+  color: var(--muted);
+  font-size: 16px;
+}
+.renVal,
+.renRow input {
+  font: inherit;
+  font-size: 18px;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  height: 56px;
+  line-height: 56px;
+  padding: 0 4px;
+  background: transparent;
+  outline: none;
+  border-radius: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.renVal {
+  color: var(--muted);
+}
+.renRow input:focus {
+  border-bottom-color: var(--accent);
+}
+.renSave {
+  display: block;
+  width: 100%;
+  margin-top: 30px;
+  height: 50px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 17px;
+  border: 0;
+}
+#renPage {
+  background: var(--strip);
+  min-height: 100vh;
+}
+#renPage header {
+  background: var(--bg);
+}
+#renPage .renForm {
+  background: var(--bg);
+  padding: 8px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+#renPage .renSave {
+  width: calc(100% - 36px);
+  margin: 16px 18px 0;
+}
+#renPage .renVal {
+  color: var(--ink);
+}
+#renDel {
+  color: var(--ink);
+}
+.mmhead {
+  background: var(--strip);
+  color: var(--muted);
+  font-size: 15px;
+  padding: 18px 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.renSel {
+  position: relative;
+  display: block;
+}
+.renSel select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 56px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0 28px 0 4px;
+  outline: none;
+}
+.renSel::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.renSel select:focus {
+  border-bottom-color: var(--accent);
+}
+.renRow input::placeholder {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.cl-top {
+  top: var(--clTop, 0px);
+  z-index: 3;
+  background: var(--bg, #fff);
+}
+.cl-head {
+  position: sticky;
+  z-index: 2;
+}
+#curPage {
+  --clTop: 48px;
+}
+#curPage > header {
+  top: 0;
+  z-index: 4;
+  background: var(--bg);
+}
+.cl-top {
+  position: static;
+  padding: 8px 0 10px;
+  flex: 0 0 auto;
+}
+.cl-head {
+  top: -1px;
+}
+#curPage:not([hidden]) {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: max(60px, env(safe-area-inset-top));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+#curPage > header {
+  position: static;
+  flex: 0 0 auto;
+}
+#curBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.g-two2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.g-card .g-btn.g-main.g-alt {
+  background: transparent;
+  color: var(--accent);
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #upright {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: var(--bg, #fff);
+    color: var(--ink, #111);
+    font:
+      17px -apple-system,
+      BlinkMacSystemFont,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    text-align: center;
+  }
+  #upright small {
+    color: var(--muted, #888);
+    font-size: 14px;
+  }
+  #upright svg {
+    color: var(--accent, #ff573d);
+    animation: uprightTurn 1.8s ease-in-out infinite;
+  }
+  html,
+  body {
+    overflow: hidden !important;
+  }
+}
+@keyframes uprightTurn {
+  0%,
+  30% {
+    transform: rotate(-90deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+}
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><section id="check" class="g" hidden><div class="g-wrap"><h1 class="g-title">Check your setup</h1><div class="g-note">Found in your Money Manager backup. Nothing left your phone.</div><div id="checkDiff"></div><div id="checkBody"></div><button class="g-btn wide" id="looksRight">Looks right</button></div></section><section id="settings" class="g" hidden><div class="g-wrap"><h1 class="g-title">Pocket Log</h1><div class="g-stack"><div class="g-card"><div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent. For receipts and screenshots, add the photo shortcut.</small></div></div><div class="g-two2"><button class="g-btn fill g-main" id="getShortcut">Voice shortcut</button><button class="g-btn g-main g-alt" id="getPhotoShortcut">Photo shortcut</button></div><button class="g-link" id="openAbout">Guide ›</button></div><div class="g-orline"><span>or</span></div><div class="g-card"><div class="g-cardHead"><span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span><div class="g-txt"><b>Use your own AI</b><small class="g-ital">ChatGPT, Claude, Gemini, Muse…</small></div></div><div class="g-two"><button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button><button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply from your AI</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button></div></div></div><div id="draftsBox"></div></div></section><section id="prefs" class="g" hidden><div class="g-wrap"><h1 class="g-title">Settings</h1><div class="g-list g-first"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div><button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button><button class="g-row" id="openStats"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><div class="g-txt">Stats<small id="statsSummary"></small></div><span class="g-chev"></span></button><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div><button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and drafts</small></div></button></div></div></section><section id="fresh" class="g" hidden><div class="g-wrap"><h1 class="g-title">Set up Pocket Log</h1><div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.<div class="ex" data-ex="0"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button></div></div></section><section id="about" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Guide</h1><span></span></header><div class="g-wrap"><div class="gRun"><div class="gSeg"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div><div class="gStage"><div class="gPhone"><i class="gb a"></i><i class="gb v1"></i><i class="gb v2"></i><i class="gb p"></i><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO" data-k="0" data-tap=""><div class="exGlow"></div><div class="exSiriB"><span>Hey Siri, Pocket Log</span><i class="exOrb"></i></div></div><div class="gO" data-k="1" data-tap=".hl"><div class="exAlert"><b>Allow “Pocket Log” to access Speech Recognition?</b><div class="exPills two"><span class="g">Don’t Allow</span><span class="bl hl">Allow</span></div></div></div><div class="gO" data-k="2" data-tap=""><div class="exPanel"><span class="exPh2">Now listening…</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="3" data-tap=".exStop"><div class="exPanel"><span class="exWords">£12 at Tesco on Amex</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="4" data-tap=".hl"><div class="exAlert stack"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><div class="exItems"><span>£12 at Tesco on Amex</span><span>Extract all money transactions…</span></div><div class="exPills"><span class="g">Don’t Allow</span><span class="bl">Allow Once</span><span class="bl hl">Always Allow</span></div></div></div></div><div class="gApp up" data-k="5"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exDH">Pocket Log</div><div class="exDS">SENT TO CHATGPT</div><div class="exDG"><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></i><span>What you said</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></i><span>Account names</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></i><span>Matching rules</span></div></div><div class="exDS gap">STAYS ON THIS IPHONE</div><div class="exDG"><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></i><span>Your backup</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></i><span>Past spending</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></div></div></div><div class="gApp push" data-k="6" data-tap=".hl"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exRvBar"><span>‹ Home</span><b>Transactions</b><span></span></div><div class="lTot"><span>Income<b class="i">£0.00</b></span><span>Exp.<b class="e">£15.40</b></span><span>Total<b>-£15.40</b></span></div><div class="lDay"><b>21</b><i>Mon</i><span>Dec 2026</span><em>£15.40</em></div><div class="lRow"><div class="lC">Groceries<small></small></div><div class="lT"><b>Groceries @ Tesco</b><small>Amex</small></div><em>£12.00</em></div><div class="lRow"><div class="lC">Food<small>Coffee</small></div><div class="lT"><b>Coffee @ Pret</b><small>Amex</small></div><em>£3.40</em></div><div class="lAct"><span class="hl">Approve all pending</span></div><div class="lShare">Share to Money Manager</div></div></div><span class="gTap"></span></div></div><svg class="gLanes" width="100" height="325" viewBox="0 0 100 325"><path id="gl0" d="M0 66 C45 66 55 84 100 87" class="gLane"/><path id="gl1" d="M0 87 C45 87 55 87 100 87" class="gLane"/><path id="gl2" d="M0 108 C45 108 55 90 100 87" class="gLane"/><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.0s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.6s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.2s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.8s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.4s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.4s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.0s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.6s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl2"/></animateMotion></circle></svg><div class="gBadge"><span><svg width="30" height="30" viewBox="-16 -16 32 32"><path fill="#fff" d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></svg></span><b>ChatGPT</b><small>via Apple</small></div></div><div class="gNav"><button class="gPrev" aria-label="Previous step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><p class="exCap"></p><button class="gNext" aria-label="Next step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div><template data-k="0"><span class="exN">1</span><span class="exC">Say <b>“Hey Siri, Pocket Log”</b></span></template><template data-k="1"><span class="exN">2</span><span class="exC">First time only: tap <b>Allow</b></span></template><template data-k="2"><span class="exN">3</span><span class="exC">Pocket Log starts listening</span></template><template data-k="3"><span class="exN">4</span><span class="exC">Say what you spent, then tap <b>stop</b></span></template><template data-k="4"><span class="exN">5</span><span class="exC">Then <b>Always Allow</b> on each pop-up</span></template><template data-k="5"><span class="exN">6</span><span class="exC">Only these <b>three things</b> go to ChatGPT</span></template><template data-k="6"><span class="exN">7</span><span class="exC">ChatGPT sends your <b>transactions</b> back</span></template><template data-k="7"><span class="exN">8</span><span class="exC"><b>Approve</b> your transactions and follow the on-screen guide</span></template></div><div class="g-label">Your ChatGPT limits</div><div class="opts"><div class="opt"><div class="optH"><div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free, with Apple's basic daily limit</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div><div class="opt"><div class="optH"><div><b>With your ChatGPT account</b><small>If you already use ChatGPT, you can sign in.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your ChatGPT plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul><button class="optLink" id="openIosSettings">Settings → Siri → ChatGPT</button></div></div></div></section><section id="stats" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header><div class="g-wrap" id="statsBody"></div></section><section id="draftsPage" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Drafts</h1><span></span></header><div class="g-wrap"><div class="g-label" id="draftsTitle"></div><div class="g-list" id="draftsList"></div><p class="g-hint quiet" style="margin:12px 16px 24px">Drafts are reviews you haven't finished. Tap one to carry on.</p></div></section><section id="learned" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header><div class="g-wrap"><p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><div class="exWrap" id="exWrap"><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea></div><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details><button class="g-btn wide danger" id="resetLearning">Reset everything learned</button></div></section><section id="curPage" hidden><header><button class="back" id="curBack">‹ Back</button><h1>Currency Setting</h1><span></span></header><div id="curBody"></div></section><section id="editor" hidden><header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header><div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div><div class="gap"></div><button class="item" id="baseBtn" style="width:100%;text-align:left"><div>Base currency</div><span class="right" id="baseInput"></span></button><button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button><button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button><button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button><p class="hint">Changes save straight away. Anything marked “added by you” isn't in your Money Manager backup yet.</p></section><section id="list" hidden><header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><span class="hbtns"><button class="plus" id="listAdd" aria-label="Add">＋</button></span></header><div class="gap"></div><div id="listBody"></div></section><section id="renPage" hidden><header><button class="back" id="renBack">‹</button><h1 id="renTitle">Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header><div class="renForm"><div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div><label class="renRow" id="renGroupRow"><span class="renLab">Group</span><span class="renSel"><select id="renGroup"></select></span></label><label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off" autocapitalize="words"></label></div><button class="renSave" id="renSave">Save</button></section><section id="item" hidden><header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header><div class="gap"></div><div id="subBody"></div></section><div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div><div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd"><div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div><ul id="updList"></ul><p class="updKeep">Your settings, rules and drafts are kept.</p><button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button></div></div><nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav><div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span><b>Choose your Money Manager backup</b><div class="ex" data-ex="1"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p><button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button></div></div><div id="clipBar" class="g-clip" hidden><span class="g-clipIc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></svg></span><div class="g-clipT"><b>Review from clipboard</b><small id="clipN"></small></div><span class="g-clipGo">›</span><button id="clipX" aria-label="Dismiss">✕</button></div><div id="toast" hidden></div></body></html>`
 
-<section id="check" class="g" hidden>
-  <div class="g-wrap">
-    <h1 class="g-title">Check your setup</h1>
-    <div class="g-note">Found in your Money Manager backup. Nothing left your phone.</div>
-    <div id="checkDiff"></div>
-    <div id="checkBody"></div>
-    <button class="g-btn wide" id="looksRight">Looks right</button>
-  </div>
-</section>
-
-<section id="settings" class="g" hidden>
-  <div class="g-wrap">
-    <h1 class="g-title">Pocket Log</h1>
-    <div class="g-stack">
-      <div class="g-card">
-        <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent. For receipts and screenshots, add the photo shortcut.</small></div></div>
-        <div class="g-two2"><button class="g-btn fill g-main" id="getShortcut">Voice shortcut</button><button class="g-btn g-main g-alt" id="getPhotoShortcut">Photo shortcut</button></div><button class="g-link" id="openAbout">Guide ›</button>
-      </div>
-      <div class="g-orline"><span>or</span></div>
-      <div class="g-card">
-        <div class="g-cardHead"><span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span><div class="g-txt"><b>Use your own AI</b><small class="g-ital">ChatGPT, Claude, Gemini, Muse…</small></div></div>
-        <div class="g-two"><button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button><button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply from your AI</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button></div>
-      </div>
-    </div>
-    <div id="draftsBox"></div>
-  </div>
-</section>
-<section id="prefs" class="g" hidden>
-  <div class="g-wrap">
-    <h1 class="g-title">Settings</h1>
-    <div class="g-list g-first">
-      <div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div>
-      <button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button>
-      <button class="g-row" id="openStats"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><div class="g-txt">Stats<small id="statsSummary"></small></div><span class="g-chev"></span></button>
-      <div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div>
-      <button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and drafts</small></div></button>
-    </div>
-  </div>
-</section>
-
-<section id="fresh" class="g" hidden>
-  <div class="g-wrap">
-    <h1 class="g-title">Set up Pocket Log</h1>
-    <div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.
-      <div class="ex" data-ex="0"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      <button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button>
-    </div>
-  </div>
-</section>
-
-<section id="about" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Guide</h1><span></span></header>
-  <div class="g-wrap">
-    <div class="gRun"><div class="gSeg"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div><div class="gStage"><div class="gPhone"><i class="gb a"></i><i class="gb v1"></i><i class="gb v2"></i><i class="gb p"></i><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO" data-k="0" data-tap=""><div class="exGlow"></div><div class="exSiriB"><span>Hey Siri, Pocket Log</span><i class="exOrb"></i></div></div><div class="gO" data-k="1" data-tap=".hl"><div class="exAlert"><b>Allow “Pocket Log” to access Speech Recognition?</b><div class="exPills two"><span class="g">Don’t Allow</span><span class="bl hl">Allow</span></div></div></div><div class="gO" data-k="2" data-tap=""><div class="exPanel"><span class="exPh2">Now listening…</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="3" data-tap=".exStop"><div class="exPanel"><span class="exWords">£12 at Tesco on Amex</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="4" data-tap=".hl"><div class="exAlert stack"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><div class="exItems"><span>£12 at Tesco on Amex</span><span>Extract all money transactions…</span></div><div class="exPills"><span class="g">Don’t Allow</span><span class="bl">Allow Once</span><span class="bl hl">Always Allow</span></div></div></div></div><div class="gApp up" data-k="5"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exDH">Pocket Log</div><div class="exDS">SENT TO CHATGPT</div><div class="exDG"><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></i><span>What you said</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></i><span>Account names</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></i><span>Matching rules</span></div></div><div class="exDS gap">STAYS ON THIS IPHONE</div><div class="exDG"><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></i><span>Your backup</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></i><span>Past spending</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></div></div></div><div class="gApp push" data-k="6" data-tap=".hl"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exRvBar"><span>‹ Home</span><b>Transactions</b><span></span></div><div class="lTot"><span>Income<b class="i">£0.00</b></span><span>Exp.<b class="e">£15.40</b></span><span>Total<b>-£15.40</b></span></div><div class="lDay"><b>21</b><i>Mon</i><span>Dec 2026</span><em>£15.40</em></div><div class="lRow"><div class="lC">Groceries<small></small></div><div class="lT"><b>Groceries @ Tesco</b><small>Amex</small></div><em>£12.00</em></div><div class="lRow"><div class="lC">Food<small>Coffee</small></div><div class="lT"><b>Coffee @ Pret</b><small>Amex</small></div><em>£3.40</em></div><div class="lAct"><span class="hl">Approve all pending</span></div><div class="lShare">Share to Money Manager</div></div></div><span class="gTap"></span></div></div><svg class="gLanes" width="100" height="325" viewBox="0 0 100 325"><path id="gl0" d="M0 66 C45 66 55 84 100 87" class="gLane"/><path id="gl1" d="M0 87 C45 87 55 87 100 87" class="gLane"/><path id="gl2" d="M0 108 C45 108 55 90 100 87" class="gLane"/><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.0s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.6s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.2s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.8s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.4s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.4s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.0s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.6s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl2"/></animateMotion></circle></svg><div class="gBadge"><span><svg width="30" height="30" viewBox="-16 -16 32 32"><path fill="#fff" d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></svg></span><b>ChatGPT</b><small>via Apple</small></div></div><div class="gNav"><button class="gPrev" aria-label="Previous step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><p class="exCap"></p><button class="gNext" aria-label="Next step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div><template data-k="0"><span class="exN">1</span><span class="exC">Say <b>“Hey Siri, Pocket Log”</b></span></template><template data-k="1"><span class="exN">2</span><span class="exC">First time only: tap <b>Allow</b></span></template><template data-k="2"><span class="exN">3</span><span class="exC">Pocket Log starts listening</span></template><template data-k="3"><span class="exN">4</span><span class="exC">Say what you spent, then tap <b>stop</b></span></template><template data-k="4"><span class="exN">5</span><span class="exC">Then <b>Always Allow</b> on each pop-up</span></template><template data-k="5"><span class="exN">6</span><span class="exC">Only these <b>three things</b> go to ChatGPT</span></template><template data-k="6"><span class="exN">7</span><span class="exC">ChatGPT sends your <b>transactions</b> back</span></template><template data-k="7"><span class="exN">8</span><span class="exC"><b>Approve</b> your transactions and follow the on-screen guide</span></template></div>
-    
-    <div class="g-label">Your ChatGPT limits</div>
-    <div class="opts">
-      <div class="opt"><div class="optH"><div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div></div>
-        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free, with Apple's basic daily limit</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div>
-      <div class="opt"><div class="optH"><div><b>With your ChatGPT account</b><small>If you already use ChatGPT, you can sign in.</small></div></div>
-        <ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your ChatGPT plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul>
-        <button class="optLink" id="openIosSettings">Settings → Siri → ChatGPT</button></div>
-    </div>
-  </div>
-</section>
-
-
-<section id="stats" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header>
-  <div class="g-wrap" id="statsBody"></div>
-</section>
-<section id="draftsPage" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Drafts</h1><span></span></header>
-  <div class="g-wrap">
-    <div class="g-label" id="draftsTitle"></div>
-    <div class="g-list" id="draftsList"></div>
-    <p class="g-hint quiet" style="margin:12px 16px 24px">Drafts are reviews you haven't finished. Tap one to carry on.</p>
-  </div>
-</section>
-<section id="learned" class="g" hidden>
-  <header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header>
-  <div class="g-wrap">
-    <p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><div class="exWrap" id="exWrap"><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea></div><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details>
-    <details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details>
-    <button class="g-btn wide danger" id="resetLearning">Reset everything learned</button>
-  </div>
-</section>
-
-<section id="curPage" hidden>
-  <header><button class="back" id="curBack">‹ Back</button><h1>Currency Setting</h1><span></span></header>
-  <div id="curBody"></div>
-</section>
-<section id="editor" hidden>
-  <header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header>
-  <div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div>
-  <div class="gap"></div>
-  <button class="item" id="baseBtn" style="width:100%;text-align:left"><div>Base currency</div><span class="right" id="baseInput"></span></button>
-  <button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button>
-  <button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button>
-  <button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button>
-  <p class="hint">Changes save straight away. Anything marked “added by you” isn't in your Money Manager backup yet.</p>
-</section>
-
-<section id="list" hidden>
-  <header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><span class="hbtns"><button class="hpencil" id="listPencil" aria-label="Edit list" hidden></button><button class="plus" id="listAdd" aria-label="Add">＋</button></span></header>
-  <div class="addbox" id="addBox" hidden><input id="addInput"><button id="addOk">Add</button><button id="addCancel" class="muted">Cancel</button></div>
-  <div class="gap"></div>
-  <div id="listBody"></div>
-</section>
-
-<section id="renPage" hidden>
-  <header><button class="back" id="renBack">‹</button><h1 id="renTitle">Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header>
-  <div class="renForm">
-    <div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div>
-    <label class="renRow" id="renGroupRow"><span class="renLab">Group</span><span class="renSel"><select id="renGroup"></select></span></label>
-    <label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off" autocapitalize="words"></label>
-    </div>
-  <button class="renSave" id="renSave">Save</button>
-</section>
-<section id="item" hidden>
-  <header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header>
-  <div class="addbox" id="renameBox" hidden><input id="itemName"><button id="renameOk">Save</button><button id="renameCancel" class="muted">Cancel</button></div>
-  <div class="gap"></div>
-  <div class="addbox" id="subAddBox" hidden><input id="subAddInput" placeholder="New subcategory"><button id="subAddOk">Add</button><button id="subAddCancel" class="muted">Cancel</button></div>
-  <div id="subBody"></div>
-</section>
-
-<div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div>
-<div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd">
-  <div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div>
-  <ul id="updList"></ul>
-  <p class="updKeep">Your settings, rules and drafts are kept.</p>
-  <button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button>
-</div></div>
-<nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav>
-<div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick">
-  <span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span>
-  <b>Choose your Money Manager backup</b>
-  <div class="ex" data-ex="1"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-  <p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p>
-  <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button>
-</div></div>
-<div id="clipBar" class="g-clip" hidden><span class="g-clipIc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></svg></span><div class="g-clipT"><b>Review from clipboard</b><small id="clipN"></small></div><span class="g-clipGo">›</span><button id="clipX" aria-label="Dismiss">✕</button></div>
-<div id="toast" hidden></div>
-</body></html>`
-// ==SETTINGS END==
-
-// ==MAIN START==
+// Everything Pocket Core keeps on the phone: settings, learned rules, drafts and
+// usage counts, as JSON files in Scriptable's "Pocket Core" folder. Also the two
+// native pop-ups (ask, tell) the rest of the script uses.
 const fm = FileManager.local()
 const dir = fm.joinPath(fm.documentsDirectory(), "Pocket Core")
 const draftsDir = fm.joinPath(dir, "Drafts")
 for (const d of [dir, draftsDir]) if (!fm.fileExists(d)) fm.createDirectory(d, true)
 const P = n => fm.joinPath(dir, n)
-const readJSON = (n, fallback) => { try { return fm.fileExists(P(n)) ? JSON.parse(fm.readString(P(n))) : fallback } catch (e) { return fallback } }
+const readJSON = (n, fallback) => {
+  try {
+    return fm.fileExists(P(n)) ? JSON.parse(fm.readString(P(n))) : fallback
+  } catch (e) {
+    return fallback
+  }
+}
 // Usage counters for the Stats screen (on this phone only).
-function loadStats() { return Object.assign({ since: "", siri: 0, ai: 0, received: 0, files: 0, imported: 0, excluded: 0, kept: 0, corrected: 0, totals: {}, counted: [] }, readJSON("stats.json", {})) }
-function bumpStats(f) { try { const s = loadStats(); if (!s.since) s.since = new Date().toISOString().slice(0, 10); f(s); writeJSON("stats.json", s) } catch (e) { console.log("stats: " + e) } }
+function loadStats() {
+  return Object.assign(
+    {
+      since: "",
+      siri: 0,
+      ai: 0,
+      received: 0,
+      files: 0,
+      imported: 0,
+      excluded: 0,
+      kept: 0,
+      corrected: 0,
+      totals: {},
+      counted: []
+    },
+    readJSON("stats.json", {})
+  )
+}
+function bumpStats(f) {
+  try {
+    const s = loadStats()
+    if (!s.since) s.since = new Date().toISOString().slice(0, 10)
+    f(s)
+    writeJSON("stats.json", s)
+  } catch (e) {
+    console.log("stats: " + e)
+  }
+}
 function writeJSON(n, v) {
   const s = JSON.stringify(v)
   fm.writeString(P(n + ".tmp"), s)
@@ -2853,19 +8395,94 @@ function writeJSON(n, v) {
 }
 const loadSettings = () => readJSON("settings.json", null)
 // Clipboard batches already offered or reviewed, so the same AI reply is never offered twice.
-const clipFp = t => { const s = String(t).replace(/\s+/g, " ").trim(); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + "-" + s.length }
+const clipFp = t => {
+  const s = String(t).replace(/\s+/g, " ").trim()
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
+  return h.toString(36) + "-" + s.length
+}
 const seenClips = () => readJSON("clips.json", [])
-function markClip(t) { const a = seenClips(), f = clipFp(t); if (!a.includes(f)) { a.push(f); writeJSON("clips.json", a.slice(-100)) } }
-const loadLearning = () => { const L = readJSON("learning.json", null) || emptyLearning(); L.seen = L.seen || []; return L }
-const todayISO = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-") }
+function markClip(t) {
+  const a = seenClips(),
+    f = clipFp(t)
+  if (!a.includes(f)) {
+    a.push(f)
+    writeJSON("clips.json", a.slice(-100))
+  }
+}
+const loadLearning = () => {
+  const L = readJSON("learning.json", null) || emptyLearning()
+  L.seen = L.seen || []
+  return L
+}
+const todayISO = () => {
+  const d = new Date()
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")
+}
 
 async function ask(title, choices, msg = "") {
-  const a = new Alert(); a.title = title; a.message = msg
-  choices.forEach(x => a.addAction(x)); a.addCancelAction("Cancel")
+  const a = new Alert()
+  a.title = title
+  a.message = msg
+  choices.forEach(x => a.addAction(x))
+  a.addCancelAction("Cancel")
   return await a.presentSheet()
 }
-async function tell(title, msg) { const a = new Alert(); a.title = title; a.message = msg; a.addAction("OK"); await a.presentAlert() }
+async function tell(title, msg) {
+  const a = new Alert()
+  a.title = title
+  a.message = msg
+  a.addAction("OK")
+  await a.presentAlert()
+}
 
+// In-app updates: compare with docs/version.json on GitHub Pages and, when asked,
+// replace this script with the newer one. The old copy is kept as previous-version.js.
+let LATEST = null
+// Newest published version, or null when up to date / offline.
+async function latestUpdate() {
+  try {
+    const r = new Request(UPDATE_URL + "?t=" + Date.now())
+    r.timeoutInterval = 10
+    const v = await r.loadJSON()
+    LATEST = v
+    const newer = (a, b) => {
+      const x = a.split(".").map(Number),
+        y = b.split(".").map(Number)
+      for (let i = 0; i < 3; i++) {
+        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+      }
+      return false
+    }
+    return v && v.version && v.url && newer(v.version, VERSION) ? v : null
+  } catch (e) {
+    return undefined
+  }
+}
+async function installUpdate(v) {
+  const code = await new Request(v.url + "?t=" + Date.now()).loadString()
+  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START=="))
+    return { kind: "bad", title: "Update failed", sub: "The download looked wrong. Try again later." }
+  const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
+  if (got !== v.version)
+    return {
+      kind: "bad",
+      title: "Not ready yet",
+      sub: "The new version is still publishing. Try again in a few minutes."
+    }
+  const self = module.filename,
+    sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
+  fm.writeString(P("previous-version.js"), sfm.readString(self))
+  sfm.writeString(self, code)
+  return { title: "Updated to " + v.version, sub: "Close Pocket Core and open it again to use it." }
+}
+
+// ==MAIN START==
+// (Keep the line above. Installed copies of Pocket Core check that a downloaded
+// update contains it before installing, so removing it would block updates.)
+//
+// The script's entry point and screen flow: first-run setup, the Settings web view,
+// reviews (from Siri, the clipboard or a draft) and turning approvals into rules.
 // ---- Settings + learning from a backup ----
 function buildFromBackup(x, previous) {
   x.noteExamples = pickNoteExamples(x.history.map(h => h.note))
@@ -2873,13 +8490,26 @@ function buildFromBackup(x, previous) {
   const L = previous ? loadLearning() : emptyLearning()
   if (!previous) for (const h of x.history) learnOne(L, h)
   const rules = allRules(L).filter(r => r.strong).length
-  return { settings, learning: L, info: { used: x.used, learned: previous ? null : { entries: x.history.length, rules } } }
+  return {
+    settings,
+    learning: L,
+    info: { used: x.used, learned: previous ? null : { entries: x.history.length, rules } }
+  }
 }
 
 function learnedLists(L) {
   const all = allRules(L)
   return {
-    rules: all.filter(r => r.strong).map(r => ({ key: r.key, category: r.category, subcategory: r.subcategory, account: r.account, n: r.n, catCount: r.catCount })),
+    rules: all
+      .filter(r => r.strong)
+      .map(r => ({
+        key: r.key,
+        category: r.category,
+        subcategory: r.subcategory,
+        account: r.account,
+        n: r.n,
+        catCount: r.catCount
+      })),
     watching: all.filter(r => !r.strong && L.tallies[r.key].rev).map(r => ({ key: r.key, n: r.n, mixed: r.mixed }))
   }
 }
@@ -2891,54 +8521,120 @@ function snapHome() {
   d.classList.remove("toSheet", "noAnim", "lock")
   d.classList.add("pcSnap")
   d.querySelectorAll(".a-fade,.a-push,.a-pop").forEach(e => e.classList.remove("a-fade", "a-push", "a-pop"))
-  const st = document.createElement("style"); st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"; d.querySelector("head").appendChild(st)
+  const st = document.createElement("style")
+  st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}"
+  d.querySelector("head").appendChild(st)
   return "<!DOCTYPE html>" + d.outerHTML
 }
 // Replace the page inside the open sheet without a blank frame: write the new page and start it in one go.
-const SWAP_CLEAR = "(function(){var i=setTimeout(function(){},0);while(i>0){clearTimeout(i);clearInterval(i);i--}['pcHome','snapshot','requestExport','exportName','hideShareTip','req','pcSnap','reply'].forEach(function(k){try{delete window[k]}catch(e){window[k]=undefined}})})();"
-const swapScript = (html, start) => SWAP_CLEAR + "document.open();document.write(" + JSON.stringify(html) + ");document.close();" + start + ";true"
+const SWAP_CLEAR =
+  "(function(){var i=setTimeout(function(){},0);while(i>0){clearTimeout(i);clearInterval(i);i--}['pcHome','snapshot','requestExport','exportName','hideShareTip','req','pcSnap','reply'].forEach(function(k){try{delete window[k]}catch(e){window[k]=undefined}})})();"
+const swapScript = (html, start) =>
+  SWAP_CLEAR + "document.open();document.write(" + JSON.stringify(html) + ");document.close();" + start + ";true"
 // ---- Settings screen ----
 async function openSettings(pending) {
   let S = pending ? pending.settings : loadSettings()
   let L = pending ? pending.learning : loadLearning()
   const previous = pending ? loadSettings() : null
   const lists = learnedLists(L)
-  const state = { stats: loadStats(), drafts: pending ? [] : listDrafts(), settings: S, rules: lists.rules, watching: lists.watching, info: Object.assign({ version: VERSION }, pending ? pending.info : {}), check: pending ? S : null, diff: pending && previous ? diffSettings(previous, S) : null }
+  const state = {
+    stats: loadStats(),
+    drafts: pending ? [] : listDrafts(),
+    settings: S,
+    rules: lists.rules,
+    watching: lists.watching,
+    info: Object.assign({ version: VERSION }, pending ? pending.info : {}),
+    check: pending ? S : null,
+    diff: pending && previous ? diffSettings(previous, S) : null
+  }
   const web = new WebView()
   const boot = async (st, swap) => {
     const start = "(" + settingsUI.toString() + ")(" + JSON.stringify(st) + ")"
     if (swap) return web.evaluateJavaScript(swapScript(SETTINGS_HTML, start))
-    await web.loadHTML(SETTINGS_HTML); await web.evaluateJavaScript(start + ";true")
+    await web.loadHTML(SETTINGS_HTML)
+    await web.evaluateJavaScript(start + ";true")
   }
   await boot(state)
-  let done = false, waiting = pending
+  let done = false,
+    waiting = pending
   const shown = web.present(true)
-  const view = shown.then(() => { done = true })
+  const view = shown.then(() => {
+    done = true
+  })
   // Reviews open inside this same sheet; "‹ Home" brings you back here.
-  const savedDraft = t0 => { const d = listDrafts().find(d => { try { return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500 } catch (e) { return false } }); return d ? d.file : "" }
+  const savedDraft = t0 => {
+    const d = listDrafts().find(d => {
+      try {
+        return fm.modificationDate(fm.joinPath(draftsDir, d.file)).getTime() >= t0 - 1500
+      } catch (e) {
+        return false
+      }
+    })
+    return d ? d.file : ""
+  }
   async function inSheet(run, pre, reopen) {
     let snap = ""
-    try { snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()") } catch (e) {}
+    try {
+      snap = await web.evaluateJavaScript("(" + snapHome.toString() + ")()")
+    } catch (e) {}
     const t0 = Date.now()
     const r = await run({ web, view: shown, snap, pre: !!pre })
-    if (done || (r && r.closed)) { done = true; return }
+    if (done || (r && r.closed)) {
+      done = true
+      return
+    }
     const ls = learnedLists(L)
-    await boot({ stats: loadStats(), drafts: listDrafts(), settings: S, rules: ls.rules, watching: ls.watching, info: { version: VERSION }, check: null, diff: null, tab: "settings", fromSheet: true, reopen: reopen || "", toast: savedDraft(t0) ? "Draft saved" : "", saved: savedDraft(t0) }, true)
-    lastReq = ""; updateSent = false
+    await boot(
+      {
+        stats: loadStats(),
+        drafts: listDrafts(),
+        settings: S,
+        rules: ls.rules,
+        watching: ls.watching,
+        info: { version: VERSION },
+        check: null,
+        diff: null,
+        tab: "settings",
+        fromSheet: true,
+        reopen: reopen || "",
+        toast: savedDraft(t0) ? "Draft saved" : "",
+        saved: savedDraft(t0)
+      },
+      true
+    )
+    lastReq = ""
+    updateSent = false
   }
-  const reply = m => done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true")
-  let lastReq = "", update = null, updateSent = false, clipSent = !!pending || !S
-  const updateCheck = pending ? null : latestUpdate().then(v => { update = v; return true })
+  const reply = m => (done ? null : web.evaluateJavaScript("window.reply(" + JSON.stringify(m) + ");true"))
+  let lastReq = "",
+    update = null,
+    updateSent = false,
+    clipSent = !!pending || !S
+  const updateCheck = pending
+    ? null
+    : latestUpdate().then(v => {
+        update = v
+        return true
+      })
   while (!done) {
     await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
     if (done) break
     if (!clipSent) {
       clipSent = true
-      try { const t = Pasteboard.pasteString(); if (t && !seenClips().includes(clipFp(t))) await reply({ clip: { n: parsePacket(t, S.base).length } }) } catch (e) {}
+      try {
+        const t = Pasteboard.pasteString()
+        if (t && !seenClips().includes(clipFp(t))) await reply({ clip: { n: parsePacket(t, S.base).length } })
+      } catch (e) {}
     }
     if (updateCheck && !updateSent && (await Promise.race([updateCheck, Promise.resolve(false)]))) {
       updateSent = true
-      await reply({ update: update ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] } : update === null ? "none" : "offline" })
+      await reply({
+        update: update
+          ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+          : update === null
+            ? "none"
+            : "offline"
+      })
     }
     const raw = await web.evaluateJavaScript("window.req||''")
     if (!raw || raw === lastReq) continue
@@ -2946,36 +8642,71 @@ async function openSettings(pending) {
     const { action, data } = JSON.parse(raw)
     try {
       if (action === "acceptImport" && waiting) {
-        writeJSON("settings.json", waiting.settings); writeJSON("learning.json", waiting.learning)
-        S = waiting.settings; L = waiting.learning; waiting = null
+        writeJSON("settings.json", waiting.settings)
+        writeJSON("learning.json", waiting.learning)
+        S = waiting.settings
+        L = waiting.learning
+        waiting = null
         const l = learnedLists(L)
-        await reply({ settings: S, rules: l.rules, watching: l.watching, toast: { title: "Settings saved", sub: "Next: tap Get shortcut to add Pocket Log to Siri." } })
+        await reply({
+          settings: S,
+          rules: l.rules,
+          watching: l.watching,
+          toast: { title: "Settings saved", sub: "Next: tap Get shortcut to add Pocket Log to Siri." }
+        })
       } else if (action === "refresh") {
         let x
-        try { x = await readBackupFile() } catch (e) { await reply({ toast: String(e.message || e) }); continue }
-        if (!x) { await reply({ toast: "No file chosen" }); continue }
+        try {
+          x = await readBackupFile()
+        } catch (e) {
+          await reply({ toast: String(e.message || e) })
+          continue
+        }
+        if (!x) {
+          await reply({ toast: "No file chosen" })
+          continue
+        }
         waiting = buildFromBackup(x, S)
         await reply({ check: waiting.settings, diff: S ? diffSettings(S, waiting.settings) : null, info: waiting.info })
       } else if (action === "saveSettings") {
-        S = data; S.updated = S.updated || new Date().toISOString(); writeJSON("settings.json", S)
+        S = data
+        S.updated = S.updated || new Date().toISOString()
+        writeJSON("settings.json", S)
       } else if (action === "deleteRule") {
-        if (!L.ignored.includes(data)) L.ignored.push(data); writeJSON("learning.json", L)
+        if (!L.ignored.includes(data)) L.ignored.push(data)
+        writeJSON("learning.json", L)
       } else if (action === "resetLearning") {
-        L = emptyLearning(); writeJSON("learning.json", L)
+        L = emptyLearning()
+        writeJSON("learning.json", L)
       } else if (action === "copyPrompt") {
-        Pasteboard.copyString(chatPrompt(S, L)); await reply({ toast: { title: "Instructions copied", sub: "Paste them into your favourite AI." } })
+        Pasteboard.copyString(chatPrompt(S, L))
+        await reply({ toast: { title: "Instructions copied", sub: "Paste them into your favourite AI." } })
       } else if (action === "paste") {
         const t = Pasteboard.pasteString()
-        if (!t) { await reply({ toast: { kind: "bad", title: "Nothing to paste" } }); continue }
-        try { parsePacket(t, S.base) } catch (e) { await reply({ toast: { kind: "bad", title: "No transactions could be found" } }); continue }
+        if (!t) {
+          await reply({ toast: { kind: "bad", title: "Nothing to paste" } })
+          continue
+        }
+        try {
+          parsePacket(t, S.base)
+        } catch (e) {
+          await reply({ toast: { kind: "bad", title: "No transactions could be found" } })
+          continue
+        }
         markClip(t)
-        await inSheet(h => startReview(t, "", S, h), data === "pre"); L = loadLearning()
+        await inSheet(h => startReview(t, "", S, h), data === "pre")
+        L = loadLearning()
       } else if (action === "dismissClip") {
-        const t = Pasteboard.pasteString(); if (t) markClip(t)
+        const t = Pasteboard.pasteString()
+        if (t) markClip(t)
       } else if (action === "resume") {
-        const fromPage = data.startsWith("page:"), name = fromPage ? data.slice(5) : data
+        const fromPage = data.startsWith("page:"),
+          name = fromPage ? data.slice(5) : data
         const f = fm.joinPath(draftsDir, name)
-        if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), name, S, h), true, fromPage ? "draftsPage" : ""); L = loadLearning() }
+        if (fm.fileExists(f)) {
+          await inSheet(h => review(JSON.parse(fm.readString(f)), name, S, h), true, fromPage ? "draftsPage" : "")
+          L = loadLearning()
+        }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
       } else if (action === "getPhotoShortcut") {
@@ -2989,15 +8720,25 @@ async function openSettings(pending) {
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
-        S = null; L = emptyLearning()
+        S = null
+        L = emptyLearning()
         await reply({ fresh: true, toast: "Pocket Log was reset" })
       } else if (action === "checkUpdate") {
-        update = await latestUpdate(); updateSent = true
-        await reply({ update: update ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] } : update === null ? "none" : "offline" })
+        update = await latestUpdate()
+        updateSent = true
+        await reply({
+          update: update
+            ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+            : update === null
+              ? "none"
+              : "offline"
+        })
       } else if (action === "installUpdate") {
         if (update) await reply({ toast: await installUpdate(update) })
       }
-    } catch (e) { await reply({ toast: "Error: " + (e.message || e) }) }
+    } catch (e) {
+      await reply({ toast: "Error: " + (e.message || e) })
+    }
   }
   return loadSettings()
 }
@@ -3006,49 +8747,56 @@ async function openSettings(pending) {
 async function setup() {
   const a = new Alert()
   a.title = "Import your Money Manager settings"
-  a.message = "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
-  a.addAction("Choose backup file (.mmbak)"); a.addAction("Set up manually"); a.addCancelAction("Cancel")
+  a.message =
+    "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
+  a.addAction("Choose backup file (.mmbak)")
+  a.addAction("Set up manually")
+  a.addCancelAction("Cancel")
   const c = await a.presentAlert()
   if (c === 0) {
     let x
-    try { x = await readBackupFile() } catch (e) { await tell("Couldn't read the backup", String(e.message || e)); return null }
+    try {
+      x = await readBackupFile()
+    } catch (e) {
+      await tell("Couldn't read the backup", String(e.message || e))
+      return null
+    }
     if (!x) return null
     return await openSettings(buildFromBackup(x, null))
   }
   if (c === 1) {
-    const s = { schema: SCHEMA, source: "manual", updated: new Date().toISOString(), base: "GBP", currencies: ["GBP"], accounts: [{ name: "Cash", group: "", verified: false }], cats: { Expense: [{ name: "Other", verified: false, subs: [] }], Income: [{ name: "Other", verified: false, subs: [] }] }, ai: { noteExamples: [] } }
-    writeJSON("settings.json", s); writeJSON("learning.json", emptyLearning())
-    await tell("Set up manually", "Next: Settings → ✎ Edit to add your accounts and categories exactly as they're named in Money Manager.")
+    const s = {
+      schema: SCHEMA,
+      source: "manual",
+      updated: new Date().toISOString(),
+      base: "GBP",
+      currencies: ["GBP"],
+      accounts: [{ name: "Cash", group: "", verified: false }],
+      cats: {
+        Expense: [{ name: "Other", verified: false, subs: [] }],
+        Income: [{ name: "Other", verified: false, subs: [] }]
+      },
+      ai: { noteExamples: [] }
+    }
+    writeJSON("settings.json", s)
+    writeJSON("learning.json", emptyLearning())
+    await tell(
+      "Set up manually",
+      "Next: Settings → ✎ Edit to add your accounts and categories exactly as they're named in Money Manager."
+    )
     return await openSettings()
   }
   return null
 }
 
-// ---- Updates ----
-let LATEST = null
-// Newest published version, or null when up to date / offline.
-async function latestUpdate() {
-  try {
-    const r = new Request(UPDATE_URL + "?t=" + Date.now()); r.timeoutInterval = 10
-    const v = await r.loadJSON(); LATEST = v
-    const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
-    return v && v.version && v.url && newer(v.version, VERSION) ? v : null
-  } catch (e) { return undefined }
-}
-async function installUpdate(v) {
-  const code = await new Request(v.url + "?t=" + Date.now()).loadString()
-  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START==")) return { kind: "bad", title: "Update failed", sub: "The download looked wrong. Try again later." }
-  const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
-  if (got !== v.version) return { kind: "bad", title: "Not ready yet", sub: "The new version is still publishing. Try again in a few minutes." }
-  const self = module.filename, sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
-  fm.writeString(P("previous-version.js"), sfm.readString(self))
-  sfm.writeString(self, code)
-  return { title: "Updated to " + v.version, sub: "Close Pocket Core and open it again to use it." }
-}
-
 // ---- Review ----
 function freshRows(rows, base) {
-  return rows.map(r => Object.assign({ tag: "", gbp: "", status: "Pending" }, r, { currency: r.currency || base, orig: [r.category || "", r.subcategory || "", r.account || "", r.note || ""].join("|") }))
+  return rows.map(r =>
+    Object.assign({ tag: "", gbp: "", status: "Pending" }, r, {
+      currency: r.currency || base,
+      orig: [r.category || "", r.subcategory || "", r.account || "", r.note || ""].join("|")
+    })
+  )
 }
 function learnApproved(L, file, rows) {
   let n = 0
@@ -3058,65 +8806,151 @@ function learnApproved(L, file, rows) {
     learnOne(L, r)
     const t = L.tallies[merchantKey(r.note)]
     if (t) t.rev = (t.rev || 0) + 1
-    L.seen.push(id); n++
+    L.seen.push(id)
+    n++
   })
   if (L.seen.length > 3000) L.seen = L.seen.slice(-2000)
   return n
 }
 
 async function review(s, file, S, host) {
-  const cfg = { accounts: accountNames(S), expense: catMap(S, "Expense"), income: catMap(S, "Income"), base: S.base, symbol: symbolFor(S.base), shareTip: true, home: !!host, snap: (host && host.snap) || "", pre: !!(host && host.pre), unv: { acc: S.accounts.filter(a => !a.verified).map(a => a.name), cat: ["Expense", "Income"].flatMap(k => ((S.cats || {})[k] || []).flatMap(c => [c.verified ? null : k + "|" + c.name].concat((c.subs || []).filter(x => !x.verified).map(x => k + "|" + c.name + "|" + x.name)))).filter(Boolean) } }
+  const cfg = {
+    accounts: accountNames(S),
+    expense: catMap(S, "Expense"),
+    income: catMap(S, "Income"),
+    base: S.base,
+    symbol: symbolFor(S.base),
+    shareTip: true,
+    home: !!host,
+    snap: (host && host.snap) || "",
+    pre: !!(host && host.pre),
+    unv: {
+      acc: S.accounts.filter(a => !a.verified).map(a => a.name),
+      cat: ["Expense", "Income"]
+        .flatMap(k =>
+          ((S.cats || {})[k] || []).flatMap(c =>
+            [c.verified ? null : k + "|" + c.name].concat(
+              (c.subs || []).filter(x => !x.verified).map(x => k + "|" + c.name + "|" + x.name)
+            )
+          )
+        )
+        .filter(Boolean)
+    }
+  }
   let last = JSON.stringify(s)
   fm.writeString(fm.joinPath(draftsDir, file), last)
   const web = host ? host.web : new WebView()
-  const startUI = "(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false)"
+  const startUI =
+    "(" + runUI.toString() + ")(" + JSON.stringify(s) + "," + JSON.stringify(cfg) + ",(" + tsv.toString() + "),false)"
   if (host) await web.evaluateJavaScript(swapScript(REVIEW_HTML, startUI))
-  else { await web.loadHTML(REVIEW_HTML); await web.evaluateJavaScript(startUI + ";true") }
-  let done = false, home = false, afterClose = "", handling = false
-  const view = (host ? host.view : web.present(false)).then(() => { done = true })
+  else {
+    await web.loadHTML(REVIEW_HTML)
+    await web.evaluateJavaScript(startUI + ";true")
+  }
+  let done = false,
+    home = false,
+    afterClose = "",
+    handling = false
+  const view = (host ? host.view : web.present(false)).then(() => {
+    done = true
+  })
   const call = code => web.evaluateJavaScript(code + ";true")
-  async function release(msg) { if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")") }
+  async function release(msg) {
+    if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")")
+  }
   async function sync() {
-    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(await web.evaluateJavaScript('JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'))
+    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(
+      await web.evaluateJavaScript(
+        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'
+      )
+    )
     if (goHome) home = true
-    if (hideTip && !(S.ui && S.ui.hideShareTip)) { S.ui = Object.assign({}, S.ui, { hideShareTip: true }); writeJSON("settings.json", S) }
-    if (snapshot && snapshot !== last) { fm.writeString(fm.joinPath(draftsDir, file), snapshot); last = snapshot }
+    if (hideTip && !(S.ui && S.ui.hideShareTip)) {
+      S.ui = Object.assign({}, S.ui, { hideShareTip: true })
+      writeJSON("settings.json", S)
+    }
+    if (snapshot && snapshot !== last) {
+      fm.writeString(fm.joinPath(draftsDir, file), snapshot)
+      last = snapshot
+    }
     if (!request || handling) return
     handling = true
-    const batch = JSON.parse(snapshot || last), accepted = batch.rows.filter(x => x.status === "Approved")
-    if (!accepted.length || batch.rows.some(x => x.status === "Pending")) { await release("Finish reviewing the transactions first."); handling = false; return }
-    const out = tsv(accepted, S.base)
-    if (!/^import-\d{4}-\d\d-\d\d_\d{6}-[a-z0-9]{3,4}\.tsv$/.test(filename)) throw Error("Invalid export name")
-    const folder = P("Exports"); if (!fm.fileExists(folder)) fm.createDirectory(folder, true)
-    let dest = fm.joinPath(folder, filename), n = 1
-    while (fm.fileExists(dest)) dest = fm.joinPath(folder, filename.slice(0, -4) + "-" + (++n) + ".tsv")
-    fm.writeString(dest, out)
-    if (fm.readString(dest) !== out) throw Error("File verification failed")
-    if (!S.statsOff) bumpStats(st => {
-      if (st.counted.includes(file)) return
-      st.counted.push(file); if (st.counted.length > 400) st.counted = st.counted.slice(-300)
-      st.files++; st.imported += accepted.length; st.excluded += batch.rows.filter(x => x.status === "Excluded").length
-      accepted.forEach(x => {
-        const c = x.currency || S.base; st.totals[c] = Math.round(((st.totals[c] || 0) + (parseFloat(x.amount) || 0)) * 100) / 100
-        if (x.orig === undefined) return
-        if (x.orig === [x.category || "", x.subcategory || "", x.account || "", x.note || ""].join("|")) st.kept++; else st.corrected++
-      })
-    })
-    if (request === "archive") { await release(""); handling = false; return }
-    if (done) { afterClose = dest; return }
-    try { await ShareSheet.present([dest]) } catch (error) {
-      if (/cancel|abort/i.test(String(error))) { await release(""); handling = false; return }
-      afterClose = dest
-      if (!done) await call('document.getElementById("export").textContent="Close with × to share";document.getElementById("shareHint").textContent="iOS needs the review closed to show the share sheet."')
+    const batch = JSON.parse(snapshot || last),
+      accepted = batch.rows.filter(x => x.status === "Approved")
+    if (!accepted.length || batch.rows.some(x => x.status === "Pending")) {
+      await release("Finish reviewing the transactions first.")
+      handling = false
       return
     }
-    await release(""); handling = false
+    const out = tsv(accepted, S.base)
+    if (!/^import-\d{4}-\d\d-\d\d_\d{6}-[a-z0-9]{3,4}\.tsv$/.test(filename)) throw Error("Invalid export name")
+    const folder = P("Exports")
+    if (!fm.fileExists(folder)) fm.createDirectory(folder, true)
+    let dest = fm.joinPath(folder, filename),
+      n = 1
+    while (fm.fileExists(dest)) dest = fm.joinPath(folder, filename.slice(0, -4) + "-" + ++n + ".tsv")
+    fm.writeString(dest, out)
+    if (fm.readString(dest) !== out) throw Error("File verification failed")
+    if (!S.statsOff)
+      bumpStats(st => {
+        if (st.counted.includes(file)) return
+        st.counted.push(file)
+        if (st.counted.length > 400) st.counted = st.counted.slice(-300)
+        st.files++
+        st.imported += accepted.length
+        st.excluded += batch.rows.filter(x => x.status === "Excluded").length
+        accepted.forEach(x => {
+          const c = x.currency || S.base
+          st.totals[c] = Math.round(((st.totals[c] || 0) + (parseFloat(x.amount) || 0)) * 100) / 100
+          if (x.orig === undefined) return
+          if (x.orig === [x.category || "", x.subcategory || "", x.account || "", x.note || ""].join("|")) st.kept++
+          else st.corrected++
+        })
+      })
+    if (request === "archive") {
+      await release("")
+      handling = false
+      return
+    }
+    if (done) {
+      afterClose = dest
+      return
+    }
+    try {
+      await ShareSheet.present([dest])
+    } catch (error) {
+      if (/cancel|abort/i.test(String(error))) {
+        await release("")
+        handling = false
+        return
+      }
+      afterClose = dest
+      if (!done)
+        await call(
+          'document.getElementById("export").textContent="Close with × to share";document.getElementById("shareHint").textContent="iOS needs the review closed to show the share sheet."'
+        )
+      return
+    }
+    await release("")
+    handling = false
   }
   while (!done && !home) {
     await Promise.race([view, new Promise(r => Timer.schedule(250, false, r))])
-    if (!done) { try { await sync() } catch (err) { if (!done) throw err } }
+    if (!done) {
+      try {
+        await sync()
+      } catch (err) {
+        if (!done) throw err
+      }
+    }
   }
-  if (!home) { try { await sync() } catch (e) { console.log(String(e)) } }
+  if (!home) {
+    try {
+      await sync()
+    } catch (e) {
+      console.log(String(e))
+    }
+  }
   if (afterClose) await ShareSheet.present([afterClose])
   // Learn from what you approved (your corrections included).
   const L = loadLearning()
@@ -3127,7 +8961,11 @@ async function review(s, file, S, host) {
 // Reviews with entries still waiting, newest first.
 function listDrafts() {
   const out = []
-  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json")).sort().reverse()) {
+  for (const f of fm
+    .listContents(draftsDir)
+    .filter(x => x.endsWith(".json"))
+    .sort()
+    .reverse()) {
     try {
       const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
       const left = rows.filter(r => r.status === "Pending").length
@@ -3139,18 +8977,40 @@ function listDrafts() {
 }
 function draftLabel(f) {
   const n = f.split(".")[0]
-  return n.length === 17 ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12) : new Date(Number(n)).toLocaleString()
+  return n.length === 17
+    ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12)
+    : new Date(Number(n)).toLocaleString()
 }
-function stamp() { const d = new Date(), p = (v, n = 2) => String(v).padStart(n, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + p(d.getMilliseconds(), 3) }
+function stamp() {
+  const d = new Date(),
+    p = (v, n = 2) => String(v).padStart(n, "0")
+  return (
+    d.getFullYear() +
+    p(d.getMonth() + 1) +
+    p(d.getDate()) +
+    p(d.getHours()) +
+    p(d.getMinutes()) +
+    p(d.getSeconds()) +
+    p(d.getMilliseconds(), 3)
+  )
+}
 
 async function startReview(packet, id, S, host) {
   const file = (id || stamp()) + ".json"
   const existing = fm.joinPath(draftsDir, file)
   if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S, host)
   let rows
-  try { rows = parsePacket(packet, S.base) } catch (e) { await tell("Pocket Core", String(e.message || e)); return }
+  try {
+    rows = parsePacket(packet, S.base)
+  } catch (e) {
+    await tell("Pocket Core", String(e.message || e))
+    return
+  }
   rows = applyRules(loadLearning(), rows)
-  bumpStats(st => { st[host ? "ai" : "siri"]++; st.received += rows.length })
+  bumpStats(st => {
+    st[host ? "ai" : "siri"]++
+    st.received += rows.length
+  })
   return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
 }
 
@@ -3162,14 +9022,29 @@ async function main() {
   const pm = /^PROMPT:(voice|receipt)\s*\n?([\s\S]*)$/i.exec(input)
   if (pm) {
     const S = loadSettings()
-    if (!S) { Script.setShortcutOutput("SETUP"); Script.complete(); return }
-    const L = loadLearning(), text = pm[2].trim()
-    Script.setShortcutOutput(pm[1].toLowerCase() === "voice" ? voicePrompt(S, L, text, todayISO()) : receiptPrompt(S, L, text, todayISO()))
-    Script.complete(); return
+    if (!S) {
+      Script.setShortcutOutput("SETUP")
+      Script.complete()
+      return
+    }
+    const L = loadLearning(),
+      text = pm[2].trim()
+    Script.setShortcutOutput(
+      pm[1].toLowerCase() === "voice" ? voicePrompt(S, L, text, todayISO()) : receiptPrompt(S, L, text, todayISO())
+    )
+    Script.complete()
+    return
   }
 
   let S = loadSettings()
-  if (!S) { if (config.runsInApp) S = await setup(); else { Script.setShortcutOutput("SETUP"); Script.complete() } ; if (!S) return }
+  if (!S) {
+    if (config.runsInApp) S = await setup()
+    else {
+      Script.setShortcutOutput("SETUP")
+      Script.complete()
+    }
+    if (!S) return
+  }
 
   // 2. The AI's batch, opened from a shortcut: PL1|<17-digit id>|<batch>  (LV6 also accepted)
   const bm = /^(?:PL1|LV6)\|(?:(\d{17})\|)?([\s\S]*)$/.exec(input)
@@ -3180,8 +9055,17 @@ async function main() {
   await openSettings()
 }
 
-try { await main() } catch (e) {
-  if (config.runsInApp) { const a = new Alert(); a.title = "Pocket Core"; a.message = String(e.message || e); a.addAction("Close"); await a.presentAlert() }
-  else { Script.setShortcutOutput("ERROR: " + (e.message || e)); Script.complete() }
+try {
+  await main()
+} catch (e) {
+  if (config.runsInApp) {
+    const a = new Alert()
+    a.title = "Pocket Core"
+    a.message = String(e.message || e)
+    a.addAction("Close")
+    await a.presentAlert()
+  } else {
+    Script.setShortcutOutput("ERROR: " + (e.message || e))
+    Script.complete()
+  }
 }
-// ==MAIN END==

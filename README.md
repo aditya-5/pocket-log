@@ -76,7 +76,7 @@ Everything is on the install page: **<https://aditya-5.github.io/pocket-log/>**.
 1. Install **[Scriptable](https://apps.apple.com/app/scriptable/id1405459188)** (free).
 2. Copy the installer from the page, paste it into a new Scriptable script, and tap ▶. It adds **Pocket Core** and opens it.
 3. Export a Money Manager backup and choose it in Pocket Core. Your accounts and categories are read on the phone.
-4. Tap **Get shortcut**, add it, and say *"Hey Siri, Pocket Log"*. Tap **Always Allow** on the one-off permission prompts.
+4. On Home, tap **Voice shortcut** (and **Photo shortcut** for receipts), add it, and say *"Hey Siri, Pocket Log"*. Tap **Always Allow** on the one-off permission prompts.
 
 ### Requirements
 
@@ -114,20 +114,19 @@ Ideas, roughly in order. Nothing is promised.
 
 ## Contributing
 
-Issues and pull requests are welcome, especially bug reports with steps to reproduce, and ideas from other Money Manager users about how they log.
+Issues and pull requests are welcome, especially bug reports with steps to reproduce, and ideas from other Money Manager users about how they log. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised, how to test a change, and how releases work.
 
-- Pocket Core is one plain JavaScript file built for Scriptable: [`core/pocket-core.js`](core/pocket-core.js). There's no build step to run it; paste it into Scriptable.
-- Try changes with the fictional data in [`examples/`](examples/).
-- **Never commit real financial data**: no Money Manager backups (`.mmbak`), exports (`.tsv`), or real account names. The `.gitignore` blocks the common cases. Check `git status` before every commit.
-- Keep it dependency-free and on-device. A feature that needs a server is probably out of scope.
+**Never commit real financial data**: no Money Manager backups, exports or real account names.
 
 ## Repository layout
 
 | Folder | Contents |
 |---|---|
-| `core/` | Pocket Core, the Scriptable script, plus small test probes |
-| `shortcuts/` | How the Siri shortcut is built |
-| `docs/` | The install page and update feed (GitHub Pages) |
+| `src/` | Pocket Core's source: the logic, the two screens and the Scriptable glue |
+| `tools/` | Build script (joins `src/` into one file) and screen preview |
+| `test/` | Automatic tests (`npm test`) |
+| `docs/` | The install page, the built `pocket-core.js` and the update feed (GitHub Pages) |
+| `shortcuts/` | How the two shortcuts are built |
 | `examples/` | Fictional sample settings for testing |
 
 ## Not affiliated with Realbyte
