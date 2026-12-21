@@ -173,6 +173,7 @@ function settingsUI(state) {
     }
     g.addEventListener("click", e => {
       if (e.target.closest(".gSeg")) return
+      if (Date.now() - (+g.dataset.swiped || 0) < 400) return
       manual()
       if (e.target.closest(".gPrev")) return go(k - 1, false)
       if (e.target.closest(".gNext")) return go(k + 1, true)
@@ -186,6 +187,26 @@ function settingsUI(state) {
           manual()
           go(j, false)
         })
+    )
+    // Swipe left for the next step, right for the previous one.
+    let sx = null
+    g.addEventListener("touchstart", e => (sx = { x: e.touches[0].clientX, y: e.touches[0].clientY }), {
+      passive: true
+    })
+    g.addEventListener(
+      "touchend",
+      e => {
+        if (!sx) return
+        const t = e.changedTouches[0],
+          dx = t.clientX - sx.x,
+          dy = t.clientY - sx.y
+        sx = null
+        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+        g.dataset.swiped = Date.now()
+        manual()
+        go(dx < 0 ? k + 1 : k - 1, dx < 0)
+      },
+      { passive: true }
     )
     // Opening the drawer starts the walkthrough again from the first step.
     g.restart = () => {

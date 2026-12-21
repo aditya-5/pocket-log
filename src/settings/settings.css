@@ -4189,3 +4189,29 @@ html.homeOpen #draftsBox {
   margin-top: 12px;
   margin-bottom: 4px;
 }
+
+/* First-entry drawer: swipe or tap to move, so no arrows; the step keeps two lines of room. */
+#guideWrap .gPrev,
+#guideWrap .gNext {
+  display: none;
+}
+#guideWrap .gNav {
+  margin: 18px 0 0;
+}
+#guideWrap .gNav .exCap {
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  margin: 0 16px;
+  min-height: calc(2 * 1.3em);
+  line-height: 1.3;
+}
+
+/* Let the lock's shackle lift past the icon's box without being clipped. */
+.setupLock,
+.setupLock svg {
+  overflow: visible;
+}
+.setupRow:has(.setupLock.opening) {
+  overflow: visible;
+}

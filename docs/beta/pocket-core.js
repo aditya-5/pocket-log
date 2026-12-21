@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.32"
+const VERSION = "1.0.33"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4051,6 +4051,7 @@ function initEx(root) {
     }
     g.addEventListener("click", e => {
       if (e.target.closest(".gSeg")) return
+      if (Date.now() - (+g.dataset.swiped || 0) < 400) return
       manual()
       if (e.target.closest(".gPrev")) return go(k - 1, false)
       if (e.target.closest(".gNext")) return go(k + 1, true)
@@ -4064,6 +4065,26 @@ function initEx(root) {
           manual()
           go(j, false)
         })
+    )
+    // Swipe left for the next step, right for the previous one.
+    let sx = null
+    g.addEventListener("touchstart", e => (sx = { x: e.touches[0].clientX, y: e.touches[0].clientY }), {
+      passive: true
+    })
+    g.addEventListener(
+      "touchend",
+      e => {
+        if (!sx) return
+        const t = e.changedTouches[0],
+          dx = t.clientX - sx.x,
+          dy = t.clientY - sx.y
+        sx = null
+        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+        g.dataset.swiped = Date.now()
+        manual()
+        go(dx < 0 ? k + 1 : k - 1, dx < 0)
+      },
+      { passive: true }
     )
     // Opening the drawer starts the walkthrough again from the first step.
     g.restart = () => {
@@ -10180,6 +10201,32 @@ html.homeOpen #draftsBox {
   order: 2;
   margin-top: 12px;
   margin-bottom: 4px;
+}
+
+/* First-entry drawer: swipe or tap to move, so no arrows; the step keeps two lines of room. */
+#guideWrap .gPrev,
+#guideWrap .gNext {
+  display: none;
+}
+#guideWrap .gNav {
+  margin: 18px 0 0;
+}
+#guideWrap .gNav .exCap {
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  margin: 0 16px;
+  min-height: calc(2 * 1.3em);
+  line-height: 1.3;
+}
+
+/* Let the lock's shackle lift past the icon's box without being clipped. */
+.setupLock,
+.setupLock svg {
+  overflow: visible;
+}
+.setupRow:has(.setupLock.opening) {
+  overflow: visible;
 }
 #upright {
   display: none;

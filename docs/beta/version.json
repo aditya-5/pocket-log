@@ -1,13 +1,13 @@
 {
-  "version": "1.0.32",
+  "version": "1.0.33",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Opening locks no longer get cut off at the top",
     "Drawer guides: dots under the phones, then the step, then the button",
     "Quieter 'Set up by hand' link",
     "Locks spring open once you're back from getting the shortcut",
-    "Log your first entry opens in a drawer",
-    "Shorter step names and AI drawer text"
+    "Log your first entry opens in a drawer"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
