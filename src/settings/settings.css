@@ -3706,3 +3706,7 @@ html.noAnim::before {
 .setupChev.open {
   transform: rotate(-135deg);
 }
+
+.setupIc {
+  flex: none;
+}

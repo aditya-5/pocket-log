@@ -323,13 +323,14 @@ function settingsUI(state) {
     { k: "backup", t: "Import your Money Manager settings", d: "Accounts and categories are in" },
     { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
     { k: "tried", t: "Log your first entry", d: "Say “Hey Siri, Pocket Log”" },
-    { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: true },
-    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: true },
-    { k: "ai", t: "Use another AI", d: "ChatGPT, Claude, Gemini… copy and paste", extra: true }
+    // Extras can't be checked from here: they tick once their guide has been opened
+    // ("seen"), and stay tappable.
+    { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: "apIc" },
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" },
+    { k: "ai", t: "Use another AI", d: "ChatGPT, Claude, Gemini, Muse…", extra: "aiIc" }
   ]
   const isDone = k => k === "backup" || !!SETUP()[k]
-  let setupOpen = false,
-    setupForced = false
+  let setupOpen = false
   function markSetup(k) {
     if (SETUP()[k]) return
     SETUP()[k] = true
@@ -338,7 +339,22 @@ function settingsUI(state) {
   }
   const TICK =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+  const seen = () => (SETUP().seen = SETUP().seen || {})
   function stepRow(x) {
+    if (x.extra)
+      return (
+        '<button class="g-row setupRow" data-setup="' +
+        x.k +
+        '">' +
+        (seen()[x.k]
+          ? '<span class="setupTick ok">' + TICK + "</span>"
+          : '<span class="g-ic setupIc">' + ICON[x.extra] + "</span>") +
+        '<div class="g-txt">' +
+        esc(x.t) +
+        "<small>" +
+        esc(x.d) +
+        '</small></div><span class="g-chev"></span></button>'
+      )
     const ok = isDone(x.k)
     return (
       '<button class="g-row setupRow' +
@@ -362,7 +378,7 @@ function settingsUI(state) {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
       ready = core.every(x => isDone(x.k)),
-      visible = !ready || (!SETUP().hidden && (setupForced || extras.some(x => !isDone(x.k))))
+      visible = !ready || !SETUP().hidden
     $("homeHero").hidden = !ready
     $("runShortcut").textContent = "Open Pocket Log"
     if (!visible) return ($("setupBox").innerHTML = "")
@@ -409,6 +425,11 @@ function settingsUI(state) {
     markSetup("shortcut")
   }
   function setupStep(k) {
+    if (STEPS.some(x => x.k === k && x.extra) && !seen()[k]) {
+      seen()[k] = true
+      send("saveSettings", S)
+      setTimeout(renderSetup, 400)
+    }
     if (k === "shortcut") getShortcut()
     else if (k === "tried") send("runShortcut")
     else if (k === "applePay") $("apWrap").hidden = false
@@ -418,7 +439,7 @@ function settingsUI(state) {
   // Settings → Setup checklist brings the card back after Hide, opened up.
   $("openSetup").onclick = () => {
     SETUP().hidden = false
-    setupForced = setupOpen = true
+    setupOpen = true
     send("saveSettings", S)
     renderSetup()
     document.querySelector('#tabbar [data-tab="settings"]').click()
@@ -431,10 +452,7 @@ function settingsUI(state) {
     // Switched on before Automation was set up: show how.
     if (S.applePayOn && !SETUP().applePay) $("apWrap").hidden = false
   }
-  $("wgGo").onclick = () => {
-    $("wgWrap").hidden = true
-    markSetup("widget")
-  }
+  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
     if (!S.applePayOn) {
@@ -442,7 +460,11 @@ function settingsUI(state) {
       $("apOn").checked = true
       apView()
     }
-    markSetup("applePay")
+    // Remembered so turning the switch on later doesn't show the guide again.
+    if (!SETUP().applePay) {
+      SETUP().applePay = true
+      send("saveSettings", S)
+    }
     send("openShortcuts")
   }
   $("refresh").onclick = () => {
@@ -527,10 +549,7 @@ function settingsUI(state) {
       '<p class="g-hint quiet" style="margin:12px 16px 24px">Counted on this iPhone only. Nothing is sent anywhere.</p>'
     show("stats")
   }
-  $("copyPrompt").onclick = () => {
-    send("copyPrompt")
-    markSetup("ai")
-  }
+  $("copyPrompt").onclick = () => send("copyPrompt")
   $("pasteBatch").onclick = () => {
     $("aiWrap").hidden = true
     send("paste")
@@ -835,6 +854,9 @@ function settingsUI(state) {
 
   // ---- Edit (Money Manager style: saves as you go) ----
   var ICON = {
+    apIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>',
+    wgIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+    aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
     minus:
       '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
     importFile:

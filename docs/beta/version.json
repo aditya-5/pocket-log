@@ -1,8 +1,9 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Optional extras tick once you've opened their guide, and stay tappable",
     "Setup checklist folds away once you're set up, with optional extras below",
     "Use another AI is an optional step in the checklist",
     "Settings → Setup checklist brings it back after Hide",
