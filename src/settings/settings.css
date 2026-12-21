@@ -4254,3 +4254,24 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 #toast {
   touch-action: none;
 }
+
+/* Home swapping from the setup checklist to the finished layout. */
+#setupBox,
+#draftsBox {
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+.swapOut {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.swapIn {
+  animation: swapIn 0.34s ease;
+}
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}

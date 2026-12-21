@@ -252,6 +252,23 @@ function settingsUI(state) {
     render()
     schedule()
   })
+  let homeSwapPending = false
+  new MutationObserver(() => {
+    if (!homeSwapPending || !$("guideWrap").hidden) return
+    homeSwapPending = false
+    const boxes = [$("setupBox"), $("draftsBox")]
+    boxes.forEach(b => b.classList.add("swapOut"))
+    setTimeout(() => {
+      renderSetup()
+      fitLock()
+      requestAnimationFrame(fitWait)
+      boxes.forEach(b => {
+        b.classList.remove("swapOut")
+        b.classList.add("swapIn")
+      })
+      setTimeout(() => boxes.forEach(b => b.classList.remove("swapIn")), 360)
+    }, 220)
+  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
   function openGuide() {
     $("guideWrap").hidden = false
     const g = document.querySelector("#guideWrap .gRun")
@@ -601,7 +618,12 @@ function settingsUI(state) {
       $("pickWrap").hidden = false
     } else if (k === "shortcut") getShortcut()
     else if (k === "tried") {
-      markSetup("tried")
+      // Finishing setup changes Home, so it waits until the walkthrough drawer is closed.
+      if (!SETUP().tried) {
+        SETUP().tried = true
+        send("saveSettings", S)
+        homeSwapPending = true
+      }
       openGuide()
     } else if (k === "applePay") {
       // The setup guide only matters once logging is on; it slides in with the switch.

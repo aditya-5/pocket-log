@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.35"
+const VERSION = "1.0.36"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4130,6 +4130,23 @@ function initEx(root) {
     render()
     schedule()
   })
+  let homeSwapPending = false
+  new MutationObserver(() => {
+    if (!homeSwapPending || !$("guideWrap").hidden) return
+    homeSwapPending = false
+    const boxes = [$("setupBox"), $("draftsBox")]
+    boxes.forEach(b => b.classList.add("swapOut"))
+    setTimeout(() => {
+      renderSetup()
+      fitLock()
+      requestAnimationFrame(fitWait)
+      boxes.forEach(b => {
+        b.classList.remove("swapOut")
+        b.classList.add("swapIn")
+      })
+      setTimeout(() => boxes.forEach(b => b.classList.remove("swapIn")), 360)
+    }, 220)
+  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
   function openGuide() {
     $("guideWrap").hidden = false
     const g = document.querySelector("#guideWrap .gRun")
@@ -4479,7 +4496,12 @@ function initEx(root) {
       $("pickWrap").hidden = false
     } else if (k === "shortcut") getShortcut()
     else if (k === "tried") {
-      markSetup("tried")
+      // Finishing setup changes Home, so it waits until the walkthrough drawer is closed.
+      if (!SETUP().tried) {
+        SETUP().tried = true
+        send("saveSettings", S)
+        homeSwapPending = true
+      }
       openGuide()
     } else if (k === "applePay") {
       // The setup guide only matters once logging is on; it slides in with the switch.
@@ -10309,6 +10331,27 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 }
 #toast {
   touch-action: none;
+}
+
+/* Home swapping from the setup checklist to the finished layout. */
+#setupBox,
+#draftsBox {
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+.swapOut {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.swapIn {
+  animation: swapIn 0.34s ease;
+}
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 #upright {
   display: none;

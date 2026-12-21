@@ -1,13 +1,13 @@
 {
-  "version": "1.0.35",
+  "version": "1.0.36",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Home changes to its finished look after you close the first-entry guide, with a fade",
     "Drag a toast down to dismiss it",
     "'All caught up' sits in the middle of the space",
     "No empty waiting list while setting up",
-    "First-entry guide: swipe between steps, no arrows, no jumping",
-    "Smaller Copy and Paste buttons"
+    "First-entry guide: swipe between steps, no arrows, no jumping"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
