@@ -194,7 +194,10 @@ function settingsUI(state) {
   function fitLock() {
     const h = document.documentElement
     h.classList.remove("lock")
-    if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
+    // Home doesn't scroll, except while the All set up bar is open.
+    const homeOpen = h.classList.contains("homeOpen")
+    if ((CUR === "settings" && !homeOpen) || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1))
+      h.classList.add("lock")
   }
   addEventListener("resize", fitLock)
   // WebKit can keep stale row heights if the sheet resizes while opening; force a fresh layout.
@@ -340,7 +343,8 @@ function settingsUI(state) {
     { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" }
   ]
   const isDone = k => (k === "backup" ? !S.empty : !!SETUP()[k])
-  let setupOpen = false
+  let setupOpen = false,
+    setupAnim = false
   function markSetup(k) {
     if (SETUP()[k]) return
     SETUP()[k] = true
@@ -409,6 +413,7 @@ function settingsUI(state) {
     // Log and Use another AI as rows under it.
     $("homeHero").hidden = true
     document.documentElement.classList.toggle("noBackup", !!S.empty)
+    document.documentElement.classList.toggle("homeOpen", ready && setupOpen)
     const n = core.filter(x => isDone(x.k)).length
     const list = xs => '<div class="g-list setupList">' + xs.map(stepRow).join("") + "</div>"
     $("setupBox").innerHTML = ready
@@ -421,7 +426,15 @@ function settingsUI(state) {
         '</small></span><span class="setupChev' +
         (setupOpen ? " open" : "") +
         '"></span></button>' +
-        (setupOpen ? list(core) + '<div class="setupSub">Optional</div>' + list(extras) : "") +
+        (setupOpen
+          ? '<div class="setupMore' +
+            (setupAnim ? " in" : "") +
+            '"><div>' +
+            list(core) +
+            '<div class="setupSub">Optional</div>' +
+            list(extras) +
+            "</div></div>"
+          : "") +
         '</div><div class="g-list homeActs">' +
         actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
         actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
@@ -442,8 +455,23 @@ function settingsUI(state) {
     if ($("cardAi")) $("cardAi").onclick = () => ($("aiWrap").hidden = false)
     if ($("setupFold"))
       $("setupFold").onclick = () => {
-        setupOpen = !setupOpen
-        renderSetup()
+        // Slide the steps open, or closed before redrawing without them.
+        const more = document.querySelector(".setupMore")
+        const redraw = () => {
+          setupOpen = !setupOpen
+          setupAnim = setupOpen
+          renderSetup()
+          setupAnim = false
+          if (!setupOpen) scrollTo({ top: 0, behavior: "smooth" })
+          fitLock()
+        }
+        if (more) {
+          more.classList.remove("in")
+          void more.offsetWidth
+          more.classList.add("out")
+          document.querySelector(".setupChev").classList.remove("open")
+          setTimeout(redraw, 260)
+        } else redraw()
       }
     fitWait()
   }
@@ -610,6 +638,8 @@ function settingsUI(state) {
       bar = $("tabbar")
     if (!w || CUR !== "settings") return
     w.style.maxHeight = ""
+    w.classList.remove("more")
+    if (document.documentElement.classList.contains("homeOpen")) return
     const room = (bar ? bar.getBoundingClientRect().top : innerHeight) - w.getBoundingClientRect().top - 6
     w.style.maxHeight = Math.max(room, 64) + "px"
     w.classList.toggle("more", w.scrollHeight > w.clientHeight + 2)

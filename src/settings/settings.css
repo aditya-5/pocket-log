@@ -3794,8 +3794,38 @@ html.noBackup #draftsBox {
   font-size: 13px;
   color: #4b8a5c;
 }
-.setupCard.done.open .setupDone {
-  border-bottom: 1px solid var(--line, #e5e5ea);
+/* The steps under All set up slide open and closed (grid rows 0fr ↔ 1fr). */
+.setupMore {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.26s ease,
+    opacity 0.26s ease;
+}
+.setupMore > div {
+  overflow: hidden;
+}
+.setupMore.in {
+  animation: setupIn 0.28s ease both;
+}
+.setupMore.out {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@keyframes setupIn {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+.setupCard.done {
+  transition:
+    background-color 0.26s,
+    border-color 0.26s;
 }
 .aiSteps {
   list-style: none;

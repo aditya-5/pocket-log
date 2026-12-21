@@ -1,8 +1,10 @@
 {
-  "version": "1.0.10",
+  "version": "1.0.11",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "All set up slides open and closed",
+    "Home scrolls while All set up is open, so waiting reviews stay reachable",
     "Once the three steps are done, setup folds into a green All set up bar; Apple Pay and the widget are inside it",
     "Log your first entry is done once you open its walkthrough",
     "Use another AI shows numbered steps: copy, paste into your AI, paste the reply here",
