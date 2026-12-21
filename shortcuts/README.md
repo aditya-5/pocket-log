@@ -6,6 +6,7 @@ Two small shortcuts call **Pocket Core** (the Scriptable script). They hold no s
 |---|---|---|
 | **Pocket Log** | Voice: say what you spent | <https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075> |
 | **Receipt Log** | Photos or screenshots of receipts and bank apps, or bank statements (PDF/CSV) | <https://www.icloud.com/shortcuts/98cb047a754a44c5af4171f5c3a5624e> |
+| **Apple Pay Log** | Runs by itself on each Apple Pay tap (turn on Automation once) | <https://www.icloud.com/shortcuts/cf042ab54df446fd82748e86ae6afc12> |
 
 Pocket Core's Home links to both (the links can be changed without an app update through `shortcut` and `photo` in [`docs/version.json`](../docs/version.json)).
 
