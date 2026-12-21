@@ -1,15 +1,15 @@
 {
-  "version": "1.0.65",
+  "version": "1.0.67",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
-  "notes": "Settings → AI model is here. The offline fallback needs a new shortcut, coming soon.",
+  "notes": "Works offline: Settings → AI model lets Apple's on-device model step in when ChatGPT can't be reached. Get the updated Pocket Log shortcut too.",
   "changes": [
-    "The shortcut button points to the working Pocket Log again",
+    "New Pocket Log shortcut: works offline with Apple's on-device model, and Apple Pay logging fixed on newer iOS",
     "Settings → AI model: Auto, ChatGPT or On-device",
     "Reset also clears Pocket Log's copies of import files",
     "One Pocket Log shortcut: Speak, photos, bank statement and Apple Pay in one menu",
     "Setup checklist and extras on Home"
   ],
-  "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
-  "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
-  "applepay": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
+  "shortcut": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9",
+  "photo": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9",
+  "applepay": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9"
 }

@@ -1,15 +1,15 @@
 {
-  "version": "1.0.66",
+  "version": "1.0.67",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
-    "AI model setting hidden for now",
-    "The shortcut button points to the working Pocket Log again",
+    "New Pocket Log shortcut: works offline with Apple's on-device model, and Apple Pay logging fixed on newer iOS",
+    "Settings → AI model: Auto, ChatGPT or On-device",
     "Removed the beta-only Recent calls list from Settings",
     "Fix: the AI model is picked in the same step as the prompt, so the shortcut no longer stops",
     "Beta: recent calls show more detail"
   ],
-  "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
-  "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
-  "applepay": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
+  "shortcut": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9",
+  "photo": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9",
+  "applepay": "https://www.icloud.com/shortcuts/e9dda0de8df749fb861de3ae335fbfc9"
 }
