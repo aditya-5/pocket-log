@@ -1,4 +1,6 @@
-// ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
+// The parts of Pocket Core that don't touch Scriptable: reading settings out of a
+// backup, learning rules from approved entries, writing prompts, reading the AI's
+// reply and making the import file. Tested on a PC with node --test.
 
 const SCHEMA = 1
 const RULE_MIN = 2 // matching confirmations before something becomes a rule
@@ -444,5 +446,3 @@ function tsv(rows, base) {
     ].join("\n") + "\n"
   )
 }
-
-// ==LOGIC END==

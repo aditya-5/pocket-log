@@ -1,95 +1,9 @@
 // ==MAIN START==
-const fm = FileManager.local()
-const dir = fm.joinPath(fm.documentsDirectory(), "Pocket Core")
-const draftsDir = fm.joinPath(dir, "Drafts")
-for (const d of [dir, draftsDir]) if (!fm.fileExists(d)) fm.createDirectory(d, true)
-const P = n => fm.joinPath(dir, n)
-const readJSON = (n, fallback) => {
-  try {
-    return fm.fileExists(P(n)) ? JSON.parse(fm.readString(P(n))) : fallback
-  } catch (e) {
-    return fallback
-  }
-}
-// Usage counters for the Stats screen (on this phone only).
-function loadStats() {
-  return Object.assign(
-    {
-      since: "",
-      siri: 0,
-      ai: 0,
-      received: 0,
-      files: 0,
-      imported: 0,
-      excluded: 0,
-      kept: 0,
-      corrected: 0,
-      totals: {},
-      counted: []
-    },
-    readJSON("stats.json", {})
-  )
-}
-function bumpStats(f) {
-  try {
-    const s = loadStats()
-    if (!s.since) s.since = new Date().toISOString().slice(0, 10)
-    f(s)
-    writeJSON("stats.json", s)
-  } catch (e) {
-    console.log("stats: " + e)
-  }
-}
-function writeJSON(n, v) {
-  const s = JSON.stringify(v)
-  fm.writeString(P(n + ".tmp"), s)
-  if (fm.readString(P(n + ".tmp")) !== s) throw Error("Could not save " + n)
-  if (fm.fileExists(P(n))) fm.remove(P(n))
-  fm.move(P(n + ".tmp"), P(n))
-}
-const loadSettings = () => readJSON("settings.json", null)
-// Clipboard batches already offered or reviewed, so the same AI reply is never offered twice.
-const clipFp = t => {
-  const s = String(t).replace(/\s+/g, " ").trim()
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
-  return h.toString(36) + "-" + s.length
-}
-const seenClips = () => readJSON("clips.json", [])
-function markClip(t) {
-  const a = seenClips(),
-    f = clipFp(t)
-  if (!a.includes(f)) {
-    a.push(f)
-    writeJSON("clips.json", a.slice(-100))
-  }
-}
-const loadLearning = () => {
-  const L = readJSON("learning.json", null) || emptyLearning()
-  L.seen = L.seen || []
-  return L
-}
-const todayISO = () => {
-  const d = new Date()
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")
-}
-
-async function ask(title, choices, msg = "") {
-  const a = new Alert()
-  a.title = title
-  a.message = msg
-  choices.forEach(x => a.addAction(x))
-  a.addCancelAction("Cancel")
-  return await a.presentSheet()
-}
-async function tell(title, msg) {
-  const a = new Alert()
-  a.title = title
-  a.message = msg
-  a.addAction("OK")
-  await a.presentAlert()
-}
-
+// (Keep the line above. Installed copies of Pocket Core check that a downloaded
+// update contains it before installing, so removing it would block updates.)
+//
+// The script's entry point and screen flow: first-run setup, the Settings web view,
+// reviews (from Siri, the clipboard or a draft) and turning approvals into rules.
 // ---- Settings + learning from a backup ----
 function buildFromBackup(x, previous) {
   x.noteExamples = pickNoteExamples(x.history.map(h => h.note))
@@ -396,46 +310,6 @@ async function setup() {
   return null
 }
 
-// ---- Updates ----
-let LATEST = null
-// Newest published version, or null when up to date / offline.
-async function latestUpdate() {
-  try {
-    const r = new Request(UPDATE_URL + "?t=" + Date.now())
-    r.timeoutInterval = 10
-    const v = await r.loadJSON()
-    LATEST = v
-    const newer = (a, b) => {
-      const x = a.split(".").map(Number),
-        y = b.split(".").map(Number)
-      for (let i = 0; i < 3; i++) {
-        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
-      }
-      return false
-    }
-    return v && v.version && v.url && newer(v.version, VERSION) ? v : null
-  } catch (e) {
-    return undefined
-  }
-}
-async function installUpdate(v) {
-  const code = await new Request(v.url + "?t=" + Date.now()).loadString()
-  if (!code.includes("// Pocket Core") || !code.includes("==MAIN START=="))
-    return { kind: "bad", title: "Update failed", sub: "The download looked wrong. Try again later." }
-  const got = (code.match(/const VERSION = "([^"]+)"/) || [])[1]
-  if (got !== v.version)
-    return {
-      kind: "bad",
-      title: "Not ready yet",
-      sub: "The new version is still publishing. Try again in a few minutes."
-    }
-  const self = module.filename,
-    sfm = self.includes("Mobile Documents") ? FileManager.iCloud() : fm
-  fm.writeString(P("previous-version.js"), sfm.readString(self))
-  sfm.writeString(self, code)
-  return { title: "Updated to " + v.version, sub: "Close Pocket Core and open it again to use it." }
-}
-
 // ---- Review ----
 function freshRows(rows, base) {
   return rows.map(r =>
@@ -716,4 +590,3 @@ try {
     Script.complete()
   }
 }
-// ==MAIN END==

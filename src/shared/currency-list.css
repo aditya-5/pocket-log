@@ -1,0 +1,65 @@
+.cl-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #e8e8ed;
+  color: #8e8e93;
+}
+.cl-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  outline: none;
+  min-width: 0;
+  -webkit-appearance: none;
+}
+.cl-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.cl-head {
+  background: #f6f6f8;
+  color: #8e8e93;
+  font-size: 15px;
+  padding: 8px 16px 6px;
+  border-top: 1px solid #e5e5ea;
+  border-bottom: 1px solid #e5e5ea;
+}
+.cl-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg, #fff);
+  border: 0;
+  border-bottom: 1px solid #e5e5ea;
+  padding: 0 16px;
+  min-height: 50px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink, #111);
+  border-radius: 0;
+}
+.cl-row.on {
+  color: var(--accent, #ff573d);
+  font-weight: 600;
+}
+.cl-empty {
+  padding: 24px 16px;
+  color: #8e8e93;
+}
+.cl-top .cl-search {
+  margin: 0 16px;
+}
+.cl-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}

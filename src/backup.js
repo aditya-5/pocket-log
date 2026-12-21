@@ -1,4 +1,5 @@
-// ==IMPORT START==
+// Reading a Money Manager backup (.mmbak, an SQLite file). extractBackup runs inside
+// a hidden web view with sql.js; readBackupFile asks for the file and drives that.
 // Runs inside a web view with sql.js. Takes an open Database, returns plain data.
 function extractBackup(db) {
   const all = sql => {
@@ -70,7 +71,6 @@ function extractBackup(db) {
   }
   return { base, currencies: currencies.map(c => c.ZISO), accounts, tree, history, used }
 }
-// ==IMPORT END==
 
 const SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/"
 

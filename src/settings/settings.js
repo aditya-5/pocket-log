@@ -1,5 +1,6 @@
-// ==SETTINGS START==
-// Runs inside the settings web view. Talks to the script through window.req / window.reply.
+// The Home and Settings screens' page code, injected into a web view with
+// settings.html. It talks to the script through window.req (page to script) and
+// window.reply (script to page).
 function settingsUI(state) {
   const $ = id => document.getElementById(id)
   const esc = v =>
@@ -211,7 +212,6 @@ function settingsUI(state) {
   $("sheetWrap").onclick = e => {
     if (e.target.id === "sheetWrap") $("sheetWrap").hidden = true
   }
-  const countSubs = s => ["Expense", "Income"].reduce((n, k) => n + s.cats[k].reduce((m, c) => m + c.subs.length, 0), 0)
   const ago = iso => {
     const d = Math.floor((Date.now() - new Date(iso)) / 864e5)
     if (!(d >= 0)) return "recently"
@@ -223,14 +223,6 @@ function settingsUI(state) {
     const y = Math.floor(m / 12)
     return y === 1 ? "a year ago" : y + " years ago"
   }
-  const fmtDate = iso => {
-    try {
-      return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
-    } catch (e) {
-      return iso
-    }
-  }
-
   const gRow = (main, sub, right) =>
     '<div class="g-row"><div class="g-txt">' +
     main +
@@ -421,7 +413,6 @@ function settingsUI(state) {
       () => send("resetAll")
     )
   $("freshPick").onclick = () => send("refresh")
-  let draftsOpen = false
   function renderDrafts(list) {
     const box = $("draftsBox"),
       page = $("draftsList")
@@ -743,11 +734,6 @@ function settingsUI(state) {
     renderEditor()
     show("editor")
   }
-  $("listPencil").innerHTML = ICON.pencil
-  $("listPencil").onclick = () => {
-    $("list").classList.add("editing")
-    renderList()
-  }
   $("curBack").onclick = () => {
     renderEditor()
     show("editor")
@@ -944,8 +930,6 @@ function settingsUI(state) {
   function renderList() {
     const acc = ctx.kind === "accounts"
     $("listTitle").textContent = KIND_TITLE[ctx.kind]
-    $("listPencil").hidden = true
-    $("addBox").hidden = true
     const list = items()
     if (acc) {
       const gs = accGroups().filter(g => list.some(x => (x.group || "Others") === g))
@@ -1009,49 +993,6 @@ function settingsUI(state) {
       }
     )
   }
-  function renameInline(box, i, list, done) {
-    const row = box.querySelector('.mmrow[data-i="' + i + '"] .mmname')
-    row.innerHTML = '<input class="inline" value="' + esc(list[i].name) + '">'
-    const inp = row.querySelector("input")
-    inp.focus()
-    inp.select()
-    const finish = () => {
-      const n = clean(inp.value)
-      if (n && n !== list[i].name) {
-        if (dup(list, n, i)) toast("Already there")
-        else {
-          list[i].name = n
-          list[i].verified = false
-          persist()
-          toast("Saved. Make sure Money Manager uses the same name")
-        }
-      }
-      done()
-    }
-    inp.onblur = finish
-    inp.onkeydown = e => {
-      if (e.key === "Enter") inp.blur()
-    }
-  }
-  function openAdd(placeholder, onAdd) {
-    $("addBox").hidden = false
-    $("addInput").value = ""
-    $("addInput").placeholder = placeholder
-    $("addInput").focus()
-    $("addOk").onclick = () => {
-      const n = clean($("addInput").value)
-      if (!n) return
-      if (onAdd(n) !== false) {
-        $("addBox").hidden = true
-      }
-    }
-    $("addInput").onkeydown = e => {
-      if (e.key === "Enter") $("addOk").onclick()
-    }
-  }
-  $("addCancel").onclick = () => {
-    $("addBox").hidden = true
-  }
   $("listAdd").onclick = () => {
     const list = items(),
       acc = ctx.kind === "accounts"
@@ -1085,8 +1026,6 @@ function settingsUI(state) {
     const c = S.cats[ctx.kind][ctx.i]
     $("itemTitle").textContent = c.name
     $("itemBack").textContent = "‹ " + KIND_TITLE[ctx.kind]
-    $("renameBox").hidden = true
-    $("subAddBox").hidden = true
     $("subBody").innerHTML =
       c.subs.map((s, j) => rowHTML(s, j, null)).join("") || '<p class="hint">No subcategories. Tap ＋ to add one.</p>'
     wireRows(
@@ -1126,25 +1065,6 @@ function settingsUI(state) {
       done: renderItem
     })
   }
-  $("renameCancel").onclick = () => {
-    $("renameBox").hidden = true
-  }
-  $("renameOk").onclick = () => {
-    const list = S.cats[ctx.kind],
-      c = list[ctx.i],
-      n = clean($("itemName").value)
-    $("renameBox").hidden = true
-    if (!n || n === c.name) return
-    if (dup(list, n, ctx.i)) return toast("Already there")
-    c.name = n
-    c.verified = false
-    persist()
-    $("itemTitle").textContent = n
-    toast("Saved. Make sure Money Manager uses the same name")
-  }
-  $("itemName").onkeydown = e => {
-    if (e.key === "Enter") $("renameOk").onclick()
-  }
   $("itemAdd").onclick = () => {
     const c = S.cats[ctx.kind][ctx.i]
     openRename({
@@ -1157,10 +1077,6 @@ function settingsUI(state) {
       make: n => ({ name: n, verified: false }),
       done: renderItem
     })
-  }
-
-  $("subAddCancel").onclick = () => {
-    $("subAddBox").hidden = true
   }
 
   // ---- Replies from the script ----
@@ -1233,4 +1149,3 @@ function settingsUI(state) {
 }
 
 const SETTINGS_HTML = include("settings/settings.html")
-// ==SETTINGS END==

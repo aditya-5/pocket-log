@@ -1,5 +1,6 @@
-// ==REVIEW START== (ported from LedgerSix)
-// The page only changes a draft. Export requires an explicit request.
+// The review screen's page code. Pocket Core injects runUI into a web view together
+// with review.html; it edits the draft in place and only makes the import file
+// when the user taps Share to Money Manager.
 function runUI(s, cfg, makeFile, classic = false) {
   if (cfg.home) {
     const de = document.documentElement,
@@ -972,4 +973,3 @@ function runUI(s, cfg, makeFile, classic = false) {
   go(initial)
 }
 const REVIEW_HTML = include("review/review.html")
-// ==REVIEW END==

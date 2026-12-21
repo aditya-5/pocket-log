@@ -31,7 +31,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const read = f => fs.readFileSync(path.join(root, "src", f), "utf8")
 
 // Order matters: later files use functions and constants from earlier ones.
-export const ORDER = ["logic.js", "backup.js", "review/review.js", "settings/settings.js", "main.js"]
+export const ORDER = [
+  "logic.js",
+  "backup.js",
+  "review/review.js",
+  "settings/settings.js",
+  "storage.js",
+  "updates.js",
+  "main.js"
+]
 
 export function icon(spec) {
   const [name, ...rest] = spec.trim().split(/\s+/)
@@ -83,9 +91,16 @@ export function parts() {
   return out
 }
 
+// Installed copies check for these before accepting an update (see updates.js),
+// so a build without them would leave everyone stuck on their current version.
+const REQUIRED = ["// Pocket Core", "==MAIN START==", /const VERSION = "\d+\.\d+\.\d+"/]
+
 export function build() {
   const p = parts()
-  return p["header.js"] + ORDER.map(f => p[f]).join("\n")
+  const out = p["header.js"] + ORDER.map(f => p[f]).join("\n")
+  for (const r of REQUIRED)
+    if (!(typeof r === "string" ? out.includes(r) : r.test(out))) throw new Error("Build is missing " + r)
+  return out
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

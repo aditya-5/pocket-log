@@ -4,7 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
     <title>Pocket Core</title>
-    <style>{{include settings/settings.css}}</style>
+    <style>
+      {{include shared/export-guide.css}}
+      {{include shared/currency-list.css}}
+      {{include settings/settings.css}}
+      {{include shared/upright.css}}
+    </style>
   </head>
   <body>
     <div id="upright" aria-live="polite">
@@ -295,15 +300,9 @@
         <button class="back" id="listBack">‹ Edit</button>
         <h1 id="listTitle"></h1>
         <span class="hbtns">
-          <button class="hpencil" id="listPencil" aria-label="Edit list" hidden></button>
           <button class="plus" id="listAdd" aria-label="Add">＋</button>
         </span>
       </header>
-      <div class="addbox" id="addBox" hidden>
-        <input id="addInput">
-        <button id="addOk">Add</button>
-        <button id="addCancel" class="muted">Cancel</button>
-      </div>
       <div class="gap"></div>
       <div id="listBody"></div>
     </section>
@@ -339,17 +338,7 @@
           <button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button>
         </span>
       </header>
-      <div class="addbox" id="renameBox" hidden>
-        <input id="itemName">
-        <button id="renameOk">Save</button>
-        <button id="renameCancel" class="muted">Cancel</button>
-      </div>
       <div class="gap"></div>
-      <div class="addbox" id="subAddBox" hidden>
-        <input id="subAddInput" placeholder="New subcategory">
-        <button id="subAddOk">Add</button>
-        <button id="subAddCancel" class="muted">Cancel</button>
-      </div>
       <div id="subBody"></div>
     </section>
     <div id="sheetWrap" class="g-scrim" hidden>
