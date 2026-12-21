@@ -1,5 +1,5 @@
 // The Home and Settings screens' page code, injected into a web view with
-// settings.html. It talks to the script through window.req (page to script) and
+// settings.html. It talks to the script through window.reqQ (page to script, a queue) and
 // window.reply (script to page).
 function settingsUI(state) {
   const $ = id => document.getElementById(id)
@@ -9,9 +9,10 @@ function settingsUI(state) {
     R = state.rules,
     W = state.watching,
     info = state.info || {}
-  window.req = ""
+  window.reqQ = []
   const send = (action, data) => {
-    window.req = JSON.stringify({ action, data, t: Date.now() })
+    // Queued, so two actions sent together (open a link, then save) both arrive.
+    window.reqQ.push(JSON.stringify({ action, data, t: Date.now() }))
   }
   function toast(msg) {
     const t = $("toast"),
@@ -309,27 +310,93 @@ function settingsUI(state) {
     $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     $("apOn").checked = !!S.applePayOn
     apView()
-    renderHero()
+    renderSetup()
   }
   function apView() {
     $("apSummary").textContent = $("apOn").checked ? "Each tap waits for review" : "Off"
   }
-  // ---- Shortcut on Home: Get it first, then Open it ----
+  // ---- Setup checklist on Home ----
+  // Three steps to be set up; two optional extras. Each step is ticked only by doing it
+  // (S.setup, reset with the app): tapping Get, the first entry arriving, a guide's button.
   const SETUP = () => (S.setup = S.setup || {})
+  const STEPS = [
+    { k: "backup", t: "Import your Money Manager settings", d: "Accounts and categories are in" },
+    { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
+    { k: "tried", t: "Log your first entry", d: "Say “Hey Siri, Pocket Log”" },
+    { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: true },
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: true }
+  ]
+  const isDone = k => k === "backup" || !!SETUP()[k]
   function markSetup(k) {
     if (SETUP()[k]) return
     SETUP()[k] = true
     send("saveSettings", S)
-    renderHero()
+    renderSetup()
   }
-  function renderHero() {
-    $("runShortcut").textContent = SETUP().shortcut ? "Open Pocket Log" : "Get the Pocket Log shortcut"
+  const TICK =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+  function stepRow(x) {
+    const ok = isDone(x.k)
+    return (
+      '<button class="g-row setupRow' +
+      (ok ? " ok" : "") +
+      '" data-setup="' +
+      x.k +
+      '"' +
+      (ok ? " disabled" : "") +
+      '><span class="setupTick">' +
+      (ok ? TICK : "") +
+      '</span><div class="g-txt">' +
+      esc(x.t) +
+      "<small>" +
+      esc(x.d) +
+      "</small></div>" +
+      (ok ? "" : '<span class="g-chev"></span>') +
+      "</button>"
+    )
+  }
+  function renderSetup() {
+    const core = STEPS.filter(x => !x.extra),
+      extras = STEPS.filter(x => x.extra),
+      ready = core.every(x => isDone(x.k)),
+      show = !ready || (!SETUP().hidden && extras.some(x => !isDone(x.k)))
+    $("homeHero").hidden = !ready
+    $("runShortcut").textContent = "Open Pocket Log"
+    if (!show) return ($("setupBox").innerHTML = "")
+    const n = core.filter(x => isDone(x.k)).length
+    $("setupBox").innerHTML =
+      '<div class="g-card setupCard"><div class="setupHd"><b>' +
+      (ready ? "You're set up" : "Set up Pocket Log") +
+      "</b><small>" +
+      (ready ? "Add an extra, or hide this" : n + " of " + core.length + " done") +
+      "</small></div>" +
+      (ready ? "" : '<div class="g-list setupList">' + core.map(stepRow).join("") + "</div>") +
+      '<div class="setupSub">Optional</div><div class="g-list setupList">' +
+      extras.map(stepRow).join("") +
+      "</div>" +
+      (ready ? '<button class="g-link" id="setupHide">Hide</button>' : "") +
+      "</div>"
+    $("setupBox")
+      .querySelectorAll("[data-setup]")
+      .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
+    if ($("setupHide"))
+      $("setupHide").onclick = () => {
+        SETUP().hidden = true
+        send("saveSettings", S)
+        renderSetup()
+      }
   }
   function getShortcut() {
     send("getShortcut")
     markSetup("shortcut")
   }
-  $("runShortcut").onclick = () => (SETUP().shortcut ? send("runShortcut") : getShortcut())
+  function setupStep(k) {
+    if (k === "shortcut") getShortcut()
+    else if (k === "tried") send("runShortcut")
+    else if (k === "applePay") $("apWrap").hidden = false
+    else if (k === "widget") $("wgWrap").hidden = false
+  }
+  $("runShortcut").onclick = () => send("runShortcut")
   $("guideShortcut").onclick = getShortcut
   $("apOn").onchange = () => {
     S.applePayOn = $("apOn").checked
@@ -340,7 +407,10 @@ function settingsUI(state) {
   }
   $("guideApplePay").onclick = () => ($("apWrap").hidden = false)
   $("guideWidget").onclick = () => ($("wgWrap").hidden = false)
-  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
+  $("wgGo").onclick = () => {
+    $("wgWrap").hidden = true
+    markSetup("widget")
+  }
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
     if (!S.applePayOn) {

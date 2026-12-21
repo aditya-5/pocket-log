@@ -240,6 +240,13 @@ test("a statement row waiting in another draft is flagged, not left out", async 
   assert.ok(!draft.rows[0].dupAuto)
 })
 
+test("the first entry ticks Log your first entry on the setup checklist", async () => {
+  const files = new Map()
+  const reply = "2026-12-01|Expense|3.40|GBP|-|-|-|Coffee|-\nEND|1"
+  assert.equal(await runScript({ input: "SAVE|20261221100000005|" + reply, settings: example(), files }), "OK")
+  assert.equal(JSON.parse(files.get("/docs/Pocket Core/settings.json")).setup.tried, true)
+})
+
 test("two pictures that give one entry say so on the review", async () => {
   const files = new Map()
   const S = example()

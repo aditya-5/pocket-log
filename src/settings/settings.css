@@ -3609,3 +3609,63 @@ html.noAnim::before {
 #settings .homeAi .g-two {
   padding: 0 16px;
 }
+
+/* Setup checklist card on Home */
+#settings .setupCard {
+  margin: 8px 16px 20px;
+  padding: 18px 0 8px;
+  gap: 0;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+.setupHd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 16px 10px;
+}
+.setupHd b {
+  font-size: 18px;
+}
+.setupHd small {
+  color: var(--sub, #8e8e93);
+  font-size: 13px;
+}
+.setupSub {
+  padding: 14px 16px 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--sub, #8e8e93);
+}
+#settings .setupList {
+  border: 0;
+  margin: 0;
+}
+.setupTick {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ff573d;
+  display: grid;
+  place-items: center;
+}
+.setupRow.ok .setupTick {
+  background: #34c759;
+  border-color: #34c759;
+}
+.setupRow.ok .g-txt {
+  color: var(--sub, #8e8e93);
+}
+.setupRow.ok {
+  opacity: 1;
+}
+#settings .setupCard #setupHide {
+  align-self: center;
+  margin: 6px 0 4px;
+}
+/* Home section titles sit on the page, not on a grey band */
+#settings .g-label {
+  background: none;
+}

@@ -1,12 +1,12 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
-    "New Home: your waiting reviews right on Home",
-    "One button to get, then open, the Pocket Log shortcut",
-    "Apple Pay and the widget are under Guide → Extras",
-    "Reviews are named Today, Yesterday or by day"
+    "Fixed: Get the Pocket Log shortcut did nothing",
+    "A setup checklist on Home that ticks itself off as you go",
+    "Waiting reviews right on Home",
+    "Apple Pay and the widget are optional extras in the checklist and the Guide"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

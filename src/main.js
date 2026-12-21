@@ -157,7 +157,7 @@ async function openSettings(pending) {
             : "offline"
       })
     }
-    const raw = await web.evaluateJavaScript("window.req||''")
+    const raw = await web.evaluateJavaScript("(window.reqQ && window.reqQ.shift()) || ''")
     if (!raw || raw === lastReq) continue
     lastReq = raw
     const { action, data } = JSON.parse(raw)
@@ -628,6 +628,11 @@ function stamp() {
 // logged left out. Throws when the reply has no transactions.
 function newDraft(packet, file, S, host) {
   const rows = freshRows(applyRules(loadLearning(), parsePacket(packet, S.base)), S.base)
+  // Ticks "Log your first entry" on Home's setup checklist.
+  if (!(S.setup || {}).tried) {
+    S.setup = Object.assign(S.setup || {}, { tried: true })
+    writeJSON("settings.json", S)
+  }
   bumpStats(st => {
     st[host ? "ai" : "siri"]++
     st.received += rows.length
