@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.67"
+const VERSION = "1.0.68"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4142,6 +4142,7 @@ function settingsUI(state) {
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
     window.scrollTo(0, 0)
     if (typeof fitLock === "function") requestAnimationFrame(fitLock)
+    if (id === "draftsPage") requestAnimationFrame(() => fitSee())
   }
   // Export guide: swipeable steps that play on their own until touched
 // Export guide carousel: swipeable steps with dots, auto-advancing every 3 s until touched.
@@ -4855,7 +4856,28 @@ function initEx(root) {
     fadeWait(w)
   }
   // The bottom fade shows only while there's more list below.
-  const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+  // The top fade shows once it's scrolled down. Home's list and the Reviews page share these.
+  const fadeWait = w => {
+    w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+    w.classList.toggle("moreUp", w.scrollTop > 2)
+  }
+  // Reviews page: each list scrolls inside the screen, above its hint, with the same fades.
+  function fitSee() {
+    if (CUR !== "draftsPage") return
+    ;["draftsList", "sharedList"].forEach(id => {
+      const w = $(id)
+      if (!w || w.closest("[hidden]")) return
+      w.style.maxHeight = ""
+      const hint = w.nextElementSibling,
+        room = innerHeight - w.getBoundingClientRect().top - (hint ? hint.offsetHeight + 36 : 24)
+      w.style.maxHeight = Math.max(room, 120) + "px"
+      fadeWait(w)
+    })
+  }
+  ;["draftsList", "sharedList"].forEach(id =>
+    $(id).addEventListener("scroll", () => fadeWait($(id)), { passive: true })
+  )
+  addEventListener("resize", fitSee)
   // Home's review list: pulling up past its end opens See all, when some reviews aren't
   // on Home. A ring fills as you pull, like a browser's pull-to-refresh. The page itself
   // never moves.
@@ -4971,6 +4993,7 @@ function initEx(root) {
   let SHARED = state.shared || [],
     LAST_WAIT = []
   function renderDrafts(list) {
+    requestAnimationFrame(() => fitSee())
     LAST_WAIT = list || []
     const box = $("draftsBox"),
       page = $("draftsList")
@@ -5034,6 +5057,7 @@ function initEx(root) {
     document.querySelectorAll("#seeSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t))
     $("seeWait").hidden = t !== "wait"
     $("seeShared").hidden = t !== "shared"
+    fitSee()
   }
   document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
   function wireDraftRows(page) {
@@ -10186,9 +10210,29 @@ html.noBackup #draftsBox {
 .homeWait {
   overflow: hidden;
 }
-.homeWait.more {
+.homeWait.more,
+#draftsList.more,
+#sharedList.more {
   -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
   mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+.homeWait.moreUp,
+#draftsList.moreUp,
+#sharedList.moreUp {
+  -webkit-mask-image: linear-gradient(transparent, #000 40px);
+  mask-image: linear-gradient(transparent, #000 40px);
+}
+.homeWait.more.moreUp,
+#draftsList.more.moreUp,
+#sharedList.more.moreUp {
+  -webkit-mask-image: linear-gradient(transparent, #000 40px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(transparent, #000 40px, #000 calc(100% - 56px), transparent);
+}
+#draftsList,
+#sharedList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .freshManual {
   display: block;

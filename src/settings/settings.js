@@ -116,6 +116,7 @@ function settingsUI(state) {
     document.body.className = $(id).classList.contains("g") ? "glass" : "mm"
     window.scrollTo(0, 0)
     if (typeof fitLock === "function") requestAnimationFrame(fitLock)
+    if (id === "draftsPage") requestAnimationFrame(() => fitSee())
   }
   // Export guide: swipeable steps that play on their own until touched
   // {{include shared/export-guide.js}}
@@ -763,7 +764,28 @@ function settingsUI(state) {
     fadeWait(w)
   }
   // The bottom fade shows only while there's more list below.
-  const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+  // The top fade shows once it's scrolled down. Home's list and the Reviews page share these.
+  const fadeWait = w => {
+    w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+    w.classList.toggle("moreUp", w.scrollTop > 2)
+  }
+  // Reviews page: each list scrolls inside the screen, above its hint, with the same fades.
+  function fitSee() {
+    if (CUR !== "draftsPage") return
+    ;["draftsList", "sharedList"].forEach(id => {
+      const w = $(id)
+      if (!w || w.closest("[hidden]")) return
+      w.style.maxHeight = ""
+      const hint = w.nextElementSibling,
+        room = innerHeight - w.getBoundingClientRect().top - (hint ? hint.offsetHeight + 36 : 24)
+      w.style.maxHeight = Math.max(room, 120) + "px"
+      fadeWait(w)
+    })
+  }
+  ;["draftsList", "sharedList"].forEach(id =>
+    $(id).addEventListener("scroll", () => fadeWait($(id)), { passive: true })
+  )
+  addEventListener("resize", fitSee)
   // Home's review list: pulling up past its end opens See all, when some reviews aren't
   // on Home. A ring fills as you pull, like a browser's pull-to-refresh. The page itself
   // never moves.
@@ -879,6 +901,7 @@ function settingsUI(state) {
   let SHARED = state.shared || [],
     LAST_WAIT = []
   function renderDrafts(list) {
+    requestAnimationFrame(() => fitSee())
     LAST_WAIT = list || []
     const box = $("draftsBox"),
       page = $("draftsList")
@@ -942,6 +965,7 @@ function settingsUI(state) {
     document.querySelectorAll("#seeSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t))
     $("seeWait").hidden = t !== "wait"
     $("seeShared").hidden = t !== "shared"
+    fitSee()
   }
   document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
   function wireDraftRows(page) {
