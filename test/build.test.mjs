@@ -163,3 +163,11 @@ test("a long reply is saved in the background (SAVE) and opened by id later", as
   assert.equal(await runScript({ input: "SAVE|20261221100000001|nothing useful", settings: S, files }), "ERROR")
   assert.equal(files.get("/docs/Pocket Core/last-error.txt"), "No transactions could be found.")
 })
+
+test("an empty statement explains that no text was read from the file", async () => {
+  const files = new Map()
+  const S = example()
+  await runScript({ input: "PROMPT:statement\n", settings: S, files })
+  assert.equal(await runScript({ input: "SAVE|20261221100000002|CHECK", settings: S, files }), "ERROR")
+  assert.match(files.get("/docs/Pocket Core/last-error.txt"), /^No text could be read from that file \(0 characters\)/)
+})

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.92"
+const VERSION = "0.1.93"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -9478,8 +9478,24 @@ function saveReply(id, packet, S) {
     fm.writeString(fm.joinPath(draftsDir, file), JSON.stringify(newDraft(packet, file, S, false)))
     return "OK"
   } catch (e) {
-    fm.writeString(P("last-error.txt"), String(e.message || e))
+    fm.writeString(P("last-error.txt"), statementError() || String(e.message || e))
     return "ERROR"
+  }
+}
+// Why a statement gave nothing: was any text read from the file at all?
+function statementError() {
+  try {
+    const p = JSON.parse(fm.readString(P("last-prompt.json")))
+    if (p.mode !== "statement") return ""
+    return p.chars < 40
+      ? "No text could be read from that file (" +
+          p.chars +
+          " characters). It may be a scanned PDF: take screenshots of the statement and use Choose from Photos instead."
+      : "ChatGPT found no transactions in the statement (" +
+          p.chars +
+          " characters read). Try a shorter statement, or screenshots."
+  } catch (e) {
+    return ""
   }
 }
 async function openSaved(id, S) {
@@ -9571,7 +9587,8 @@ async function main() {
       text = pm[2].trim()
     const mode = pm[1].toLowerCase()
     // The reply comes back separately (PL1), so remember a statement was asked for.
-    if (mode === "statement") fm.writeString(P("last-prompt.json"), JSON.stringify({ mode, at: Date.now() }))
+    if (mode === "statement")
+      fm.writeString(P("last-prompt.json"), JSON.stringify({ mode, at: Date.now(), chars: text.length }))
     Script.setShortcutOutput(
       mode === "voice"
         ? voicePrompt(S, L, text, todayISO())
