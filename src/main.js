@@ -1003,7 +1003,10 @@ function logCall(input) {
       list = fm.fileExists(f) ? JSON.parse(fm.readString(f)) : []
     const d = new Date(),
       t = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":")
-    list.unshift(t + (config.runsInApp ? " app " : " bg ") + (input.replace(/\s+/g, " ").slice(0, 28) || "(empty)"))
+    const what = input
+      ? input.replace(/\s+/g, " ").slice(0, 28) + (input.length > 28 ? " (" + input.length + ")" : "")
+      : "(empty) q=" + JSON.stringify(Object.keys(args.queryParameters || {})) + " url=" + String(args.url || "").length
+    list.unshift(t + (config.runsInApp ? " app " : " bg ") + what)
     fm.writeString(f, JSON.stringify(list.slice(0, 8)))
   } catch (e) {}
 }

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.61"
+const VERSION = "1.0.62"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -12370,7 +12370,10 @@ function logCall(input) {
       list = fm.fileExists(f) ? JSON.parse(fm.readString(f)) : []
     const d = new Date(),
       t = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":")
-    list.unshift(t + (config.runsInApp ? " app " : " bg ") + (input.replace(/\s+/g, " ").slice(0, 28) || "(empty)"))
+    const what = input
+      ? input.replace(/\s+/g, " ").slice(0, 28) + (input.length > 28 ? " (" + input.length + ")" : "")
+      : "(empty) q=" + JSON.stringify(Object.keys(args.queryParameters || {})) + " url=" + String(args.url || "").length
+    list.unshift(t + (config.runsInApp ? " app " : " bg ") + what)
     fm.writeString(f, JSON.stringify(list.slice(0, 8)))
   } catch (e) {}
 }

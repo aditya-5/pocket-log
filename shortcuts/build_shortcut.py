@@ -221,6 +221,8 @@ def finish_saved(head):
         A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run2, fileName="Pocket Core", parameter=var("save"), runInApp=False, ShowWhenRun=False),
         A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base + "OPEN%7C", ("var", "draftid")])}),
     ]
+SAVED = os.environ.get("POCKET_SAVED") == "1"
+if SAVED: finish = finish_saved
 actions += finish(head)
 if kind == "all":
     # Speak: the same steps as the voice shortcut, finished on their own.
