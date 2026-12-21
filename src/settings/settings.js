@@ -187,9 +187,22 @@ function settingsUI(state) {
           go(j, false)
         })
     )
+    // Opening the drawer starts the walkthrough again from the first step.
+    g.restart = () => {
+      auto = true
+      g.classList.remove("manual")
+      k = 0
+      render()
+      schedule()
+    }
     render()
     schedule()
   })
+  function openGuide() {
+    $("guideWrap").hidden = false
+    const g = document.querySelector("#guideWrap .gRun")
+    if (g && g.restart) g.restart()
+  }
   // No page scrolling (or scroll bar) on Home and Settings when everything fits
   function fitLock() {
     const h = document.documentElement
@@ -334,7 +347,7 @@ function settingsUI(state) {
   // (S.setup, reset with the app): tapping Get, the first entry arriving, a guide's button.
   const SETUP = () => (S.setup = S.setup || {})
   const STEPS = [
-    { k: "backup", t: "Import your Money Manager settings", d: "Accounts and categories are in" },
+    { k: "backup", t: "Import Money Manager settings", d: "Accounts and categories are in" },
     { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
     { k: "tried", t: "Log your first entry", d: "“Hey Siri, Pocket Log”" },
     // Extras can't be checked from here: they tick once their guide has been opened
@@ -356,9 +369,21 @@ function settingsUI(state) {
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
   const seen = () => (SETUP().seen = SETUP().seen || {})
   // Steps unlock in order: import first, then the shortcut, then everything else.
-  const isLocked = k => (k === "backup" ? false : k === "shortcut" ? !!S.empty : !!S.empty || !SETUP().shortcut)
-  const LOCK =
-    '<span class="setupLock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>'
+  // After "Get the shortcut", the rows it unlocks stay locked until you're back in Pocket
+  // Core, then their locks spring open once (SETUP().unlockAnim) so you see they're ready.
+  let unlockNow = false
+  const unlocking = k => !!SETUP().unlockAnim && k !== "backup" && k !== "shortcut"
+  const isLocked = k =>
+    k === "backup"
+      ? false
+      : k === "shortcut"
+        ? !!S.empty
+        : !!S.empty || !SETUP().shortcut || (unlocking(k) && !unlockNow)
+  const lockSvg =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  const LOCK = '<span class="setupLock">' + lockSvg + "</span>"
+  const OPENING = '<span class="setupLock opening">' + lockSvg + "</span>"
+  const chevOr = k => (unlocking(k) && unlockNow ? OPENING : '<span class="g-chev"></span>')
   function stepRow(x) {
     const later = isLocked(x.k) ? " disabled" : ""
     if (x.extra)
@@ -376,7 +401,7 @@ function settingsUI(state) {
         "<small>" +
         esc(x.k === "applePay" ? (S.applePayOn ? "On · each tap waits for review" : "Off") : x.d) +
         "</small></div>" +
-        (later ? LOCK : '<span class="g-chev"></span>') +
+        (later ? LOCK : chevOr(x.k)) +
         "</button>"
       )
     const ok = isDone(x.k)
@@ -394,7 +419,7 @@ function settingsUI(state) {
       "<small>" +
       esc(x.d) +
       "</small></div>" +
-      (ok && x.k === "backup" ? "" : later && !ok ? LOCK : '<span class="g-chev"></span>') +
+      (ok && x.k === "backup" ? "" : later && !ok ? LOCK : ok ? '<span class="g-chev"></span>' : chevOr(x.k)) +
       "</button>"
     )
   }
@@ -488,8 +513,27 @@ function settingsUI(state) {
   )
   function getShortcut() {
     send("getShortcut")
+    if (!SETUP().shortcut) SETUP().unlockAnim = true
     markSetup("shortcut")
   }
+  function playUnlock() {
+    if (!SETUP().unlockAnim || unlockNow) return
+    unlockNow = true
+    renderSetup()
+    setTimeout(() => {
+      delete SETUP().unlockAnim
+      unlockNow = false
+      send("saveSettings", S)
+      renderSetup()
+    }, 1300)
+  }
+  // Back from the Shortcuts app (or opening Pocket Core again later): play it then.
+  let wasHidden = false
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) wasHidden = true
+    else if (wasHidden) setTimeout(playUnlock, 350)
+  })
+  if (SETUP().unlockAnim) setTimeout(playUnlock, 600)
   function setupStep(k) {
     if (STEPS.some(x => x.k === k && x.extra) && !seen()[k]) {
       seen()[k] = true
@@ -502,7 +546,7 @@ function settingsUI(state) {
     } else if (k === "shortcut") getShortcut()
     else if (k === "tried") {
       markSetup("tried")
-      show("about")
+      openGuide()
     } else if (k === "applePay") {
       // The setup guide only matters once logging is on; it slides in with the switch.
       $("apMore").classList.add("still")
@@ -548,7 +592,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap", "setupWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap", "setupWrap", "guideWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })
@@ -634,7 +678,7 @@ function settingsUI(state) {
       setTimeout(() => send("paste", "pre"), 400)
     }
   }
-  $("openAbout").onclick = () => show("about")
+  $("openAbout").onclick = openGuide
   $("openIosSettings").onclick = () => send("openIosSettings")
   $("resetAll").onclick = () =>
     confirmSheet(

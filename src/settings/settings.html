@@ -92,16 +92,6 @@
         </div>
       </div>
     </section>
-    <section id="about" class="g" hidden>
-      <header class="g-bar">
-        <button class="g-back" data-back >‹ Home</button>
-        <h1>Guide</h1>
-        <span></span>
-      </header>
-      <div class="g-wrap">
-        {{include settings/guide.html}}
-      </div>
-    </section>
     <section id="stats" class="g" hidden>
       <header class="g-bar">
         <button class="g-back" data-back >‹ Settings</button>
@@ -322,15 +312,21 @@
             <span class="g-num">1</span>
             <div><button class="g-btn wide" id="copyPrompt">{{icon copy size=18}} Copy instructions</button></div>
           </li>
-          <li>
+          <li class="btnStep">
             <span class="g-num">2</span>
-            <div><b>Paste them into your AI chat</b><small>Then say or type what you spent, and copy its reply.</small></div>
+            <div><b>Paste them into your AI chat</b></div>
           </li>
           <li class="btnStep">
             <span class="g-num">3</span>
             <div><button class="g-btn wide fill" id="pasteBatch">{{icon clipboard-paste size=18 stroke=#fff}} Paste reply here</button></div>
           </li>
         </ol>
+      </div>
+    </div>
+    <div id="guideWrap" class="g-scrim" hidden>
+      <div class="g-sheet pick">
+        <b>Log your first entry</b>
+        {{include settings/guide.html}}
       </div>
     </div>
     <div id="setupWrap" class="g-scrim" hidden>

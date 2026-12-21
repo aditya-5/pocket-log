@@ -1,13 +1,13 @@
 {
-  "version": "1.0.30",
+  "version": "1.0.31",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Locks spring open once you're back from getting the shortcut",
+    "Log your first entry opens in a drawer",
+    "Shorter step names and AI drawer text",
     "Drawers have a grab bar: drag down to close",
-    "Setup & extras is the first row on Home",
-    "Widget drawer: no Done button",
-    "Less space at the bottom of drawers",
-    "Locked steps show just the lock, no blur"
+    "Setup & extras is the first row on Home"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
