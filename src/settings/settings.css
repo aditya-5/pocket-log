@@ -3912,8 +3912,16 @@ html:has(.g-scrim:not([hidden])) #toast {
   margin-top: 10px;
   gap: 6px;
 }
-#limWrap #openIosSettings {
-  margin-top: 14px;
+/* Only "Settings" is the link; the rest of the path is plain text. */
+#limWrap p.limSign {
+  margin: 16px 0 0;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+#limWrap .limSign .optLink {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
 }
 #limWrap .g-sheet {
   padding-bottom: calc(28px + env(safe-area-inset-bottom));
