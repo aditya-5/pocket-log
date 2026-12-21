@@ -33,11 +33,10 @@ def tokens(parts):
 def A(ident, **params): return {"WFWorkflowActionIdentifier": ident, "WFWorkflowActionParameters": params}
 def setvar(name, value): return A("is.workflow.actions.setvariable", WFInput=value, WFSerializationType="WFTextTokenAttachment", WFVariableName=name)
 def flag(word, src, u):
-    """Text that is `word` when the variable `src` starts with it, else empty. Lets an If use
-    "has any value" instead of comparing text: newer iOS leaves an If's typed comparison
-    word blank ("Please choose a value for each parameter in this action")."""
-    return A("is.workflow.actions.text.replace", CustomOutputName=word + " Flag", UUID=u, WFInput=tokens([("var", src)]),
-             WFReplaceTextFind="^(" + word + ")?[\\s\\S]*$", WFReplaceTextReplace="$1", WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
+    """Matches when the variable `src` starts with `word`; no match gives an empty list, which
+    "has any value" reads correctly. (An If can't compare typed words on newer iOS: they show
+    blank. A Replace Text that leaves empty text still counts as a value.)"""
+    return A("is.workflow.actions.text.match", CustomOutputName=word + " Flag", UUID=u, WFMatchTextPattern="^" + word, WFMatchTextCaseSensitive=True, text=tokens([("var", src)]))
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "voice"
 STATEMENT = {"placeholder": "statement branch"}
