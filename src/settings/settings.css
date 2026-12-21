@@ -3901,6 +3901,22 @@ html:has(.g-scrim:not([hidden])) #toast {
 #limWrap .opts {
   width: 100%;
   text-align: left;
+  padding: 0;
+  gap: 10px;
+  margin-top: 4px;
+}
+#limWrap .opt {
+  padding: 14px 16px;
+}
+#limWrap .opt ul {
+  margin-top: 10px;
+  gap: 6px;
+}
+#limWrap #openIosSettings {
+  margin-top: 14px;
+}
+#limWrap .g-sheet {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
 }
 
 /* All set up open: the rest of Home steps back so the card has the focus. */
