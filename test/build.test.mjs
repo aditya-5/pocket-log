@@ -130,7 +130,7 @@ test("Apple Pay: a payment is saved to a draft at once, then the AI's answer is 
 
 test("Apple Pay: switched off in Settings, or not set up, the shortcut is told to stop", async () => {
   const S = example()
-  S.applePayOff = true
+  S.applePayOn = false
   assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY", settings: S }), "SKIP")
   assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY" }), "SKIP")
 })

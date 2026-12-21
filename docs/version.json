@@ -1,14 +1,14 @@
 {
-  "version": "0.1.95",
+  "version": "0.1.96",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Apple Pay logging: switch it on in Settings, and a step-by-step guide to set up the shortcut",
     "Home screen widget: entries to review and today's spend (add a Scriptable widget, choose Pocket Core)",
     "Photo shortcut now includes Bank statement",
     "Bank statements: clearer message when nothing could be read",
     "Bank statements: long replies are saved first, then opened (needs the updated photo shortcut)",
-    "Bank statement catch-up: rows you already logged arrive excluded (needs the updated photo shortcut)",
-    "Duplicate guard: warns when an entry matches one already logged or waiting in a draft"
+    "Bank statement catch-up: rows you already logged arrive excluded (needs the updated photo shortcut)"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075",
   "photo": "https://www.icloud.com/shortcuts/98cb047a754a44c5af4171f5c3a5624e"

@@ -90,7 +90,7 @@
           </div>
           <button class="g-row" id="getApplePay" hidden>
             <span class="g-ic"></span>
-            <div class="g-txt">Get the Apple Pay shortcut<small>Then turn on Automation at the top of it</small></div>
+            <div class="g-txt">Set up the Apple Pay shortcut<small>Add it, then turn on Automation</small></div>
             <span class="g-chev"></span>
           </button>
           <button class="g-row" id="openLearned">
@@ -383,6 +383,15 @@
         <p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p>
         <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button>
         <button class="g-btn wide" id="pickNo">Cancel</button>
+      </div>
+    </div>
+    <div id="apWrap" class="g-scrim" hidden>
+      <div class="g-sheet pick">
+        <span class="pickIc">{{icon credit-card size=28}}</span>
+        <b>Set up Apple Pay logging</b>
+        <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
+        <p class="pickHow">iOS adds the shortcut with Automation off, so step 3 is needed once.</p>
+        <button class="g-btn wide fill" id="apGo">Get the Apple Pay shortcut</button>
       </div>
     </div>
     <div id="clipBar" class="g-clip" hidden>

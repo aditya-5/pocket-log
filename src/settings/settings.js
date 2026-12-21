@@ -307,21 +307,26 @@ function settingsUI(state) {
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
     $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version
-    $("apOn").checked = !S.applePayOff
+    $("apOn").checked = !!S.applePayOn
     apView()
   }
   function apView() {
     const on = $("apOn").checked
-    $("apSummary").textContent = on ? "Saves each tap once the shortcut is added" : "Off"
+    $("apSummary").textContent = on ? "Each tap goes into a draft for review" : "Off"
     $("getApplePay").hidden = !on
   }
   $("apOn").onchange = () => {
-    if ($("apOn").checked) delete S.applePayOff
-    else S.applePayOff = true
+    S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
   }
-  $("getApplePay").onclick = () => send("getApplePayShortcut")
+  $("getApplePay").onclick = () => {
+    $("apWrap").hidden = false
+  }
+  $("apGo").onclick = () => {
+    $("apWrap").hidden = true
+    send("getApplePayShortcut")
+  }
   $("refresh").onclick = () => {
     $("pickWrap").hidden = false
   }
@@ -333,7 +338,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })

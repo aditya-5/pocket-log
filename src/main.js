@@ -680,7 +680,7 @@ function applePayDraft(day) {
 function applePayIn(input) {
   const [, id, amount, merchant, card] = input.split("\n").map(x => x.trim())
   const S = loadSettings()
-  if (!S || S.applePayOff || !/^\d{17}$/.test(id || "")) return "SKIP"
+  if (!S || !S.applePayOn || !/^\d{17}$/.test(id || "")) return "SKIP"
   const L = loadLearning(),
     pay = applePayFacts(S, L, { id, amount, merchant, card })
   const d = applePayDraft(pay.date)

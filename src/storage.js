@@ -49,7 +49,16 @@ function writeJSON(n, v) {
   if (fm.fileExists(P(n))) fm.remove(P(n))
   fm.move(P(n + ".tmp"), P(n))
 }
-const loadSettings = () => readJSON("settings.json", null)
+// Apple Pay logging is switched on in Settings. Before that switch existed it was on unless
+// turned off, so anyone who has already logged Apple Pay payments keeps it on.
+const loadSettings = () => {
+  const S = readJSON("settings.json", null)
+  if (S && S.applePayOn === undefined) {
+    S.applePayOn = !S.applePayOff && (loadStats().applePay || 0) > 0
+    delete S.applePayOff
+  }
+  return S
+}
 // Clipboard batches already offered or reviewed, so the same AI reply is never offered twice.
 const clipFp = t => {
   const s = String(t).replace(/\s+/g, " ").trim()
