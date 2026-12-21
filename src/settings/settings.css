@@ -4567,6 +4567,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 .pullPill {
   position: fixed;
   left: 50%;
+  width: max-content;
   z-index: 15;
   display: flex;
   align-items: center;

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.51"
+const VERSION = "1.0.52"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4655,10 +4655,12 @@ function initEx(root) {
       inList = false
     const atEnd = () => !w || w.scrollTop + w.clientHeight >= w.scrollHeight - 2
     const atTop = () => !w || w.scrollTop <= 0
+    const hidden = () => Number($("draftsBox").dataset.hidden || 0)
     const paint = () => {
       const bar = $("tabbar"),
         bottom = bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight
-      paintPull(pullUp, dir < 0 ? p : 0, bottom - 52, "Pull up for all reviews", "Release for all reviews")
+      const n = hidden()
+      paintPull(pullUp, dir < 0 ? p : 0, bottom - 52, "Pull up for " + n + " more", "Release for all reviews")
       paintPull(pullDown, dir > 0 ? p : 0, 74, "Pull to check for new entries", "Release to check")
       home.querySelector(".g-wrap").style.transform = dir > 0 && p ? "translateY(" + p * 0.4 + "px)" : ""
     }
@@ -4685,7 +4687,8 @@ function initEx(root) {
           if (dy < 0 && inList && !atEnd()) return ((y0 = y), undefined)
           if (dy > 0 && inList && !atTop()) return ((y0 = y), undefined)
           if (Math.abs(dy) < 4) return
-          if (dy < 0 && !w) return
+          // Pulling up only means something when some reviews aren't on Home.
+          if (dy < 0 && !(hidden() > 0)) return
           dir = dy < 0 ? -1 : 1
         }
         e.preventDefault()
@@ -4695,6 +4698,13 @@ function initEx(root) {
       },
       { passive: false }
     )
+    // iOS cancels the touch when it takes over scrolling: put everything back.
+    home.addEventListener("touchcancel", () => {
+      if (!dir) return
+      p = 0
+      paint()
+      dir = 0
+    })
     home.addEventListener("touchend", () => {
       if (!dir) return
       const go = p >= PULL,
@@ -4748,6 +4758,8 @@ function initEx(root) {
       "</div>"
     )
   }
+  // Home holds the newest reviews; any beyond these are only in See all.
+  const HOME_MAX = 10
   function renderDrafts(list) {
     const box = $("draftsBox"),
       page = $("draftsList")
@@ -4761,7 +4773,7 @@ function initEx(root) {
       (list.length
         ? '<div class="g-list homeWait">' +
           list
-            .slice(0, 20)
+            .slice(0, HOME_MAX)
             .map(d => waitingRow(d, true))
             .join("") +
           "</div>"
@@ -4769,6 +4781,7 @@ function initEx(root) {
           TICK +
           "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    box.dataset.hidden = Math.max(0, list.length - HOME_MAX)
     const hw = box.querySelector(".homeWait")
     if (hw) hw.addEventListener("scroll", () => fadeWait(hw), { passive: true })
     requestAnimationFrame(fitWait)
@@ -10703,6 +10716,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 .pullPill {
   position: fixed;
   left: 50%;
+  width: max-content;
   z-index: 15;
   display: flex;
   align-items: center;
