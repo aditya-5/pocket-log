@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.2.1"
+const VERSION = "0.2.2"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = "https://www.icloud.com/shortcuts/cf042ab54df446fd82748e86ae6afc12"
@@ -10026,9 +10026,11 @@ function newDraft(packet, file, S, host) {
   const lp = host ? null : lastPrompt(),
     statement = !!lp && lp.mode === "statement",
     notice = picturesNotice(lp, rows.length)
-  // A statement repeats what's already logged: leave those rows out (they can be put back).
+  // A statement repeats what's already imported: leave those rows out (they can be put back).
+  // A match still waiting in another draft only gets the Duplicate? warning, since that
+  // draft may never be shared.
   if (statement) {
-    const logged = recentLogged(file, S.base)
+    const logged = recentLogged(file, S.base).filter(x => x.where === "imported")
     for (const r of rows)
       if (findDuplicate(r, logged)) {
         r.status = "Skipped"

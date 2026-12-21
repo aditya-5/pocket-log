@@ -202,6 +202,32 @@ test("an empty statement explains that no text was read from the file", async ()
   assert.match(files.get("/docs/Pocket Core/last-error.txt"), /^No text could be read from that file \(0 characters\)/)
 })
 
+test("a statement row waiting in another draft is flagged, not left out", async () => {
+  const files = new Map()
+  const S = example()
+  files.set(
+    "/docs/Pocket Core/Drafts/20261220100000000.json",
+    JSON.stringify({
+      rows: [
+        {
+          status: "Pending",
+          date: "2026-11-13",
+          note: "Studio refund",
+          amount: "156.50",
+          currency: "GBP",
+          type: "Income"
+        }
+      ]
+    })
+  )
+  await runScript({ input: "PROMPT:statement\n13/11 SP 33MMSTUDIO 156.50", settings: S, files })
+  const reply = "2026-11-13|Income|156.50|GBP|-|-|-|Studio refund|-\nEND|1"
+  assert.equal(await runScript({ input: "SAVE|20261221100000004|" + reply, settings: S, files }), "OK")
+  const draft = JSON.parse(files.get("/docs/Pocket Core/Drafts/20261221100000004.json"))
+  assert.equal(draft.rows[0].status, "Pending")
+  assert.ok(!draft.rows[0].dupAuto)
+})
+
 test("two pictures that give one entry say so on the review", async () => {
   const files = new Map()
   const S = example()
