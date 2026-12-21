@@ -67,6 +67,19 @@ export function pages() {
     }))
     state.saved = "2.json"
   }
+  // PV=shared: one review ready to share, two shared, and one that was just shared.
+  if (process.env.PV === "shared") {
+    state.settings = Object.assign({}, S, { setup: { shortcut: true, tried: true, seen: {} } })
+    state.drafts = [
+      { file: "3.json", label: "Today, 19:47", detail: "3 entries · 2 to review", left: 2 },
+      { file: "1.json", label: "Today, 09:12", detail: "4 entries · ready to share", ready: true }
+    ]
+    state.shared = [
+      { file: "0.json", label: "Yesterday, 18:10", detail: "5 entries · shared 20 Dec, 18:30", shared: 1 },
+      { file: "00.json", label: "Fri 19 Dec, 12:02", detail: "2 entries · shared 19 Dec, 12:05", shared: 1 }
+    ]
+    state.gone = { file: "2.json", label: "Today, 14:20", detail: "3 entries · ready to share" }
+  }
   // PV=empty: set up, with nothing waiting for review.
   if (process.env.PV === "empty") {
     state.settings = Object.assign({}, S, { setup: { shortcut: true, tried: true, seen: {} } })
@@ -82,7 +95,7 @@ export function pages() {
   return {
     "review.html": run(
       pc.REVIEW_HTML,
-      `(${pc.runUI})(${JSON.stringify({ i: 0, rows, newReview: true })},${JSON.stringify(cfg)},(${pc.tsv}),false)`
+      `(${pc.runUI})(${JSON.stringify(Object.assign({ i: 0, rows, newReview: true }, process.env.PV === "locked" ? { shared: Date.UTC(2026, 11, 21, 19, 47), newReview: true } : {}))},${JSON.stringify(cfg)},(${pc.tsv}),false)`
     ),
     "settings.html": run(pc.SETTINGS_HTML, `(${pc.settingsUI})(${JSON.stringify(state)})`)
   }

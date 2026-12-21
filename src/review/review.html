@@ -31,6 +31,7 @@
             </svg>
             List
           </button>
+          <span class="saveNote" aria-live="polite"></span>
         </header>
         <div class="types" role="group" aria-label="Transaction type">
           <button id="Income">Income</button>
@@ -117,6 +118,7 @@
         </div>
         <div id="actions">
           <p id="error" role="alert"></p>
+          <p id="lockLine" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Shared, so it can't be changed. Use Duplicate to edit in the list.</span></p>
           <div id="decisions">
             <button id="exclude">Exclude</button>
             <button id="yes" class="primary">Approve</button>
@@ -130,12 +132,14 @@
           </span>
           <h1 id="listTitle">Transactions</h1>
           <span></span>
+          <span class="saveNote" aria-live="polite"></span>
         </header>
         <div class="totals" aria-label="Approved totals">
           <div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div>
           <div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div>
           <div><span>Total</span><strong id="total"></strong></div>
         </div>
+        <p id="lockNote" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="lockText"></span></p>
         <p id="notice" hidden></p>
         <section id="items" aria-label="Transactions by date"></section>
         <footer id="reviewActions">
@@ -146,6 +150,7 @@
           <p id="empty" hidden>Tap a transaction to include it again.</p>
           <p id="countsLine"><small id="counts"></small></p>
           <button class="primary" id="export">Share to Money Manager</button>
+          <button id="dupBtn" hidden>Duplicate to edit</button>
           <p id="shareHint" role="status"></p>
         </div>
       </div>

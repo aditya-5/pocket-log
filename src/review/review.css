@@ -1347,3 +1347,98 @@ html.sheet #curPage {
   color: #8a5a00;
   font-size: 13px;
 }
+
+/* "Saving…" then "✓ Saved", top right, after each change. */
+header {
+  position: relative;
+}
+.saveNote {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-50%) translateY(-4px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+.saveNote.on {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+.saveNote .spin {
+  width: 11px;
+  height: 11px;
+  border: 1.6px solid #d8d8dc;
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation: saveSpin 0.7s linear infinite;
+}
+.saveNote .tick {
+  width: 5px;
+  height: 9px;
+  margin: 0 3px 2px 2px;
+  border: solid #34a853;
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+@keyframes saveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A shared review is locked. */
+#lockNote,
+#lockLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 16px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f2f2f7;
+  color: var(--muted);
+  font-size: 13px;
+}
+#lockNote[hidden],
+#lockLine[hidden] {
+  display: none;
+}
+#lockLine {
+  margin: 0 0 4px;
+}
+html.locked #form .fields,
+html.locked #form .types,
+html.locked #extra,
+html.locked #useRule {
+  pointer-events: none;
+}
+html.locked #form .fields,
+html.locked #form .types {
+  opacity: 0.75;
+}
+html.locked #toggleTag {
+  display: none;
+}
+#dupBtn {
+  width: 100%;
+  height: 46px;
+  margin-top: 10px;
+  border: 1px solid #d1d1d6;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink, #111);
+  font: inherit;
+  font-weight: 600;
+}
+#dupBtn[hidden] {
+  display: none;
+}

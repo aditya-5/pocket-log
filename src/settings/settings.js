@@ -817,10 +817,18 @@ function settingsUI(state) {
   })()
   addEventListener("resize", () => fitWait())
   function waitingRow(d, home) {
+    // An icon lines the text up: a grey clock while waiting, share when ready, a lock once shared
+    // (a card for Apple Pay reviews still waiting).
+    const ic = d.shared ? "lkIc" : d.ready ? "shIc" : d.auto ? "apIc" : "drIc"
     return (
-      '<div class="g-row g-draft">' +
-      // On Home, an icon lines the text up with the rows above (a card for Apple Pay drafts).
-      (home ? '<span class="g-ic setupIc pendIc">' + ICON[d.auto ? "apIc" : "drIc"] + "</span>" : "") +
+      '<div class="g-row g-draft' +
+      (d.ready && !d.shared ? " readyRow" : "") +
+      '">' +
+      '<span class="g-ic setupIc pendIc' +
+      (d.ready && !d.shared ? " readyIc" : "") +
+      '">' +
+      ICON[ic] +
+      "</span>" +
       '<button class="g-txt g-open" data-' +
       (home ? "home" : "draft") +
       '="' +
@@ -836,6 +844,8 @@ function settingsUI(state) {
         ? '<span class="g-chev"></span>'
         : '<button class="g-icon-btn danger" data-deldraft="' +
           esc(d.file) +
+          '" data-wasshared="' +
+          (d.shared ? "1" : "") +
           '" aria-label="Delete review">' +
           ICON.trash +
           "</button>") +
@@ -844,7 +854,10 @@ function settingsUI(state) {
   }
   // Home holds the newest reviews; any beyond these are only in See all.
   const HOME_MAX = 10
+  let SHARED = state.shared || [],
+    LAST_WAIT = []
   function renderDrafts(list) {
+    LAST_WAIT = list || []
     const box = $("draftsBox"),
       page = $("draftsList")
     list = list || []
@@ -852,7 +865,7 @@ function settingsUI(state) {
       '<div class="g-label homeWaitHd"><span>Waiting for review' +
       (list.length ? " · " + list.length : "") +
       "</span>" +
-      (list.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
+      (list.length || SHARED.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
       "</div>" +
       (list.length
         ? '<div class="g-list homeWait">' +
@@ -864,7 +877,11 @@ function settingsUI(state) {
         : '<div class="homeEmpty"><span class="homeEmptyIc">' +
           TICK +
           "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
-    if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    if ($("openDrafts"))
+      $("openDrafts").onclick = () => {
+        seeTab(list.length ? "wait" : "shared")
+        show("draftsPage")
+      }
     box.dataset.hidden = Math.max(0, list.length - HOME_MAX)
     const hw = box.querySelector(".homeWait")
     if (hw) hw.addEventListener("scroll", () => fadeWait(hw), { passive: true })
@@ -877,7 +894,35 @@ function settingsUI(state) {
         })
     )
     page.innerHTML = list.map(d => waitingRow(d, false)).join("")
-    $("draftsTitle").textContent = list.length === 1 ? "1 review waiting" : list.length + " reviews waiting"
+    $("draftsTitle").textContent = !list.length
+      ? "Nothing waiting"
+      : list.length === 1
+        ? "1 review waiting"
+        : list.length + " reviews waiting"
+    wireRows(page)
+    if (!list.length && !SHARED.length && CUR === "draftsPage") show("settings")
+  }
+  // See all: Waiting (still to review or share) and Shared (sent to Money Manager, locked).
+  function renderShared(list) {
+    SHARED = list || []
+    const page = $("sharedList")
+    page.innerHTML = SHARED.map(d => waitingRow(d, false)).join("")
+    $("sharedTitle").textContent = !SHARED.length
+      ? "Nothing shared yet"
+      : SHARED.length === 1
+        ? "1 shared review"
+        : SHARED.length + " shared reviews"
+    $("sharedEmpty").hidden = SHARED.length > 0
+    wireRows(page)
+    renderDrafts(LAST_WAIT)
+  }
+  function seeTab(t) {
+    document.querySelectorAll("#seeSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t))
+    $("seeWait").hidden = t !== "wait"
+    $("seeShared").hidden = t !== "shared"
+  }
+  document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
+  function wireRows(page) {
     page.querySelectorAll("[data-draft]").forEach(
       b =>
         (b.onclick = () => {
@@ -892,12 +937,13 @@ function settingsUI(state) {
           (b.onclick = () =>
             confirmSheet(
               "Delete this review?",
-              "Entries you haven't shared to Money Manager yet will be lost.",
+              b.dataset.wasshared
+                ? "It's already in Money Manager; this only removes it from Pocket Log."
+                : "Entries you haven't shared to Money Manager yet will be lost.",
               "Delete Review",
               () => send("deleteDraft", b.dataset.deldraft)
             ))
       )
-    if (!list.length && CUR === "draftsPage") show("settings")
   }
   // Five taps on the version switch between public and beta updates.
   let betaTaps = 0,
@@ -1150,6 +1196,8 @@ function settingsUI(state) {
 
   // ---- Edit (Money Manager style: saves as you go) ----
   var ICON = {
+    shIc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+    lkIc: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
     apIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>',
     wgIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
     limIc:
@@ -1587,6 +1635,7 @@ function settingsUI(state) {
       toast(msg.toast)
     }
     if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.shared) renderShared(msg.shared)
     if (msg.clip) {
       $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"
       $("clipBar").hidden = false
@@ -1597,6 +1646,7 @@ function settingsUI(state) {
       R = []
       W = []
       renderSettings()
+      renderShared([])
       renderDrafts([])
       show("settings")
     }
@@ -1631,7 +1681,41 @@ function settingsUI(state) {
   }
 
   renderSettings()
+  renderShared(state.shared)
   renderDrafts(state.drafts)
+  // Just shared: the review shows where it was on Home for a moment, then folds away.
+  if (state.gone && !state.drafts.some(d => d.file === state.gone.file)) goneRow(state.gone)
+  function goneRow(g) {
+    const list = document.querySelector("#draftsBox .homeWait")
+    const tmp = document.createElement("div")
+    tmp.innerHTML = waitingRow(Object.assign({}, g, { shared: 0, ready: true }), true)
+    const row = tmp.firstChild
+    row.classList.add("goneRow")
+    if (list) {
+      const after = [...list.querySelectorAll("[data-home]")].find(b => b.dataset.home < g.file)
+      list.insertBefore(row, after ? after.closest(".g-row") : null)
+    } else {
+      // It was the last one: show it above "All caught up" while it folds away.
+      const box = $("draftsBox"),
+        hd = box.querySelector(".homeWaitHd")
+      const wrap = document.createElement("div")
+      wrap.className = "g-list homeWait goneWrap"
+      wrap.appendChild(row)
+      hd.after(wrap)
+    }
+    row.style.height = row.offsetHeight + "px"
+    setTimeout(() => {
+      row.classList.add("going")
+      row.style.height = "0px"
+      setTimeout(() => {
+        const w = row.closest(".goneWrap")
+        row.remove()
+        if (w) w.remove()
+        requestAnimationFrame(fitWait)
+      }, 520)
+    }, 650)
+    setTimeout(() => toast({ title: "Shared to Money Manager", sub: "It's in See all → Shared." }), 250)
+  }
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
   if (state.saved)
     setTimeout(() => {

@@ -105,15 +105,28 @@
     <section id="draftsPage" class="g" hidden>
       <header class="g-bar">
         <button class="g-back" data-back >‹ Home</button>
-        <h1>Waiting</h1>
+        <h1>Reviews</h1>
         <span></span>
       </header>
       <div class="g-wrap">
-        <div class="g-label" id="draftsTitle"></div>
-        <div class="g-list" id="draftsList"></div>
-        <p class="g-hint quiet" style="margin:12px 16px 24px">
-          Reviews you haven't finished. Tap one to carry on.
-        </p>
+        <div class="g-seg" id="seeSeg" role="tablist">
+          <button data-tab="wait" class="on" role="tab">Waiting</button>
+          <button data-tab="shared" role="tab">Shared</button>
+        </div>
+        <div id="seeWait">
+          <div class="g-label" id="draftsTitle"></div>
+          <div class="g-list" id="draftsList"></div>
+          <p class="g-hint quiet" style="margin:12px 16px 24px">
+            Reviews to finish or share. Tap one to carry on.
+          </p>
+        </div>
+        <div id="seeShared" hidden>
+          <div class="g-label" id="sharedTitle"></div>
+          <div class="g-list" id="sharedList"></div>
+          <p class="g-hint quiet" style="margin:12px 16px 24px">
+            <span id="sharedEmpty">Reviews you share to Money Manager move here. </span>They're locked; open one to share it again or make an editable copy.
+          </p>
+        </div>
       </div>
     </section>
     <section id="learned" class="g" hidden>

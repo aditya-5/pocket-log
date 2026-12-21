@@ -61,6 +61,7 @@ async function openSettings(pending) {
   const state = {
     stats: loadStats(),
     drafts: pending ? [] : listDrafts(),
+    shared: pending ? [] : listShared(),
     settings: S,
     rules: lists.rules,
     watching: lists.watching,
@@ -118,6 +119,8 @@ async function openSettings(pending) {
         tab: "settings",
         fromSheet: true,
         reopen: reopen || "",
+        shared: listShared(),
+        gone: (r && r.shared) || null,
         toast: savedDraft(t0) ? "Saved for later" : "",
         saved: savedDraft(t0)
       },
@@ -250,7 +253,7 @@ async function openSettings(pending) {
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)
-        await reply({ drafts: listDrafts(), toast: "Review deleted" })
+        await reply({ drafts: listDrafts(), shared: listShared(), toast: "Review deleted" })
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
@@ -436,7 +439,8 @@ async function review(s, file, S, host) {
   let done = false,
     home = false,
     afterClose = "",
-    handling = false
+    handling = false,
+    sharedNow = null
   const view = (host ? host.view : web.present(false)).then(() => {
     done = true
   })
@@ -444,13 +448,30 @@ async function review(s, file, S, host) {
   async function release(msg) {
     if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")")
   }
+  // A finished share locks the review: it moves from Waiting to Shared.
+  async function markShared() {
+    const b = JSON.parse(last)
+    b.shared = Date.now()
+    last = JSON.stringify(b)
+    fm.writeString(fm.joinPath(draftsDir, file), last)
+    sharedNow = draftInfo(file, b)
+    if (!done) await call("window.markShared(" + b.shared + ")")
+  }
   async function sync() {
-    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(
+    const [snapshot, request, filename, hideTip, goHome, dup] = JSON.parse(
       await web.evaluateJavaScript(
-        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'
+        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":"",window.pcDup||""])'
       )
     )
     if (goHome) home = true
+    // Duplicate to edit: the copy is saved as a new review; the shared one stays as it was.
+    if (dup) {
+      let name = stamp() + ".json"
+      while (fm.fileExists(fm.joinPath(draftsDir, name))) name = stamp() + "1.json"
+      file = name
+      sharedNow = null
+      await call('window.pcDup=""')
+    }
     if (hideTip && !(S.ui && S.ui.hideShareTip)) {
       S.ui = Object.assign({}, S.ui, { hideShareTip: true })
       writeJSON("settings.json", S)
@@ -494,6 +515,7 @@ async function review(s, file, S, host) {
         })
       })
     if (request === "archive") {
+      await markShared()
       await release("")
       handling = false
       return
@@ -503,7 +525,13 @@ async function review(s, file, S, host) {
       return
     }
     try {
-      await ShareSheet.present([dest])
+      const res = await ShareSheet.present([dest])
+      if (res && res.completed === false) {
+        await release("")
+        handling = false
+        return
+      }
+      await markShared()
     } catch (error) {
       if (/cancel|abort/i.test(String(error))) {
         await release("")
@@ -537,11 +565,14 @@ async function review(s, file, S, host) {
       console.log(String(e))
     }
   }
-  if (afterClose) await ShareSheet.present([afterClose])
+  if (afterClose) {
+    const res = await ShareSheet.present([afterClose])
+    if (!res || res.completed !== false) await markShared()
+  }
   // Learn from what you approved (your corrections included).
   const L = loadLearning()
   if (learnApproved(L, file, JSON.parse(last).rows)) writeJSON("learning.json", L)
-  return { closed: done }
+  return { closed: done, shared: sharedNow }
 }
 
 // Reviews with entries still waiting, newest first.
@@ -556,20 +587,53 @@ function listDrafts() {
       const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))),
         rows = d.rows || [],
         ap = !!d.applePay
-      const left = rows.filter(r => r.status === "Pending").length
-      const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
-      if (left)
-        out.push({
-          file: f,
-          auto: ap,
-          fresh: (ap && d.fresh) || 0,
-          label: ap ? "Apple Pay · " + draftLabel(f, true) : draftLabel(f),
-          detail: rows.length + unit + " · " + left + " to review"
-        })
+      const info = draftInfo(f, d)
+      // Waiting until it's shared: still to review, or approved and ready to share.
+      if (!d.shared && (info.left || rows.some(r => r.status === "Approved"))) out.push(info)
     } catch (e) {}
-    if (out.length >= 8) break
+    if (out.length >= 60) break
   }
   return out
+}
+// One review's row on Home and in See all.
+function draftInfo(f, d) {
+  const rows = d.rows || [],
+    ap = !!d.applePay,
+    left = rows.filter(r => r.status === "Pending").length
+  const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
+  return {
+    file: f,
+    auto: ap,
+    left,
+    ready: !left,
+    fresh: (ap && d.fresh) || 0,
+    label: ap ? "Apple Pay · " + draftLabel(f, true) : draftLabel(f),
+    detail: d.shared
+      ? rows.filter(r => r.status === "Approved").length + unit + " · shared " + sharedLabel(d.shared)
+      : rows.length + unit + " · " + (left ? left + " to review" : "ready to share")
+  }
+}
+// Reviews already shared to Money Manager, newest share first. They open locked.
+function listShared() {
+  const out = []
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json"))) {
+    try {
+      const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f)))
+      if (d.shared) out.push(Object.assign(draftInfo(f, d), { shared: d.shared }))
+    } catch (e) {}
+  }
+  return out.sort((a, b) => b.shared - a.shared).slice(0, 60)
+}
+// "21 Dec, 19:47"
+function sharedLabel(t) {
+  const d = new Date(t)
+  return (
+    d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+    ", " +
+    String(d.getHours()).padStart(2, "0") +
+    ":" +
+    String(d.getMinutes()).padStart(2, "0")
+  )
 }
 // "Today, 09:52", "Yesterday, 18:10" or "Sat 20 Dec, 09:52" (day only for Apple Pay).
 function draftLabel(f, dayOnly) {

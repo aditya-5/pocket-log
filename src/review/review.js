@@ -138,8 +138,62 @@ function runUI(s, cfg, makeFile, classic = false) {
   const subs = (c, r = rows[s.i]) => (Object.keys(choicesFor(r)).includes(c) ? choicesFor(r)[c] : [])
   const pending = r => r.status === "Pending",
     approved = r => r.status === "Approved"
+  // Saves as you go. A change to the entries shows "Saving…" then "✓ Saved" at the top right.
+  let savedRows = JSON.stringify(s.rows),
+    noteTimer = 0
   const save = () => {
     window.snapshot = JSON.stringify(s)
+    const now = JSON.stringify(s.rows)
+    if (now === savedRows || s.shared) return
+    savedRows = now
+    showSaved()
+  }
+  function showSaved() {
+    const box = $("form").hidden ? $("summary") : $("form"),
+      el = box.querySelector(".saveNote")
+    document.querySelectorAll(".saveNote").forEach(n => n !== el && n.classList.remove("on"))
+    const bt = $("batch")
+    el.style.right = !$("form").hidden && getComputedStyle(bt).visibility !== "hidden" ? bt.offsetWidth + 26 + "px" : ""
+    clearTimeout(noteTimer)
+    el.className = "saveNote on busy"
+    el.innerHTML = '<i class="spin"></i>Saving…'
+    noteTimer = setTimeout(() => {
+      el.className = "saveNote on"
+      el.innerHTML = '<i class="tick"></i>Saved'
+      noteTimer = setTimeout(() => el.classList.remove("on"), 1800)
+    }, 550)
+  }
+  // Shared to Money Manager: the review is locked; it can be shared again or copied to edit.
+  const locked = () => !!s.shared
+  function sharedOn(t) {
+    const d = new Date(t)
+    return (
+      d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+      ", " +
+      String(d.getHours()).padStart(2, "0") +
+      ":" +
+      String(d.getMinutes()).padStart(2, "0")
+    )
+  }
+  function applyLock() {
+    document.documentElement.classList.toggle("locked", locked())
+    $("lockNote").hidden = $("lockLine").hidden = !locked()
+    $("decisions").hidden = locked()
+    $("dupBtn").hidden = !locked()
+    for (const k of ["note", "description", "tag"]) $(k).readOnly = locked()
+    if (locked()) {
+      $("lockText").textContent = "Shared " + sharedOn(s.shared) + " · locked"
+      // Nothing to fix or suggest in a review that can't change.
+      $("error").textContent = ""
+      $("useRule").hidden = $("dup").hidden = $("nib").hidden = true
+    }
+    if (!sharing) $("export").textContent = locked() ? "Share again" : "Share to Money Manager"
+  }
+  window.markShared = t => {
+    s.shared = t
+    window.snapshot = JSON.stringify(s)
+    applyLock()
+    if ($("form").hidden) drawList()
   }
   const dateLabel = d => {
     if (!d || isNaN(Date.parse(d))) return "Select date"
@@ -688,7 +742,8 @@ function runUI(s, cfg, makeFile, classic = false) {
     })
   }
   const history = []
-  let listOffset = 0
+  let listOffset = 0,
+    smoothTop = false
   function openRow(i) {
     listOffset = (document.documentElement.classList.contains("sheet") ? document.body.scrollTop : window.scrollY) || 0
     history.length = 0
@@ -780,7 +835,8 @@ function runUI(s, cfg, makeFile, classic = false) {
         if (notInBackup(x).length) b.classList.add("nibRow")
         node(cat, "span", "", x.category || "Category")
         if (x.subcategory) node(cat, "span", "", x.subcategory)
-        if (dupOf(j)) node(cat, "small", "dupTag", x.dupAuto && x.status === "Skipped" ? "Logged" : "Duplicate?")
+        if (!locked() && dupOf(j))
+          node(cat, "small", "dupTag", x.dupAuto && x.status === "Skipped" ? "Logged" : "Duplicate?")
         let title = node(b, "span", "merchant", "")
         const nameEl = node(title, "span", "", name)
         if (x.payId) node(nameEl, "span", "autoTag", "AUTO")
@@ -838,7 +894,11 @@ function runUI(s, cfg, makeFile, classic = false) {
             ? "Approve & next"
             : "Approve"
     } else drawList()
-    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo(0, r ? 0 : listOffset)
+    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo(
+      smoothTop ? { top: 0, behavior: "smooth" } : { top: r ? 0 : listOffset }
+    )
+    smoothTop = false
+    applyLock()
     save()
   }
   function advance(accept) {
@@ -885,6 +945,7 @@ function runUI(s, cfg, makeFile, classic = false) {
         x.status = "Approved"
       }
     })
+    smoothTop = true
     go(rows.length)
   }
   // Ask for a share once per tap. Keep the list visible on cancellation.
@@ -914,8 +975,9 @@ function runUI(s, cfg, makeFile, classic = false) {
     sharing = false
     $("summary").removeAttribute("inert")
     $("export").disabled = false
-    $("export").textContent = "Share to Money Manager"
+    $("export").textContent = locked() ? "Share again" : "Share to Money Manager"
     $("shareHint").textContent = message || ""
+    applyLock()
   }
   // A one-screen tip before iOS's share menu, until "Don't show again".
   $("export").onclick = () => {
@@ -931,6 +993,23 @@ function runUI(s, cfg, makeFile, classic = false) {
       return
     }
     doShare()
+  }
+  // An editable copy: same entries, saved as a new review. The shared one stays locked.
+  $("dupBtn").onclick = () => {
+    delete s.shared
+    delete s.applePay
+    delete s.fresh
+    s.i = rows.length
+    window.pcDup = "1"
+    savedRows = JSON.stringify(s.rows)
+    window.snapshot = JSON.stringify(s)
+    applyLock()
+    drawList()
+    $("shareHint").textContent = "This is a copy. Tap an entry to change it, then share."
+    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo({
+      top: 0,
+      behavior: "smooth"
+    })
   }
   $("tipGo").onclick = () => {
     $("tipWrap").hidden = true
