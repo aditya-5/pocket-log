@@ -3,6 +3,9 @@
     python shortcuts/build_shortcut.py voice   [out.shortcut]   -> the Siri shortcut
     python shortcuts/build_shortcut.py receipt [out.shortcut]   -> the photo shortcut (pictures or bank statements)
     python shortcuts/build_shortcut.py applepay [out.shortcut]  -> Apple Pay logging (runs on each Wallet tap)
+    python shortcuts/build_shortcut.py all     [out.shortcut]   -> all of them in one: a menu (Speak, Scan screen,
+                                                                   Take photo, Choose photos, Bank statement), and
+                                                                   Apple Pay taps saved without a menu
 
 iPhones only import signed shortcuts. Without a Mac, sign it with the free
 Shortcuty service:
@@ -32,8 +35,9 @@ def setvar(name, value): return A("is.workflow.actions.setvariable", WFInput=val
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "voice"
 STATEMENT = {"placeholder": "statement branch"}
+SPEAK = {"placeholder": "speak branch"}
 
-if kind == "applepay":
+def applepay_actions():
     # Runs by itself on every Apple Pay tap (the Wallet trigger is saved in the file; iOS imports
     # it switched off, so people turn on Automation once). Nothing opens on screen:
     #   1. Pocket Core saves the payment to a draft straight away and returns the AI prompt,
@@ -52,7 +56,7 @@ if kind == "applepay":
     ref = lambda n, u: {"OutputName": n, "OutputUUID": u, "Type": "ActionOutput"}
     u_id, u_in, u_p, u_ai, u_back, g_skip = (U() for _ in range(6))
     run = lambda u, inp: A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u, fileName="Pocket Core", parameter=inp, runInApp=False, ShowWhenRun=False)
-    actions = [
+    return [
         A("is.workflow.actions.format.date", CustomOutputName="Payment ID", UUID=u_id, WFDate=text([{"Type": "CurrentDate"}]), WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
         A("is.workflow.actions.gettext", CustomOutputName="Payment", UUID=u_in, WFTextActionText=text(["APPLEPAY\n", ref("Payment ID", u_id), "\n", tx("Amount"), "\n", tx("Merchant"), "\n", tx("Card or Pass")])),
         run(u_p, out("Payment", u_in)),
@@ -65,15 +69,17 @@ if kind == "applepay":
         A("is.workflow.actions.gettext", CustomOutputName="Answer", UUID=u_back, WFTextActionText=text(["APPLEPAY-AI|", ref("Payment ID", u_id), "|", ref("AskChatGPT", u_ai)])),
         run(U(), out("Answer", u_back)),
     ]
-    any_in = ["WFAppContentItem", "WFAppStoreAppContentItem", "WFArticleContentItem", "WFContactContentItem", "WFDateContentItem",
-              "WFEmailAddressContentItem", "WFFolderContentItem", "WFGenericFileContentItem", "WFImageContentItem", "WFiTunesProductContentItem",
-              "WFLocationContentItem", "WFDCMapsLinkContentItem", "WFAVAssetContentItem", "WFPDFContentItem", "WFPhoneNumberContentItem",
-              "WFRichTextContentItem", "WFSafariWebPageContentItem", "WFStringContentItem", "WFURLContentItem"]
+ANY_IN = ["WFAppContentItem", "WFAppStoreAppContentItem", "WFArticleContentItem", "WFContactContentItem", "WFDateContentItem",
+          "WFEmailAddressContentItem", "WFFolderContentItem", "WFGenericFileContentItem", "WFImageContentItem", "WFiTunesProductContentItem",
+          "WFLocationContentItem", "WFDCMapsLinkContentItem", "WFAVAssetContentItem", "WFPDFContentItem", "WFPhoneNumberContentItem",
+          "WFRichTextContentItem", "WFSafariWebPageContentItem", "WFStringContentItem", "WFURLContentItem"]
+if kind == "applepay":
+    actions = applepay_actions()
     shortcut = {
         "WFQuickActionSurfaces": [], "WFWorkflowClientVersion": "5114.0.8.3", "WFWorkflowHasOutputFallback": False,
         "WFWorkflowHasShortcutInputVariables": True,
         "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59511, "WFWorkflowIconStartColor": 4292093695},
-        "WFWorkflowImportQuestions": [], "WFWorkflowInputContentItemClasses": any_in,
+        "WFWorkflowImportQuestions": [], "WFWorkflowInputContentItemClasses": ANY_IN,
         "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900", "WFWorkflowNoInputBehavior": {},
         "WFWorkflowOutputContentItemClasses": [], "WFWorkflowTypes": [],
         "WFWorkflowTriggers": [{"WFTriggerIdentifier": "WFWalletTransactionTrigger", "WFTriggerUUID": U(), "WFTriggerSerializedParameters": {}}],
@@ -101,9 +107,29 @@ else:
     item = lambda title: A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=1, WFMenuItemTitle=title)
     # Siri's panel stays on screen while the shortcut runs. A screenshot can't be taken
     # under it and the shortcut hangs, so close it first, as the personal Pocket Log did.
+    if kind == "all":
+        # One shortcut for everything. A Wallet tap hands it the payment, so it saves that
+        # quietly and stops; Siri, a tap or the widget hand it nothing, so it shows the menu.
+        # Siri reads the menu out, so it isn't closed before it: each choice closes it.
+        g_pay = U()
+        actions += [
+            A("is.workflow.actions.conditional", GroupingIdentifier=g_pay, WFControlFlowMode=0, WFCondition=100,
+              WFInput={"Type": "Variable", "Variable": {"Value": {"Type": "ExtensionInput"}, "WFSerializationType": "WFTextTokenAttachment"}}),
+            *applepay_actions(),
+            A("is.workflow.actions.exit"),
+            A("is.workflow.actions.conditional", GroupingIdentifier=g_pay, WFControlFlowMode=2),
+            A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Speak", "Scan screen", "Take photo", "Choose photos", "Bank statement", "Cancel"], WFMenuPrompt="Pocket Log"),
+            item("Speak"),
+            SPEAK,
+        ]
+        photos_title = "Choose photos"
+    else:
+        actions += [
+            A("is.workflow.actions.dismisssiri"),
+            A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Bank statement", "Cancel"], WFMenuPrompt="Add pictures"),
+        ]
+        photos_title = "Choose from Photos"
     actions += [
-        A("is.workflow.actions.dismisssiri"),
-        A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Bank statement", "Cancel"], WFMenuPrompt="Add pictures"),
         item("Scan screen"),
         A("is.workflow.actions.dismisssiri"),
         A("is.workflow.actions.delay", WFDelayTime=2),
@@ -112,7 +138,7 @@ else:
         item("Take photo"),
         A("is.workflow.actions.takephoto", CustomOutputName="Photo", UUID=u_cam),
         setvar("photos", out("Photo", u_cam)),
-        item("Choose from Photos"),
+        item(photos_title),
         A("is.workflow.actions.selectphoto", CustomOutputName="Photos", UUID=u_sel, WFSelectMultiplePhotos=True),
         setvar("photos", out("Photos", u_sel)),
         item("Bank statement"),
@@ -177,7 +203,16 @@ def finish_saved(head):
         A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base + "OPEN%7C", ("var", "draftid")])}),
     ]
 actions += finish(head)
-if kind == "receipt":
+if kind == "all":
+    # Speak: the same steps as the voice shortcut, finished on their own.
+    i = next(k for k, x in enumerate(actions) if x is SPEAK)
+    actions[i:i + 1] = [
+        A("is.workflow.actions.dismisssiri"),
+        A("is.workflow.actions.delay", WFDelayTime=2),
+        A("is.workflow.actions.dictatetext", CustomOutputName="Listen", UUID=u_listen, WFDictateTextStopListening="On Tap"),
+        setvar("transcript", out("Listen", u_listen)),
+    ] + finish("PROMPT:voice\n") + [A("is.workflow.actions.exit")]
+if kind in ("receipt", "all"):
     # Bank statement: pick PDF or CSV files, pull their text, and finish here with the
     # statement prompt. Each file goes in by itself (Get Variable), so Get Text from PDF
     # takes it as its input without naming a parameter.
@@ -209,16 +244,18 @@ if kind == "receipt":
     ] + finish_saved("PROMPT:statement\n") + [A("is.workflow.actions.exit")]
     i = next(k for k, x in enumerate(actions) if x is STATEMENT)
     actions[i:i + 1] = branch
+merged = kind == "all"
 shortcut = {
-    "WFQuickActionSurfaces": [], "WFWorkflowClientVersion": "5037.0.17", "WFWorkflowHasOutputFallback": False,
-    "WFWorkflowHasShortcutInputVariables": False,
-    "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 61440 if kind == "voice" else 59446, "WFWorkflowIconStartColor": 4282601983 if kind == "voice" else 4251333119},
-    "WFWorkflowImportQuestions": [], "WFWorkflowInputContentItemClasses": ["WFStringContentItem"],
+    "WFQuickActionSurfaces": [], "WFWorkflowClientVersion": "5114.0.8.3" if merged else "5037.0.17", "WFWorkflowHasOutputFallback": False,
+    "WFWorkflowHasShortcutInputVariables": merged,
+    "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 61440 if kind in ("voice", "all") else 59446, "WFWorkflowIconStartColor": 4282601983 if kind in ("voice", "all") else 4251333119},
+    "WFWorkflowImportQuestions": [], "WFWorkflowInputContentItemClasses": ANY_IN if merged else ["WFStringContentItem"],
     "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900", "WFWorkflowNoInputBehavior": {},
-    "WFWorkflowOutputContentItemClasses": [], "WFWorkflowTriggers": [], "WFWorkflowTypes": ["WFWorkflowTypeShowInSearch"],
+    "WFWorkflowOutputContentItemClasses": [], "WFWorkflowTypes": ["WFWorkflowTypeShowInSearch"],
+    "WFWorkflowTriggers": [{"WFTriggerIdentifier": "WFWalletTransactionTrigger", "WFTriggerUUID": U(), "WFTriggerSerializedParameters": {}}] if merged else [],
     "WFWorkflowActions": actions,
 }
-name = "Spend Test" if kind == "voice" else "Receipt Test"
+name = {"voice": "Spend Test", "receipt": "Receipt Test", "all": "Pocket Log Test"}[kind]
 with open(sys.argv[2] if len(sys.argv) > 2 else name + ".shortcut", "wb") as f:
     plistlib.dump(shortcut, f, fmt=plistlib.FMT_BINARY)
 print("wrote", name, len(actions), "actions")
