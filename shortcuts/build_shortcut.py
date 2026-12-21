@@ -177,7 +177,7 @@ else:
 base = "scriptable:///run?scriptName=Pocket%20Core&data="
 # Shortcuts' name for Apple's on-device model. Set POCKET_DEVICE_MODEL if your iOS names it differently.
 import os
-DEVICE_MODEL = os.environ.get("POCKET_DEVICE_MODEL", "On-Device")
+DEVICE_MODEL = os.environ.get("POCKET_DEVICE_MODEL", "Apple Intelligence on Device")
 def ask_ai():
     """Pocket Core's prompt starts with "@device" when Apple's on-device model should answer
     (Settings → AI model; Auto picks it when offline). Otherwise ChatGPT answers.
