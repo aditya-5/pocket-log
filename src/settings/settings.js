@@ -333,12 +333,11 @@ function settingsUI(state) {
   const STEPS = [
     { k: "backup", t: "Import your Money Manager settings", d: "Accounts and categories are in" },
     { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
-    { k: "tried", t: "Log your first entry", d: "See how it works" },
+    { k: "tried", t: "Log your first entry", d: "“Hey Siri, Pocket Log”" },
     // Extras can't be checked from here: they tick once their guide has been opened
-    // ("seen"), and stay tappable.
+    // ("seen"), and stay tappable. They aren't needed to be set up.
     { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: "apIc" },
-    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" },
-    { k: "ai", t: "Use another AI", d: "ChatGPT, Claude, Gemini, Muse…", extra: "aiIc" }
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" }
   ]
   const isDone = k => (k === "backup" ? !S.empty : !!SETUP()[k])
   let setupOpen = false
@@ -404,40 +403,38 @@ function settingsUI(state) {
   function renderSetup() {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
-      ready = core.every(x => isDone(x.k)),
-      all = ready && extras.every(x => seen()[x.k])
-    // While setting up: the checklist. Once the three steps are done they fold into one
-    // line, with the extras still below; once the extras have been opened too, everything
-    // folds into that line. Open Pocket Log (and then Use another AI) sit under it as rows.
+      ready = core.every(x => isDone(x.k))
+    // While setting up: the checklist. Once the three steps are done it folds into one
+    // "All set up" bar (tap it for the steps and the optional extras), with Open Pocket
+    // Log and Use another AI as rows under it.
     $("homeHero").hidden = true
     document.documentElement.classList.toggle("noBackup", !!S.empty)
-    const fold =
-      '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
-      TICK +
-      "</span><b>" +
-      (all ? "All set up" : "Set up · 3 of 3") +
-      '</b><span class="setupChev' +
-      (setupOpen ? " open" : "") +
-      '"></span></button>'
     const n = core.filter(x => isDone(x.k)).length
-    $("setupBox").innerHTML =
-      '<div class="g-card setupCard' +
-      (ready && !setupOpen && all ? " folded" : "") +
-      '">' +
-      (ready
-        ? fold
-        : '<div class="setupHd"><b>Set up Pocket Log</b><small>' + n + " of " + core.length + " done</small></div>") +
-      (!ready || setupOpen ? '<div class="g-list setupList">' + core.map(stepRow).join("") + "</div>" : "") +
-      (!all || setupOpen
-        ? '<div class="setupSub">Optional</div><div class="g-list setupList">' + extras.map(stepRow).join("") + "</div>"
-        : "") +
-      "</div>" +
-      (ready
-        ? '<div class="g-list homeActs">' +
-          actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
-          (all ? actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") : "") +
-          "</div>"
-        : "")
+    const list = xs => '<div class="g-list setupList">' + xs.map(stepRow).join("") + "</div>"
+    $("setupBox").innerHTML = ready
+      ? '<div class="g-card setupCard done' +
+        (setupOpen ? " open" : "") +
+        '"><button class="setupDone" id="setupFold"><span class="setupTick ok">' +
+        TICK +
+        '</span><span class="g-txt">All set up<small>' +
+        (setupOpen ? "Your steps and extras" : "Tap for Apple Pay and the widget") +
+        '</small></span><span class="setupChev' +
+        (setupOpen ? " open" : "") +
+        '"></span></button>' +
+        (setupOpen ? list(core) + '<div class="setupSub">Optional</div>' + list(extras) : "") +
+        '</div><div class="g-list homeActs">' +
+        actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
+        actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
+        "</div>"
+      : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +
+        n +
+        " of " +
+        core.length +
+        " done</small></div>" +
+        list(core) +
+        '<div class="setupSub">Optional</div>' +
+        list(extras) +
+        "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
@@ -447,7 +444,6 @@ function settingsUI(state) {
       $("setupFold").onclick = () => {
         setupOpen = !setupOpen
         renderSetup()
-        fitWait()
       }
     fitWait()
   }
@@ -465,8 +461,10 @@ function settingsUI(state) {
       $("freshManual").hidden = false
       $("pickWrap").hidden = false
     } else if (k === "shortcut") getShortcut()
-    else if (k === "tried") show("about")
-    else if (k === "applePay") $("apWrap").hidden = false
+    else if (k === "tried") {
+      markSetup("tried")
+      show("about")
+    } else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
     else if (k === "ai") $("aiWrap").hidden = false
   }

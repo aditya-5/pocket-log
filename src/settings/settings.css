@@ -3637,13 +3637,6 @@ html.noAnim::before {
   margin: 0;
   padding: 0;
 }
-#aiWrap .g-two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  width: 100%;
-  margin-top: 6px;
-}
 
 /* Setup checklist card on Home */
 #settings .setupCard {
@@ -3764,4 +3757,77 @@ html.noBackup #draftsBox {
 .freshManual {
   display: block;
   margin: 14px auto 0;
+}
+
+/* Last row of the setup card: no line of its own above the card's edge. */
+#settings .setupCard .g-list:last-child > .g-row:last-child {
+  border-bottom: 0;
+}
+#settings .setupCard {
+  padding-bottom: 2px;
+}
+/* All set up: one green bar, opens to the steps and extras. */
+#settings .setupCard.done {
+  padding: 0;
+  background: #eef9f1;
+  border-color: #cdeed6;
+}
+#settings .setupCard.done.open {
+  background: var(--card, #fff);
+  border-color: var(--line, #e5e5ea);
+}
+.setupCard.done .setupDone {
+  padding: 10px 14px;
+}
+.setupCard.done .setupDone .g-txt {
+  flex: 1;
+  font-weight: 600;
+  font-size: 16px;
+  color: #1f7a3a;
+}
+.setupCard.done.open .setupDone .g-txt {
+  color: inherit;
+}
+.setupCard.done .setupDone small {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  color: #4b8a5c;
+}
+.setupCard.done.open .setupDone {
+  border-bottom: 1px solid var(--line, #e5e5ea);
+}
+.aiSteps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 16px;
+}
+.aiSteps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.aiSteps li > div {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+.aiSteps b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.aiSteps small {
+  margin-top: -6px;
+  color: var(--sub, #8e8e93);
+  font-size: 14px;
+}
+.aiSteps .g-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
