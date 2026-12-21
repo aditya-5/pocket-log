@@ -437,7 +437,7 @@ function settingsUI(state) {
             "</div></div>"
           : "") +
         '</div><div class="g-list homeActs">' +
-        actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
+        actRow("cardRun", "micIc", "Open Pocket Log Shortcut", "“Hey Siri, Pocket Log”") +
         actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
         "</div>"
       : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +

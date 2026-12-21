@@ -3737,8 +3737,13 @@ html.noAnim::before {
 .setupCard.folded .setupDone {
   padding-bottom: 0;
 }
+/* Same 16px inset as the card above and the waiting list below. */
 #settings .homeActs {
-  margin-top: 14px;
+  margin: 14px 16px 0;
+  border-top: 0;
+}
+#settings .homeActs .g-row:last-child {
+  border-bottom: 0;
 }
 html.noBackup #tabbar,
 html.noBackup #draftsBox {

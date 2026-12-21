@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.12"
+const VERSION = "1.0.13"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4307,7 +4307,7 @@ function initEx(root) {
             "</div></div>"
           : "") +
         '</div><div class="g-list homeActs">' +
-        actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
+        actRow("cardRun", "micIc", "Open Pocket Log Shortcut", "“Hey Siri, Pocket Log”") +
         actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
         "</div>"
       : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +
@@ -9625,8 +9625,13 @@ html.noAnim::before {
 .setupCard.folded .setupDone {
   padding-bottom: 0;
 }
+/* Same 16px inset as the card above and the waiting list below. */
 #settings .homeActs {
-  margin-top: 14px;
+  margin: 14px 16px 0;
+  border-top: 0;
+}
+#settings .homeActs .g-row:last-child {
+  border-bottom: 0;
 }
 html.noBackup #tabbar,
 html.noBackup #draftsBox {
