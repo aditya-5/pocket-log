@@ -4059,8 +4059,10 @@ html.homeOpen #draftsBox {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  justify-content: center;
   gap: 4px;
-  padding: 56px 32px 0;
+  padding: 0 32px;
+  box-sizing: border-box;
   color: var(--muted);
 }
 #settings .homeEmpty b {
@@ -4243,4 +4245,12 @@ html.homeOpen #draftsBox {
 }
 #aiWrap .g-sheet {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* During setup, an empty waiting list isn't shown at all. */
+html.setupOn #draftsBox:has(.homeEmpty) {
+  display: none;
+}
+#toast {
+  touch-action: none;
 }

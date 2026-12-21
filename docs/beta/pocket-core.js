@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.34"
+const VERSION = "1.0.35"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -3863,6 +3863,39 @@ function settingsUI(state) {
       m.sub ? 5200 : 2600
     )
   }
+  // Drag a toast down to put it away.
+  {
+    const t = $("toast")
+    let ty = null
+    t.addEventListener("touchstart", e => (ty = { y: e.touches[0].clientY, dy: 0 }), { passive: true })
+    t.addEventListener(
+      "touchmove",
+      e => {
+        if (!ty) return
+        ty.dy = Math.max(0, e.touches[0].clientY - ty.y)
+        t.style.transition = "none"
+        t.style.transform = "translateY(" + ty.dy + "px)"
+        t.style.opacity = String(Math.max(0.2, 1 - ty.dy / 140))
+      },
+      { passive: true }
+    )
+    t.addEventListener(
+      "touchend",
+      () => {
+        if (!ty) return
+        const away = ty.dy > 36
+        ty = null
+        t.style.transition = "transform .2s ease, opacity .2s ease"
+        t.style.transform = away ? "translateY(120%)" : ""
+        t.style.opacity = away ? "0" : ""
+        setTimeout(() => {
+          if (away) t.hidden = true
+          t.style.transition = t.style.transform = t.style.opacity = ""
+        }, 210)
+      },
+      { passive: true }
+    )
+  }
   let TAB = "settings"
   const TABS = ["settings", "prefs"]
   let CUR = null
@@ -4339,6 +4372,8 @@ function initEx(root) {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
       ready = core.every(x => isDone(x.k))
+    // While setting up there's nothing to review yet, so the empty waiting list stays hidden.
+    document.documentElement.classList.toggle("setupOn", !ready)
     // While setting up: the checklist. Once the three steps are done it folds into one
     // "All set up" bar (tap it for the steps and the optional extras), with Open Pocket
     // Log and Use another AI as rows under it.
@@ -4595,7 +4630,15 @@ function initEx(root) {
   // bottom when there's more (See all shows everything).
   function fitWait() {
     const w = document.querySelector("#draftsBox .homeWait"),
-      bar = $("tabbar")
+      bar = $("tabbar"),
+      empty = document.querySelector("#draftsBox .homeEmpty")
+    // "All caught up" sits in the middle of the space between the heading and the tab bar.
+    if (empty && CUR === "settings") {
+      empty.style.height = ""
+      const room =
+        (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - empty.getBoundingClientRect().top
+      empty.style.height = Math.max(room, 160) + "px"
+    }
     if (!w || CUR !== "settings") return
     w.style.maxHeight = ""
     w.classList.remove("more")
@@ -10072,8 +10115,10 @@ html.homeOpen #draftsBox {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  justify-content: center;
   gap: 4px;
-  padding: 56px 32px 0;
+  padding: 0 32px;
+  box-sizing: border-box;
   color: var(--muted);
 }
 #settings .homeEmpty b {
@@ -10256,6 +10301,14 @@ html.homeOpen #draftsBox {
 }
 #aiWrap .g-sheet {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* During setup, an empty waiting list isn't shown at all. */
+html.setupOn #draftsBox:has(.homeEmpty) {
+  display: none;
+}
+#toast {
+  touch-action: none;
 }
 #upright {
   display: none;
