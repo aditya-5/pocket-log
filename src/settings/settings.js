@@ -120,138 +120,6 @@ function settingsUI(state) {
   // Export guide: swipeable steps that play on their own until touched
   // {{include shared/export-guide.js}}
   document.querySelectorAll(".ex").forEach(initEx)
-  document.querySelectorAll(".gRun").forEach(g => {
-    // Steps 0–3 are pop-ups over the home screen, 4–5 the ChatGPT screen, 6 the review list.
-    const T = [2800, 3000, 3000, 3000, 3400, 3000, 3600],
-      N = 7
-    const ovs = [...g.querySelectorAll(".gO")],
-      a5 = g.querySelector('.gApp[data-k="4"]'),
-      a6 = g.querySelector('.gApp[data-k="6"]')
-    const segs = [...g.querySelectorAll(".gSeg i")],
-      cap = g.querySelector(".exCap"),
-      tapEl = g.querySelector(".gTap"),
-      scr = g.querySelector(".exScr")
-    const capOf = k => g.querySelector('template[data-k="' + k + '"]').innerHTML
-    let k = 0,
-      timer = 0,
-      auto = true,
-      busy = false
-    const layer = k => (k < 4 ? ovs[k] : k < 6 ? a5 : a6)
-    const render = () => {
-      ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 4))
-      a5.classList.toggle("on", k >= 4)
-      a5.classList.toggle("under", k === 6)
-      a6.classList.toggle("on", k === 6)
-      g.classList.toggle("send", k === 4)
-      g.classList.toggle("back", k === 5)
-      cap.innerHTML = capOf(k)
-      g.querySelector(".gPrev").disabled = k === 0
-      segs.forEach((sg, j) => {
-        sg.classList.toggle("done", j < k)
-        sg.classList.remove("cur", "hold")
-        if (j === k) {
-          void sg.offsetWidth
-          sg.classList.add("cur")
-          if (!auto) sg.classList.add("hold")
-          sg.style.setProperty("--t", T[k] + "ms")
-        }
-      })
-    }
-    const press = done => {
-      const sel = layer(k).dataset.tap,
-        t = sel && layer(k).querySelector(sel)
-      if (!t) return done()
-      const r = t.getBoundingClientRect(),
-        b = scr.getBoundingClientRect()
-      tapEl.style.left = r.left - b.left + r.width * 0.62 + "px"
-      tapEl.style.top = r.top - b.top + r.height / 2 + "px"
-      tapEl.classList.remove("go")
-      void tapEl.offsetWidth
-      tapEl.classList.add("go")
-      t.classList.add("gPress")
-      setTimeout(
-        () => {
-          t.classList.remove("gPress")
-          done()
-        },
-        auto ? 380 : 160
-      )
-    }
-    const go = (n, withTap) => {
-      if (busy) return
-      busy = true
-      const fin = () => {
-        k = (n + N) % N
-        render()
-        busy = false
-        schedule()
-      }
-      if (!withTap) return fin()
-      if (!auto) {
-        press(() => {})
-        return fin()
-      }
-      press(fin)
-    }
-    const schedule = () => {
-      clearTimeout(timer)
-      if (auto && g.offsetParent !== null) timer = setTimeout(() => go(k + 1, true), T[k])
-      else if (auto) timer = setTimeout(schedule, 800)
-    }
-    const manual = () => {
-      auto = false
-      clearTimeout(timer)
-      g.classList.add("manual")
-      segs[k].classList.add("hold")
-    }
-    g.addEventListener("click", e => {
-      if (e.target.closest(".gSeg")) return
-      if (Date.now() - (+g.dataset.swiped || 0) < 400) return
-      manual()
-      if (e.target.closest(".gPrev")) return go(k - 1, false)
-      if (e.target.closest(".gNext")) return go(k + 1, true)
-      const r = g.getBoundingClientRect()
-      if (e.clientX < r.left + r.width * 0.28) go(k - 1, false)
-      else go(k + 1, true)
-    })
-    segs.forEach(
-      (sg, j) =>
-        (sg.onclick = () => {
-          manual()
-          go(j, false)
-        })
-    )
-    // Swipe left for the next step, right for the previous one.
-    let sx = null
-    g.addEventListener("touchstart", e => (sx = { x: e.touches[0].clientX, y: e.touches[0].clientY }), {
-      passive: true
-    })
-    g.addEventListener(
-      "touchend",
-      e => {
-        if (!sx) return
-        const t = e.changedTouches[0],
-          dx = t.clientX - sx.x,
-          dy = t.clientY - sx.y
-        sx = null
-        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return
-        g.dataset.swiped = Date.now()
-        manual()
-        go(dx < 0 ? k + 1 : k - 1, dx < 0)
-      },
-      { passive: true }
-    )
-    // Opening the drawer starts the walkthrough again from the first step.
-    g.restart = () => {
-      auto = true
-      g.classList.remove("manual")
-      k = 0
-      render()
-      schedule()
-    }
-    render()
-    schedule()
-  })
   // A drawer opened from Setup & extras goes back to it when closed.
   let backToSetup = false
   ;["pickWrap", "apWrap", "wgWrap", "limWrap", "guideWrap"].forEach(id =>
@@ -313,8 +181,9 @@ function settingsUI(state) {
   }
   function openGuide() {
     $("guideWrap").hidden = false
-    const g = document.querySelector("#guideWrap .gRun")
-    if (g && g.restart) g.restart()
+    // Start from the first phone each time.
+    const tr = document.querySelector("#guideWrap .exTrack")
+    if (tr) tr.scrollLeft = 0
   }
   // No page scrolling (or scroll bar) on Home and Settings when everything fits
   function fitLock() {
