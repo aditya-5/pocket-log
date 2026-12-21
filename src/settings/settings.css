@@ -3967,6 +3967,9 @@ html.homeOpen #draftsBox {
   margin-left: 16px;
   margin-right: 16px;
   box-sizing: border-box;
+  /* Always room for two lines, so the dots and button don't jump between steps. */
+  min-height: calc(2 * 1.3em);
+  line-height: 1.3;
 }
 .g-sheet .exCap .exC {
   flex: 1;
