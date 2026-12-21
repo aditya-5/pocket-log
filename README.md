@@ -27,7 +27,7 @@ Pocket Log is meant for logging *as you go*: one sentence to Siri right after yo
 - **Uses your real setup.** Accounts, categories and subcategories (unused ones included) come from your own Money Manager backup, read on your phone.
 - **Learns from your corrections.** Approve "Pret → Food / Coffee" a couple of times and it becomes a rule. You can see and delete every rule.
 - **Writes notes your way.** Give it a few example notes and it copies your style.
-- **Two ways in:** Siri (hands-free), or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
+- **Three ways in:** Siri (hands-free), the photo shortcut (receipts and bank screenshots, several at once), or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
 - **Drafts, stats and updates.** Unfinished reviews are kept as drafts, Stats shows what you've logged, and updates install from inside the app without touching your data.
 
 ## How it works
@@ -51,7 +51,7 @@ Pocket Log is meant for logging *as you go*: one sentence to Siri right after yo
  └──────────────────┘                        └──────────────────┘
 ```
 
-1. **The Shortcut** listens to you and asks Pocket Core for a prompt.
+1. **The Shortcut** listens to you (or, in the photo shortcut, reads the text off your receipts and screenshots on the phone) and asks Pocket Core for a prompt.
 2. **Pocket Core** (one script in the free Scriptable app) builds that prompt from your Money Manager accounts and categories, your note style, and only the learned rules that match what you said.
 3. **ChatGPT**, through Apple's built-in extension, returns the transactions in a strict one-line-per-entry format.
 4. **Pocket Core** opens the review screen. You fix anything wrong, approve, and share the import file to Money Manager.
@@ -105,7 +105,7 @@ Pocket Core checks for a new version when you open Settings and installs it in p
 
 Ideas, roughly in order. Nothing is promised.
 
-- [ ] Receipt Log: photo or screenshot of a receipt instead of speaking (in testing)
+- [x] Photo shortcut: scan the screen, take a photo, or pick several pictures (receipts, bank screenshots). Only the text read on the phone goes to ChatGPT
 - [ ] Transfers between accounts
 - [ ] Better drafts list
 - [ ] Simpler first-time setup

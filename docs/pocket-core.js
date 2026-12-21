@@ -2,9 +2,10 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.80"
+const VERSION = "0.1.81"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
+const PHOTO_URL = "https://www.icloud.com/shortcuts/b311e2bc7df5496091da07c8248c3f5d"
 
 // ==LOGIC START== (pure functions: no Scriptable APIs, tested on a PC)
 
@@ -1638,6 +1639,7 @@ function settingsUI(state) {
   $("pasteBatch").onclick = () => send("paste")
   $("clipBar").onclick = e => { $("clipBar").hidden = true; if (e.target.closest("#clipX")) { send("dismissClip") } else { document.documentElement.classList.add("toSheet"); setTimeout(() => send("paste", "pre"), 400) } }
   $("getShortcut").onclick = () => send("getShortcut")
+  $("getPhotoShortcut").onclick = () => send("getPhotoShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
   $("resetAll").onclick = () => confirmSheet("Reset Pocket Log?", "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.", "Reset Everything", () => send("resetAll"))
@@ -2679,6 +2681,8 @@ html,body{overflow:hidden!important}}
 #curPage:not([hidden]){position:fixed;left:0;right:0;bottom:0;top:max(60px,env(safe-area-inset-top));z-index:30;display:flex;flex-direction:column;background:var(--bg)}
 #curPage>header{position:static;flex:0 0 auto}
 #curBody{flex:1;min-height:0;display:flex;flex-direction:column}
+.g-two2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g-card .g-btn.g-main.g-alt{background:transparent;color:var(--accent);border:0;box-shadow:inset 0 0 0 1.5px var(--accent)}
 </style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div>
 
 <section id="check" class="g" hidden>
@@ -2696,8 +2700,8 @@ html,body{overflow:hidden!important}}
     <h1 class="g-title">Pocket Log</h1>
     <div class="g-stack">
       <div class="g-card">
-        <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent.</small></div></div>
-        <button class="g-btn wide fill g-main" id="getShortcut">Get shortcut</button><button class="g-link" id="openAbout">Guide ›</button>
+        <div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent. For receipts and screenshots, add the photo shortcut.</small></div></div>
+        <div class="g-two2"><button class="g-btn fill g-main" id="getShortcut">Voice shortcut</button><button class="g-btn g-main g-alt" id="getPhotoShortcut">Photo shortcut</button></div><button class="g-link" id="openAbout">Guide ›</button>
       </div>
       <div class="g-orline"><span>or</span></div>
       <div class="g-card">
@@ -2974,6 +2978,8 @@ async function openSettings(pending) {
         if (fm.fileExists(f)) { await inSheet(h => review(JSON.parse(fm.readString(f)), name, S, h), true, fromPage ? "draftsPage" : ""); L = loadLearning() }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
+      } else if (action === "getPhotoShortcut") {
+        Safari.open((LATEST && LATEST.photo) || PHOTO_URL)
       } else if (action === "openIosSettings") {
         Safari.open("App-prefs:")
       } else if (action === "deleteDraft") {
