@@ -1,8 +1,10 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Review says when pictures gave fewer entries than pictures sent",
+    "Receipts that only name who was paid no longer get a guessed purpose",
     "Apple Pay logging with a step-by-step setup guide",
     "Bank statement catch-up in the photo shortcut",
     "Duplicate guard on the review screen",

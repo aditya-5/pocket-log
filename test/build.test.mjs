@@ -202,6 +202,21 @@ test("an empty statement explains that no text was read from the file", async ()
   assert.match(files.get("/docs/Pocket Core/last-error.txt"), /^No text could be read from that file \(0 characters\)/)
 })
 
+test("two pictures that give one entry say so on the review", async () => {
+  const files = new Map()
+  const S = example()
+  const out = await runScript({
+    input: "PROMPT:receipt\nPOST OFFICE 340.00\n---NEXT RECEIPT---\n[Unreadable picture]",
+    settings: S,
+    files
+  })
+  assert.match(out, /never tell you what a payment was for/)
+  const reply = "2026-05-07|Expense|340.00|GBP|-|-|-|LB Newham|-\nEND|1"
+  assert.equal(await runScript({ input: "SAVE|20261221100000003|" + reply, settings: S, files }), "OK")
+  const draft = JSON.parse(files.get("/docs/Pocket Core/Drafts/20261221100000003.json"))
+  assert.equal(draft.notice, "2 pictures · 1 entry found · 1 couldn't be read")
+})
+
 test("the widget shows entries to review and today's logged spend", async () => {
   const files = new Map()
   const S = example()
@@ -221,7 +236,10 @@ test("the widget shows entries to review and today's logged spend", async () => 
     JSON.stringify({ applePay: true, rows: [{ status: "Pending" }, { status: "Pending" }, { status: "Approved" }] })
   )
   // The same review shared twice: counted once.
-  files.set("/docs/Pocket Core/Exports/import-2026-12-21-b.tsv", files.get("/docs/Pocket Core/Exports/import-2026-12-21.tsv"))
+  files.set(
+    "/docs/Pocket Core/Exports/import-2026-12-21-b.tsv",
+    files.get("/docs/Pocket Core/Exports/import-2026-12-21.tsv")
+  )
   const w = await runScript({ input: "", settings: S, files, widget: true })
   const texts = w.texts.map(t => t.text)
   assert.deepEqual(texts.slice(0, 3), ["Pocket Log", "2", "to review"], JSON.stringify(texts))

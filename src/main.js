@@ -342,16 +342,30 @@ function learnApproved(L, file, rows) {
 // {{include shared/duplicates.js}}
 
 // Was the last prompt Pocket Core built of this kind, in the last 15 minutes? Forgets it after.
-function lastPromptWas(mode) {
+// What the shortcut last asked for (statement or pictures), if it was in the last 15 minutes.
+function lastPrompt() {
   const f = P("last-prompt.json")
-  if (!fm.fileExists(f)) return false
+  if (!fm.fileExists(f)) return null
   try {
     const p = JSON.parse(fm.readString(f))
     fm.remove(f)
-    return p.mode === mode && Date.now() - p.at < 15 * 60e3
+    return Date.now() - p.at < 15 * 60e3 ? p : null
   } catch (e) {
-    return false
+    return null
   }
+}
+// "2 pictures · 1 entry found": said on the review when pictures gave fewer entries.
+function picturesNotice(p, found) {
+  if (!p || p.mode !== "receipt" || p.pictures < 2 || found >= p.pictures) return ""
+  const unread = p.unreadable || 0
+  return (
+    p.pictures +
+    " pictures · " +
+    found +
+    (found === 1 ? " entry" : " entries") +
+    " found" +
+    (unread ? " · " + unread + " couldn't be read" : ". Same purchase twice, or no payment in one?")
+  )
 }
 
 // What's already logged in the last few weeks, for the duplicate guard: entries in the
@@ -592,7 +606,9 @@ function newDraft(packet, file, S, host) {
     st[host ? "ai" : "siri"]++
     st.received += rows.length
   })
-  const statement = !host && lastPromptWas("statement")
+  const lp = host ? null : lastPrompt(),
+    statement = !!lp && lp.mode === "statement",
+    notice = picturesNotice(lp, rows.length)
   // A statement repeats what's already logged: leave those rows out (they can be put back).
   if (statement) {
     const logged = recentLogged(file, S.base)
@@ -602,7 +618,7 @@ function newDraft(packet, file, S, host) {
         r.dupAuto = true
       }
   }
-  return { i: 0, rows, newReview: true, statement }
+  return Object.assign({ i: 0, rows, newReview: true, statement }, notice ? { notice } : {})
 }
 
 async function startReview(packet, id, S, host) {
@@ -879,9 +895,21 @@ async function main() {
     const L = loadLearning(),
       text = pm[2].trim()
     const mode = pm[1].toLowerCase()
-    // The reply comes back separately (PL1), so remember a statement was asked for.
+    // The reply comes back separately (PL1), so remember what was asked for.
     if (mode === "statement")
       fm.writeString(P("last-prompt.json"), JSON.stringify({ mode, at: Date.now(), chars: text.length }))
+    if (mode === "receipt") {
+      const pics = text.split("---NEXT RECEIPT---").map(t => t.trim())
+      fm.writeString(
+        P("last-prompt.json"),
+        JSON.stringify({
+          mode,
+          at: Date.now(),
+          pictures: pics.length,
+          unreadable: pics.filter(t => t === "[Unreadable picture]" || !t).length
+        })
+      )
+    }
     Script.setShortcutOutput(
       mode === "voice"
         ? voicePrompt(S, L, text, todayISO())

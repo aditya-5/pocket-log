@@ -723,6 +723,8 @@ function runUI(s, cfg, makeFile, classic = false) {
     $("total").setAttribute("aria-label", "Approved net " + money(sum.net))
     $("listTitle").textContent = s.sample ? "Sample transactions" : "Transactions"
     $("counts").textContent = yes.length + " approved" + (n ? " · " + n + " pending" : "")
+    $("notice").hidden = !s.notice
+    $("notice").textContent = s.notice || ""
     $("shareHint").textContent = ""
     $("items").replaceChildren()
     const groups = new Map()

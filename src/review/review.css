@@ -1337,3 +1337,13 @@ html.sheet #curPage {
   font-size: 11px;
   font-style: normal;
 }
+
+/* "2 pictures · 1 entry found" under the totals */
+#notice {
+  margin: 0;
+  padding: 10px 16px;
+  background: #fff7e6;
+  border-bottom: 1px solid #f1e2bf;
+  color: #8a5a00;
+  font-size: 13px;
+}
