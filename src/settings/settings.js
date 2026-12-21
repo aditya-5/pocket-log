@@ -143,19 +143,20 @@ function settingsUI(state) {
   function foldSetup() {
     const card = document.querySelector("#setupBox .setupCard"),
       drafts = $("draftsBox")
+    // 3. The real layout: Setup & extras flashes, the other rows drop out from under it,
+    // one after the other, then blink softly so you can see they're new.
     const land = () => {
       renderSetup()
       fitLock()
       requestAnimationFrame(fitWait)
       const acts = [...document.querySelectorAll("#setupBox .homeActs .g-row")]
       if (acts[0]) acts[0].classList.add("landed")
-      // The other rows drop out from under Setup & extras, one after the other.
       acts.slice(1).forEach((r, i) => {
-        r.style.animationDelay = 260 + i * 220 + "ms"
         r.style.setProperty("--n", i + 1)
+        r.style.animationDelay = 120 + i * 220 + "ms, " + (600 + i * 220) + "ms"
         r.classList.add("dropOut")
       })
-      drafts.style.animationDelay = 260 + acts.length * 220 + "ms"
+      drafts.style.animationDelay = 120 + acts.length * 220 + "ms"
       drafts.classList.add("slideIn")
       setTimeout(() => {
         acts.forEach(r => {
@@ -164,22 +165,37 @@ function settingsUI(state) {
         })
         drafts.classList.remove("slideIn")
         drafts.style.animationDelay = ""
-      }, 1600)
+      }, 3800)
     }
     if (!card) return land()
     drafts.classList.add("foldAway")
+    // 1. A Setup & extras row grows in at the top of the checklist.
+    const top = document.createElement("div")
+    top.className = "g-list foldTop"
+    top.innerHTML = actRow("foldTopRow", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits")
     card.style.height = card.offsetHeight + "px"
     card.classList.add("folding")
-    void card.offsetHeight
-    ;[...card.querySelectorAll(".setupHd, .setupSub, .g-row")].reverse().forEach((r, i) => {
-      r.style.transitionDelay = i * 40 + "ms"
-      r.classList.add("squeeze")
-    })
-    card.style.height = "64px"
+    card.prepend(top)
+    const h = top.firstChild.offsetHeight
+    top.style.height = "0px"
+    void top.offsetHeight
+    top.style.height = h + "px"
+    card.style.height = card.scrollHeight + "px"
+    // 2. Everything under it squeezes up into it.
     setTimeout(() => {
-      drafts.classList.remove("foldAway")
-      land()
-    }, 560)
+      ;[...card.querySelectorAll(".setupHd, .setupSub, .g-row")]
+        .filter(r => !top.contains(r))
+        .reverse()
+        .forEach((r, i) => {
+          r.style.transitionDelay = i * 40 + "ms"
+          r.classList.add("squeeze")
+        })
+      card.style.height = h + "px"
+      setTimeout(() => {
+        drafts.classList.remove("foldAway")
+        land()
+      }, 560)
+    }, 520)
   }
   function openGuide() {
     $("guideWrap").hidden = false
@@ -303,11 +319,16 @@ function settingsUI(state) {
           ? '<div class="g-note">No changes since your last import.</div>'
           : "")
       : ""
-    show("check")
+    // Slides up over the backup drawer; Looks right closes both.
+    $("checkWrap").hidden = false
+    document.querySelector("#checkWrap .checkScroll").scrollTop = 0
   }
   $("looksRight").onclick = () => {
     send("acceptImport")
     $("looksRight").disabled = true
+    backToSetup = false
+    $("checkWrap").hidden = true
+    $("pickWrap").hidden = true
   }
 
   // ---- Settings home ----
@@ -582,15 +603,23 @@ function settingsUI(state) {
     $("freshManual").hidden = true
     $("pickWrap").hidden = false
   }
-  $("pickGo").onclick = () => {
-    $("pickWrap").hidden = true
-    send("refresh")
-  }
+  // The backup drawer stays open behind the file picker and the check that follows.
+  $("pickGo").onclick = () => send("refresh")
   $("pickNo").onclick = () => {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap", "setupWrap", "guideWrap"])
+  for (const id of [
+    "pickWrap",
+    "sheetWrap",
+    "apWrap",
+    "wgWrap",
+    "aiWrap",
+    "limWrap",
+    "setupWrap",
+    "guideWrap",
+    "checkWrap"
+  ])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })

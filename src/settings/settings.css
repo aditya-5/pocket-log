@@ -4492,3 +4492,68 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   min-height: 0;
   padding: 0 10px;
 }
+
+/* Check your setup: a tall drawer whose list scrolls above a fixed button. */
+#checkWrap {
+  z-index: 60;
+}
+.checkSheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+}
+.checkSheet > b {
+  text-align: center;
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+.checkScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -18px;
+  padding: 0 0 12px;
+  border-top: 0.5px solid var(--line, #e5e5ea);
+  border-bottom: 0.5px solid var(--line, #e5e5ea);
+}
+.checkScroll > .g-note {
+  margin: 12px 18px;
+}
+#checkWrap #looksRight {
+  margin-top: 14px;
+}
+
+/* Fold step 1: the Setup & extras row grows in at the very top of the card. */
+#settings .setupCard.folding {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.setupCard .foldTop {
+  flex: none;
+  overflow: hidden;
+  transition: height 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-bottom: 0.5px solid var(--line, #e5e5ea);
+}
+.setupCard .foldTop .g-row {
+  background: #fff;
+}
+/* New rows blink softly twice after dropping in. */
+#settings .homeActs .g-row.dropOut {
+  animation:
+    dropOut 0.46s cubic-bezier(0.2, 0.85, 0.25, 1) both,
+    newBlink 2.4s ease;
+}
+@keyframes newBlink {
+  0%,
+  50%,
+  100% {
+    background: var(--card, #fff);
+  }
+  20%,
+  70% {
+    background: #fdece7;
+  }
+}
