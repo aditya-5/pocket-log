@@ -3860,6 +3860,9 @@ html.noBackup #draftsBox {
   color: var(--sub, #8e8e93);
   font-size: 14px;
 }
+.aiSteps li.btnStep {
+  align-items: center;
+}
 .aiSteps .g-btn {
   display: flex;
   align-items: center;

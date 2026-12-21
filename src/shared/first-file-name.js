@@ -25,12 +25,20 @@ function apfsHash(name) {
 // import-<stamp>-<tag>.tsv with the smallest hash found (almost always under 48,
 // which sorts before anything Money Manager writes itself).
 function firstFileName(stamp, random = Math.random) {
-  const A = "abcdefghijklmnopqrstuvwxyz0123456789"
+  // Walk every 4-character tag once, from a random start, so a low-hash name is always
+  // found (random guessing missed now and then).
+  const A = "abcdefghijklmnopqrstuvwxyz0123456789",
+    N = 36 ** 4,
+    start = (random() * N) | 0
   let best = "",
     bestH = 1e9
-  for (let i = 0; i < 400000; i++) {
-    let tag = ""
-    for (let k = 0; k < 4; k++) tag += A[(random() * 36) | 0]
+  for (let i = 0; i < N; i++) {
+    let v = (start + i) % N,
+      tag = ""
+    for (let k = 0; k < 4; k++) {
+      tag += A[v % 36]
+      v = (v / 36) | 0
+    }
     const n = "import-" + stamp + "-" + tag + ".tsv",
       h = apfsHash(n)
     if (h < bestH) {
