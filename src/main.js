@@ -198,7 +198,7 @@ async function openSettings(pending) {
           settings: S,
           rules: [],
           watching: [],
-          toast: { title: "Set up by hand", sub: "Add accounts in Settings → Edit." }
+          toast: { title: "Set up later", sub: "Add accounts in Settings → Edit." }
         })
       } else if (action === "saveSettings") {
         S = data

@@ -4312,7 +4312,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 .g-sheet .ex .exCap {
   margin-top: 8px;
 }
-/* Backup drawer: "Set up by hand" on the left, "Choose backup" on the right. */
+/* Backup drawer: "Set Up Later" on the left, "Choose backup" on the right. */
 .pickBtns {
   display: flex;
   gap: 10px;
