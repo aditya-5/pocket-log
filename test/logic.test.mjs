@@ -13,8 +13,15 @@ test("parsePacket reads the nine-field batch", () => {
   )
   assert.equal(rows.length, 2)
   assert.deepEqual(rows[0], {
-    date: "2026-12-20", type: "Expense", amount: "3.40", currency: "GBP", account: "Credit Card",
-    category: "Food", subcategory: "Coffee", note: "Coffee @ Bean Bar", description: ""
+    date: "2026-12-20",
+    type: "Expense",
+    amount: "3.40",
+    currency: "GBP",
+    account: "Credit Card",
+    category: "Food",
+    subcategory: "Coffee",
+    note: "Coffee @ Bean Bar",
+    description: ""
   })
   assert.equal(rows[1].type, "Income")
   assert.equal(rows[1].amount, "1200.50", "grouping separators are dropped")
@@ -74,7 +81,8 @@ test("ignored rules are not used", () => {
 
 test("applyRules fills gaps but keeps what the AI said", () => {
   const L = pc.emptyLearning()
-  for (let i = 0; i < 3; i++) pc.learnOne(L, { note: "Uber", category: "Transport", subcategory: "Taxi", account: "Card" })
+  for (let i = 0; i < 3; i++)
+    pc.learnOne(L, { note: "Uber", category: "Transport", subcategory: "Taxi", account: "Card" })
   const [blank, explicit] = pc.applyRules(L, [
     { note: "Uber", category: "", subcategory: "", account: "" },
     { note: "Uber", category: "Travel", subcategory: "", account: "Cash" }
@@ -104,6 +112,9 @@ test("the photo prompt explains several pictures", () => {
   const prompt = pc.receiptPrompt(example(), pc.emptyLearning(), "TESCO\nTOTAL 12.40", "2026-12-21")
   assert.match(prompt, /---NEXT RECEIPT---/)
   assert.match(prompt, /return only CHECK/)
+  assert.match(prompt, /KDV means Turkey and TRY/, "currency comes from the receipt, not only the default")
+  assert.match(prompt, /Use the default currency GBP only when nothing points elsewhere/)
+  assert.match(prompt, /Write the note in English/)
   assert.match(prompt, /Picture text:\nTESCO\nTOTAL 12.40$/)
 })
 
@@ -115,8 +126,20 @@ test("the copy-paste prompt starts with its marker", () => {
 
 test("tsv writes Money Manager's import columns", () => {
   const out = pc.tsv(
-    [{ date: "2026-12-20", type: "Expense", amount: "3.4", currency: "GBP", account: "Card", category: "Food",
-      subcategory: "Coffee", note: "Coffee\t@ Bean Bar", tag: "", description: "" }],
+    [
+      {
+        date: "2026-12-20",
+        type: "Expense",
+        amount: "3.4",
+        currency: "GBP",
+        account: "Card",
+        category: "Food",
+        subcategory: "Coffee",
+        note: "Coffee\t@ Bean Bar",
+        tag: "",
+        description: ""
+      }
+    ],
     "GBP"
   )
   assert.equal(
@@ -127,8 +150,19 @@ test("tsv writes Money Manager's import columns", () => {
 })
 
 test("tsv adds currency columns for foreign amounts and checks values", () => {
-  const row = { date: "2026-12-19", type: "Expense", amount: "10", currency: "EUR", gbp: "8.60", account: "Cash",
-    category: "Food", subcategory: "", note: "Lunch", tag: "", description: "" }
+  const row = {
+    date: "2026-12-19",
+    type: "Expense",
+    amount: "10",
+    currency: "EUR",
+    gbp: "8.60",
+    account: "Cash",
+    category: "Food",
+    subcategory: "",
+    note: "Lunch",
+    tag: "",
+    description: ""
+  }
   const lines = pc.tsv([row], "GBP").trim().split("\n")
   assert.ok(lines[0].endsWith("\tAmountSub\tCurrency"))
   assert.ok(lines[1].endsWith("\t8.60\tExpense\t\t\t10\tEUR"))
@@ -138,15 +172,32 @@ test("tsv adds currency columns for foreign amounts and checks values", () => {
 
 test("refreshing from a backup keeps names added by hand", () => {
   const x = {
-    base: "GBP", currencies: ["GBP"], accounts: [{ name: "Cash", group: "Cash" }],
+    base: "GBP",
+    currencies: ["GBP"],
+    accounts: [{ name: "Cash", group: "Cash" }],
     tree: { Expense: [{ name: "Food", subs: [{ name: "Coffee" }] }], Income: [] }
   }
   const first = pc.settingsFromBackup(x)
   first.accounts.push({ name: "Monzo", group: "Card", verified: false })
   first.cats.Expense[0].subs.push({ name: "Snacks", verified: false })
-  const again = pc.settingsFromBackup({ ...x, accounts: [{ name: "Cash", group: "Cash" }, { name: "Bank", group: "Accounts" }] }, first)
-  assert.deepEqual(again.accounts.map(a => a.name), ["Cash", "Bank", "Monzo"])
-  assert.deepEqual(again.cats.Expense[0].subs.map(s => s.name), ["Coffee", "Snacks"])
+  const again = pc.settingsFromBackup(
+    {
+      ...x,
+      accounts: [
+        { name: "Cash", group: "Cash" },
+        { name: "Bank", group: "Accounts" }
+      ]
+    },
+    first
+  )
+  assert.deepEqual(
+    again.accounts.map(a => a.name),
+    ["Cash", "Bank", "Monzo"]
+  )
+  assert.deepEqual(
+    again.cats.Expense[0].subs.map(s => s.name),
+    ["Coffee", "Snacks"]
+  )
   const diff = pc.diffSettings(first, again)
   assert.deepEqual(diff.added, ["Account: Bank"])
   assert.deepEqual(diff.removed, [])
