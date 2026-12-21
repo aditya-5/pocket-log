@@ -340,7 +340,8 @@ function settingsUI(state) {
     // Extras can't be checked from here: they tick once their guide has been opened
     // ("seen"), and stay tappable. They aren't needed to be set up.
     { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: "apIc" },
-    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" }
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" },
+    { k: "limits", t: "Your ChatGPT limits", d: "Free, or with your ChatGPT plan", extra: "limIc" }
   ]
   const isDone = k => (k === "backup" ? !S.empty : !!SETUP()[k])
   let setupOpen = false,
@@ -422,7 +423,7 @@ function settingsUI(state) {
         '"><button class="setupDone" id="setupFold"><span class="setupTick ok">' +
         TICK +
         '</span><span class="g-txt">All set up<small>' +
-        (setupOpen ? "Your steps and extras" : "Tap for Apple Pay and the widget") +
+        (setupOpen ? "Your steps and extras" : "Tap for Apple Pay, the widget and limits") +
         '</small></span><span class="setupChev' +
         (setupOpen ? " open" : "") +
         '"></span></button>' +
@@ -475,6 +476,18 @@ function settingsUI(state) {
       }
     fitWait()
   }
+  // While All set up is open, a tap anywhere else on Home closes it first.
+  document.addEventListener(
+    "click",
+    e => {
+      if (!document.documentElement.classList.contains("homeOpen") || CUR !== "settings") return
+      if (e.target.closest(".setupCard, .g-scrim, #tabbar")) return
+      e.preventDefault()
+      e.stopPropagation()
+      $("setupFold").click()
+    },
+    true
+  )
   function getShortcut() {
     send("getShortcut")
     markSetup("shortcut")
@@ -494,6 +507,7 @@ function settingsUI(state) {
       show("about")
     } else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
+    else if (k === "limits") $("limWrap").hidden = false
     else if (k === "ai") $("aiWrap").hidden = false
   }
   $("runShortcut").onclick = () => send("runShortcut")
@@ -531,7 +545,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })
@@ -926,6 +940,8 @@ function settingsUI(state) {
   var ICON = {
     apIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>',
     wgIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+    limIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
     micIc:
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>',
     aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',

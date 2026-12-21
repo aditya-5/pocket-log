@@ -105,51 +105,6 @@
       </header>
       <div class="g-wrap">
         {{include settings/guide.html}}
-        <div class="g-label">Your ChatGPT limits</div>
-        <div class="opts">
-          <div class="opt">
-            <div class="optH">
-              <div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div>
-            </div>
-            <ul>
-              <li>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 6 9 17l-5-5"/>
-                </svg>
-                <span>Free, with Apple's basic daily limit</span>
-              </li>
-              <li>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 6 9 17l-5-5"/>
-                </svg>
-                <span>Not kept by OpenAI</span>
-              </li>
-            </ul>
-          </div>
-          <div class="opt">
-            <div class="optH">
-              <div>
-                <b>With your ChatGPT account</b>
-                <small>If you already use ChatGPT, you can sign in.</small>
-              </div>
-            </div>
-            <ul>
-              <li>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 6 9 17l-5-5"/>
-                </svg>
-                <span>Uses your ChatGPT plan's allowance</span>
-              </li>
-              <li>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 6 9 17l-5-5"/>
-                </svg>
-                <span>Saved in your ChatGPT history</span>
-              </li>
-            </ul>
-            <button class="optLink" id="openIosSettings">Settings → Siri → ChatGPT</button>
-          </div>
-        </div>
       </div>
     </section>
     <section id="stats" class="g" hidden>
@@ -373,6 +328,56 @@
             <div><b>Come back and paste the reply</b><button class="g-btn wide fill" id="pasteBatch">{{icon clipboard-paste size=18 stroke=#fff}} Paste reply here</button></div>
           </li>
         </ol>
+      </div>
+    </div>
+    <div id="limWrap" class="g-scrim" hidden>
+      <div class="g-sheet pick">
+        <b>Your ChatGPT limits</b>
+        <p class="pickHow">Pocket Log uses ChatGPT through Apple. Either way works.</p>
+        <div class="opts">
+          <div class="opt">
+            <div class="optH">
+              <div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div>
+            </div>
+            <ul>
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
+                <span>Free, with Apple's basic daily limit</span>
+              </li>
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
+                <span>Not kept by OpenAI</span>
+              </li>
+            </ul>
+          </div>
+          <div class="opt">
+            <div class="optH">
+              <div>
+                <b>With your ChatGPT account</b>
+                <small>If you already use ChatGPT, you can sign in.</small>
+              </div>
+            </div>
+            <ul>
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
+                <span>Uses your ChatGPT plan's allowance</span>
+              </li>
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
+                <span>Saved in your ChatGPT history</span>
+              </li>
+            </ul>
+            <button class="optLink" id="openIosSettings">Settings → Siri → ChatGPT</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="wgWrap" class="g-scrim" hidden>

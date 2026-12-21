@@ -1,14 +1,14 @@
 {
-  "version": "1.0.11",
+  "version": "1.0.12",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
-    "All set up slides open and closed",
-    "Home scrolls while All set up is open, so waiting reviews stay reachable",
-    "Once the three steps are done, setup folds into a green All set up bar; Apple Pay and the widget are inside it",
-    "Log your first entry is done once you open its walkthrough",
-    "Use another AI shows numbered steps: copy, paste into your AI, paste the reply here",
-    "Fixed: a double line at the bottom of the setup card"
+    "Your ChatGPT limits is an optional step with its own drawer",
+    "Messages show above drawers, not under them",
+    "Home dims while All set up is open",
+    "Tidier Use another AI sheet",
+    "Tidier Use another AI sheet",
+    "All set up slides open and closed"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

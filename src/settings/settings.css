@@ -3861,3 +3861,49 @@ html.noBackup #draftsBox {
   justify-content: center;
   gap: 8px;
 }
+
+/* Use another AI: like the other drawers, no icon tile; a plain subtitle. */
+#aiWrap .pickIc {
+  display: none;
+}
+#aiWrap .g-sheet.pick > b {
+  font-size: 20px;
+  margin-top: 4px;
+}
+#aiWrap .g-sheet.pick p.pickHow {
+  background: none;
+  padding: 0;
+  margin: 2px 0 10px;
+  font-size: 14px;
+}
+
+/* With a drawer open, messages show at the top so the drawer doesn't cover them. */
+html:has(.g-scrim:not([hidden])) #toast {
+  z-index: 50;
+  top: calc(env(safe-area-inset-top) + 12px);
+  bottom: auto !important;
+}
+#limWrap .g-sheet.pick p.pickHow {
+  background: none;
+  padding: 0;
+  margin: 2px 0 10px;
+  font-size: 14px;
+}
+#limWrap .g-sheet.pick > b {
+  font-size: 20px;
+  margin-top: 4px;
+}
+#limWrap .opts {
+  width: 100%;
+  text-align: left;
+}
+
+/* All set up open: the rest of Home steps back so the card has the focus. */
+#setupBox .homeActs,
+#draftsBox {
+  transition: opacity 0.26s ease;
+}
+html.homeOpen #setupBox .homeActs,
+html.homeOpen #draftsBox {
+  opacity: 0.3;
+}
