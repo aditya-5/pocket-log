@@ -218,7 +218,7 @@ function runUI(s, cfg, makeFile, classic = false) {
   // Entries already in an import file or another draft, plus the rest of this review.
   function dupOf(i) {
     const r = rows[i]
-    if (!r || r.status === "Skipped") return null
+    if (!r || (r.status === "Skipped" && !r.dupAuto)) return null
     const here = rows
       .map((o, j) => Object.assign({ where: "batch" }, o, { j }))
       .filter(o => o.j !== i && o.status !== "Skipped")
@@ -230,8 +230,9 @@ function runUI(s, cfg, makeFile, classic = false) {
     if (!e || !rows[s.i]) return
     const d = dupOf(s.i)
     e.hidden = !d
+    const left = rows[s.i].dupAuto && rows[s.i].status === "Skipped"
     e.textContent = d
-      ? "Possible duplicate: " +
+      ? (left ? "Already logged: " : "Possible duplicate: ") +
         (d.note || "an entry") +
         ", " +
         formatAmount(d) +
@@ -239,7 +240,7 @@ function runUI(s, cfg, makeFile, classic = false) {
         new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
         ", " +
         WHERE[d.where] +
-        ". Exclude this one if it's the same payment."
+        (left ? ". Left out of this import." : ". Exclude this one if it's the same payment.")
       : ""
   }
   function updNib() {
@@ -777,7 +778,7 @@ function runUI(s, cfg, makeFile, classic = false) {
         if (notInBackup(x).length) b.classList.add("nibRow")
         node(cat, "span", "", x.category || "Category")
         if (x.subcategory) node(cat, "span", "", x.subcategory)
-        if (dupOf(j)) node(cat, "small", "dupTag", "Duplicate?")
+        if (dupOf(j)) node(cat, "small", "dupTag", x.dupAuto && x.status === "Skipped" ? "Logged" : "Duplicate?")
         let title = node(b, "span", "merchant", "")
         const nameEl = node(title, "span", "", name)
         if (x.payId) node(nameEl, "span", "autoTag", "AUTO")

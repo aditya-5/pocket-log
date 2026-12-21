@@ -1,7 +1,7 @@
 """Builds one of Pocket Log's two shortcuts as an unsigned .shortcut file (a plist).
 
     python shortcuts/build_shortcut.py voice   [out.shortcut]   -> the Siri shortcut
-    python shortcuts/build_shortcut.py receipt [out.shortcut]   -> the photo shortcut
+    python shortcuts/build_shortcut.py receipt [out.shortcut]   -> the photo shortcut (pictures or bank statements)
     python shortcuts/build_shortcut.py applepay [out.shortcut]  -> Apple Pay logging (runs on each Wallet tap)
 
 iPhones only import signed shortcuts. Without a Mac, sign it with the free
@@ -31,6 +31,7 @@ def A(ident, **params): return {"WFWorkflowActionIdentifier": ident, "WFWorkflow
 def setvar(name, value): return A("is.workflow.actions.setvariable", WFInput=value, WFSerializationType="WFTextTokenAttachment", WFVariableName=name)
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "voice"
+STATEMENT = {"placeholder": "statement branch"}
 
 if kind == "applepay":
     # Runs by itself on every Apple Pay tap (the Wallet trigger is saved in the file; iOS imports
@@ -82,7 +83,7 @@ if kind == "applepay":
         plistlib.dump(shortcut, f, fmt=plistlib.FMT_BINARY)
     print("wrote Apple Pay Log", len(actions), "actions")
     sys.exit(0)
-u_listen, u_req, u_run, u_ai, u_date, u_pay, u_enc = (U() for _ in range(7))
+u_listen = U()
 actions = []
 if kind == "voice":
     actions += [
@@ -102,7 +103,7 @@ else:
     # under it and the shortcut hangs, so close it first, as the personal Pocket Log did.
     actions += [
         A("is.workflow.actions.dismisssiri"),
-        A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Cancel"], WFMenuPrompt="Add pictures"),
+        A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Bank statement", "Cancel"], WFMenuPrompt="Add pictures"),
         item("Scan screen"),
         A("is.workflow.actions.dismisssiri"),
         A("is.workflow.actions.delay", WFDelayTime=2),
@@ -114,6 +115,8 @@ else:
         item("Choose from Photos"),
         A("is.workflow.actions.selectphoto", CustomOutputName="Photos", UUID=u_sel, WFSelectMultiplePhotos=True),
         setvar("photos", out("Photos", u_sel)),
+        item("Bank statement"),
+        STATEMENT,
         item("Cancel"),
         A("is.workflow.actions.exit"),
         A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=2),
@@ -138,20 +141,49 @@ else:
     ]
     head = "PROMPT:receipt\n"
 base = "scriptable:///run?scriptName=Pocket%20Core&data="
-actions += [
-    A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head, ("var", "transcript")])),
-    setvar("request", out("Request", u_req)),
-    A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run, fileName="Pocket Core", parameter=var("request"), runInApp=False, ShowWhenRun=False),
-    setvar("prompt", out("Output", u_run)),
-    A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=tokens([("var", "prompt")])),
-    setvar("response", out("AskChatGPT", u_ai)),
-    A("is.workflow.actions.format.date", CustomOutputName="FormatDate", UUID=u_date, WFDate={"Value": {"attachmentsByRange": {"{0, 1}": {"Type": "CurrentDate"}}, "string": OBJ}, "WFSerializationType": "WFTextTokenString"}, WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
-    A("is.workflow.actions.gettext", CustomOutputName="Payload", UUID=u_pay, WFTextActionText=tokens(["PL1|", ("out", "FormatDate", u_date), "|", ("var", "response")])),
-    setvar("payload", out("Payload", u_pay)),
-    A("is.workflow.actions.urlencode", CustomOutputName="UrlEncode", UUID=u_enc, WFEncodeMode="Encode", WFInput=tokens([("var", "payload")])),
-    setvar("encoded", out("UrlEncode", u_enc)),
-    A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base, ("var", "encoded")])}),
-]
+def finish(head):
+    """Pocket Core builds the prompt, ChatGPT answers, the review opens in Scriptable."""
+    u_req, u_run, u_ai, u_date, u_pay, u_enc = (U() for _ in range(6))
+    return [
+        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head, ("var", "transcript")])),
+        setvar("request", out("Request", u_req)),
+        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run, fileName="Pocket Core", parameter=var("request"), runInApp=False, ShowWhenRun=False),
+        setvar("prompt", out("Output", u_run)),
+        A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=tokens([("var", "prompt")])),
+        setvar("response", out("AskChatGPT", u_ai)),
+        A("is.workflow.actions.format.date", CustomOutputName="FormatDate", UUID=u_date, WFDate={"Value": {"attachmentsByRange": {"{0, 1}": {"Type": "CurrentDate"}}, "string": OBJ}, "WFSerializationType": "WFTextTokenString"}, WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
+        A("is.workflow.actions.gettext", CustomOutputName="Payload", UUID=u_pay, WFTextActionText=tokens(["PL1|", ("out", "FormatDate", u_date), "|", ("var", "response")])),
+        setvar("payload", out("Payload", u_pay)),
+        A("is.workflow.actions.urlencode", CustomOutputName="UrlEncode", UUID=u_enc, WFEncodeMode="Encode", WFInput=tokens([("var", "payload")])),
+        setvar("encoded", out("UrlEncode", u_enc)),
+        A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base, ("var", "encoded")])}),
+    ]
+actions += finish(head)
+if kind == "receipt":
+    # Bank statement: pick PDF or CSV files, pull their text, and finish here with the
+    # statement prompt. Each file goes in by itself (Get Variable), so Get Text from PDF
+    # takes it as its input without naming a parameter.
+    g_files = U()
+    u_pick, u_item, u_pdf, u_ft, u_fj, u_fd, u_f0, u_f1 = (U() for _ in range(8))
+    branch = [
+        A("is.workflow.actions.file.select", CustomOutputName="Statements", UUID=u_pick, SelectMultiple=True),
+        setvar("files", out("Statements", u_pick)),
+        A("is.workflow.actions.gettext", CustomOutputName="Empty F", UUID=u_f0, WFTextActionText=""),
+        setvar("transcript", out("Empty F", u_f0)),
+        A("is.workflow.actions.gettext", CustomOutputName="Empty F2", UUID=u_f1, WFTextActionText=""),
+        setvar("divider", out("Empty F2", u_f1)),
+        A("is.workflow.actions.repeat.each", GroupingIdentifier=g_files, WFControlFlowMode=0, WFInput=var("files")),
+        A("is.workflow.actions.getvariable", CustomOutputName="File", UUID=u_item, WFVariable=var("Repeat Item")),
+        A("is.workflow.actions.gettextfrompdf", CustomOutputName="File Text", UUID=u_pdf),
+        A("is.workflow.actions.text.trimwhitespace", CustomOutputName="File Clean", UUID=u_ft, WFInput=tokens([("out", "File Text", u_pdf)])),
+        A("is.workflow.actions.gettext", CustomOutputName="Joined F", UUID=u_fj, WFTextActionText=tokens([("var", "transcript"), ("var", "divider"), ("out", "File Clean", u_ft)])),
+        setvar("transcript", out("Joined F", u_fj)),
+        A("is.workflow.actions.gettext", CustomOutputName="Divider F", UUID=u_fd, WFTextActionText="\n---NEXT FILE---\n"),
+        setvar("divider", out("Divider F", u_fd)),
+        A("is.workflow.actions.repeat.each", GroupingIdentifier=g_files, WFControlFlowMode=2),
+    ] + finish("PROMPT:statement\n") + [A("is.workflow.actions.exit")]
+    i = next(k for k, x in enumerate(actions) if x is STATEMENT)
+    actions[i:i + 1] = branch
 shortcut = {
     "WFQuickActionSurfaces": [], "WFWorkflowClientVersion": "5037.0.17", "WFWorkflowHasOutputFallback": False,
     "WFWorkflowHasShortcutInputVariables": False,

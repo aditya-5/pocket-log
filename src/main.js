@@ -339,6 +339,21 @@ function learnApproved(L, file, rows) {
   return n
 }
 
+// {{include shared/duplicates.js}}
+
+// Was the last prompt Pocket Core built of this kind, in the last 15 minutes? Forgets it after.
+function lastPromptWas(mode) {
+  const f = P("last-prompt.json")
+  if (!fm.fileExists(f)) return false
+  try {
+    const p = JSON.parse(fm.readString(f))
+    fm.remove(f)
+    return p.mode === mode && Date.now() - p.at < 15 * 60e3
+  } catch (e) {
+    return false
+  }
+}
+
 // What's already logged in the last few weeks, for the duplicate guard: entries in the
 // import files Pocket Core made, and in other drafts.
 function recentLogged(file, base) {
@@ -581,12 +596,22 @@ async function startReview(packet, id, S, host) {
     await tell("Pocket Core", String(e.message || e))
     return
   }
-  rows = applyRules(loadLearning(), rows)
+  rows = freshRows(applyRules(loadLearning(), rows), S.base)
   bumpStats(st => {
     st[host ? "ai" : "siri"]++
     st.received += rows.length
   })
-  return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
+  const statement = !host && lastPromptWas("statement")
+  // A statement repeats what's already logged: leave those rows out (they can be put back).
+  if (statement) {
+    const logged = recentLogged(file, S.base)
+    for (const r of rows)
+      if (findDuplicate(r, logged)) {
+        r.status = "Skipped"
+        r.dupAuto = true
+      }
+  }
+  return await review({ i: 0, rows, newReview: true, statement }, file, S, host)
 }
 
 // ---- Apple Pay: the Wallet trigger calls in twice per payment, without opening anything ----
@@ -658,7 +683,7 @@ async function main() {
   const input = String(args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || "")
 
   // 1. Silent call from a shortcut: build the AI prompt and hand it back.
-  const pm = /^PROMPT:(voice|receipt)\s*\n?([\s\S]*)$/i.exec(input)
+  const pm = /^PROMPT:(voice|receipt|statement)\s*\n?([\s\S]*)$/i.exec(input)
   if (pm) {
     const S = loadSettings()
     if (!S) {
@@ -668,8 +693,15 @@ async function main() {
     }
     const L = loadLearning(),
       text = pm[2].trim()
+    const mode = pm[1].toLowerCase()
+    // The reply comes back separately (PL1), so remember a statement was asked for.
+    if (mode === "statement") fm.writeString(P("last-prompt.json"), JSON.stringify({ mode, at: Date.now() }))
     Script.setShortcutOutput(
-      pm[1].toLowerCase() === "voice" ? voicePrompt(S, L, text, todayISO()) : receiptPrompt(S, L, text, todayISO())
+      mode === "voice"
+        ? voicePrompt(S, L, text, todayISO())
+        : mode === "statement"
+          ? statementPrompt(S, L, text, todayISO())
+          : receiptPrompt(S, L, text, todayISO())
     )
     Script.complete()
     return

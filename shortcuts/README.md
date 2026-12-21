@@ -5,7 +5,7 @@ Two small shortcuts call **Pocket Core** (the Scriptable script). They hold no s
 | Shortcut | What it does | iCloud link |
 |---|---|---|
 | **Pocket Log** | Voice: say what you spent | <https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075> |
-| **Receipt Log** | Photos or screenshots of receipts and bank apps | <https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c> |
+| **Receipt Log** | Photos or screenshots of receipts and bank apps, or bank statements (PDF/CSV) | <https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c> |
 
 Pocket Core's Home links to both (the links can be changed without an app update through `shortcut` and `photo` in [`docs/version.json`](../docs/version.json)).
 
@@ -32,13 +32,15 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 ## Receipt Log (Receipt Test)
 
 1. **Dismiss Siri** (a screenshot can't be taken while Siri's panel is showing)
-2. **Choose from Menu** "Add pictures": **Scan screen** (closes Siri again, waits 2 s, then takes a screenshot of whatever is on screen), **Take photo**, **Choose from Photos** (several at once), Cancel
+2. **Choose from Menu** "Add pictures": **Scan screen** (closes Siri again, waits 2 s, then takes a screenshot of whatever is on screen), **Take photo**, **Choose from Photos** (several at once), **Bank statement**, Cancel
 3. If nothing was picked, stop
 4. **Repeat with Each** picture: **Extract Text from Image**, trim it, and join the pictures with a `---NEXT RECEIPT---` line. An unreadable picture becomes `[Unreadable picture]`
 5. **Text**: `PROMPT:receipt`, then a new line, then the joined text
 6. Steps 5 to 9 from Pocket Log, unchanged
 
-Only the text read on your iPhone goes to ChatGPT, never the pictures. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
+**Bank statement** picks one or more PDF or CSV statements from Files, pulls their text with **Get Text from PDF** (joined with `---NEXT FILE---`), sends `PROMPT:statement` plus the text to Pocket Core, and finishes the same way. Rows you've already imported, or that are waiting in another draft, arrive excluded and marked **Logged**, so only what you missed is left to approve.
+
+Only the text read on your iPhone goes to ChatGPT, never the pictures or files. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
 
 ## Apple Pay Log
 

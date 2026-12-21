@@ -28,6 +28,7 @@ Pocket Log is meant for logging *as you go*: one sentence to Siri right after yo
 - **Learns from your corrections.** Approve "Pret → Food / Coffee" a couple of times and it becomes a rule. You can see and delete every rule.
 - **Writes notes your way.** Give it a few example notes and it copies your style.
 - **Three ways in:** Siri (hands-free), the photo shortcut (receipts and bank screenshots, several at once), or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
+- **Catch up from a bank statement.** In the photo shortcut, choose **Bank statement** and pick a PDF or CSV from your bank. Everything you've already logged arrives excluded, so you only approve what you missed.
 - **Apple Pay, hands-free (optional).** A shortcut runs on each Apple Pay tap and adds the payment to a draft in the background, so at the end of the day it's all waiting for one review.
 - **Drafts, stats and updates.** Unfinished reviews are kept as drafts, Stats shows what you've logged, and updates install from inside the app without touching your data.
 

@@ -144,3 +144,11 @@ test("Apple Pay: new payments are counted until the draft is opened", async () =
   const draft = [...files.keys()].find(f => f.includes("/Drafts/"))
   assert.equal(JSON.parse(files.get(draft)).fresh, 2)
 })
+
+test("a statement prompt request returns the statement prompt and remembers it", async () => {
+  const files = new Map()
+  const out = await runScript({ input: "PROMPT:statement\n01/12 TESCO 12.30", settings: example(), files })
+  assert.match(out, /^Extract every completed transaction from one or more bank or card statements/)
+  assert.match(out, /Statement text:\n01\/12 TESCO 12\.30$/)
+  assert.equal(JSON.parse(files.get("/docs/Pocket Core/last-prompt.json")).mode, "statement")
+})
