@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.28"
+const VERSION = "1.0.29"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -9942,10 +9942,6 @@ html.homeOpen #draftsBox {
   pointer-events: none;
   user-select: none;
 }
-/* Only the words are softened (still readable); icons, chevrons and lines stay sharp. */
-.setupLocked .g-txt {
-  filter: blur(1.4px);
-}
 
 /* Setup & extras drawer: the same rows as the checklist, inside a drawer. */
 #setupWrap .setupCard.inSheet {
@@ -10408,7 +10404,7 @@ async function openSettings(pending) {
           settings: S,
           rules: [],
           watching: [],
-          toast: { title: "Set up by hand", sub: "Add your accounts and categories in Settings → Edit." }
+          toast: { title: "Set up by hand", sub: "Add accounts in Settings → Edit." }
         })
       } else if (action === "saveSettings") {
         S = data

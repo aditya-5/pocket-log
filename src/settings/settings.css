@@ -4038,10 +4038,6 @@ html.homeOpen #draftsBox {
   pointer-events: none;
   user-select: none;
 }
-/* Only the words are softened (still readable); icons, chevrons and lines stay sharp. */
-.setupLocked .g-txt {
-  filter: blur(1.4px);
-}
 
 /* Setup & extras drawer: the same rows as the checklist, inside a drawer. */
 #setupWrap .setupCard.inSheet {
