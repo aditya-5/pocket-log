@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.55"
+const VERSION = "1.0.56"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -761,6 +761,7 @@ function runUI(s, cfg, makeFile, classic = false) {
       }, 300)
     }
     cap.onclick = close
+    window.pcClose = close
     const scrim = document.createElement("div")
     scrim.id = "sheetScrim"
     de.insertBefore(scrim, b)
@@ -4951,7 +4952,7 @@ function initEx(root) {
       : list.length === 1
         ? "1 review waiting"
         : list.length + " reviews waiting"
-    wireRows(page)
+    wireDraftRows(page)
     if (!list.length && !SHARED.length && CUR === "draftsPage") show("settings")
   }
   // See all: Waiting (still to review or share) and Shared (sent to Money Manager, locked).
@@ -4965,7 +4966,7 @@ function initEx(root) {
         ? "1 shared review"
         : SHARED.length + " shared reviews"
     $("sharedEmpty").hidden = SHARED.length > 0
-    wireRows(page)
+    wireDraftRows(page)
     renderDrafts(LAST_WAIT)
   }
   function seeTab(t) {
@@ -4974,7 +4975,7 @@ function initEx(root) {
     $("seeShared").hidden = t !== "shared"
   }
   document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
-  function wireRows(page) {
+  function wireDraftRows(page) {
     page.querySelectorAll("[data-draft]").forEach(
       b =>
         (b.onclick = () => {
@@ -10999,30 +11000,43 @@ body {
   transform: translateX(24px);
 }
 
-/* See all: Waiting | Shared */
+/* See all: Waiting | Shared, as tabs with an accent underline (like Money Manager's). */
 .g-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin: 12px 16px 4px;
-  padding: 2px;
-  border-radius: 9px;
-  background: #eeeef0;
+  margin: 0;
+  background: #fff;
+  border-bottom: 0.5px solid #d8d8dc;
 }
 .g-seg button {
-  height: 32px;
+  position: relative;
+  height: 44px;
   border: 0;
-  border-radius: 7px;
   background: none;
-  color: var(--ink);
+  color: var(--muted);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
+  transition: color 0.2s;
+}
+.g-seg button::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: -0.5px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .g-seg button.on {
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  color: var(--accent);
   font-weight: 600;
+}
+.g-seg button.on::after {
+  transform: scaleX(1);
 }
 #upright {
   display: none;
@@ -11708,7 +11722,8 @@ async function review(s, file, S, host) {
     last = JSON.stringify(b)
     fm.writeString(fm.joinPath(draftsDir, file), last)
     sharedNow = draftInfo(file, b)
-    if (!done) await call("window.markShared(" + b.shared + ")")
+    // Shared: the review closes by itself and Home shows it folding away.
+    if (!done) await call("window.markShared(" + b.shared + ");window.pcClose&&setTimeout(window.pcClose,350)")
   }
   async function sync() {
     const [snapshot, request, filename, hideTip, goHome, dup] = JSON.parse(

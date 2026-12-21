@@ -899,7 +899,7 @@ function settingsUI(state) {
       : list.length === 1
         ? "1 review waiting"
         : list.length + " reviews waiting"
-    wireRows(page)
+    wireDraftRows(page)
     if (!list.length && !SHARED.length && CUR === "draftsPage") show("settings")
   }
   // See all: Waiting (still to review or share) and Shared (sent to Money Manager, locked).
@@ -913,7 +913,7 @@ function settingsUI(state) {
         ? "1 shared review"
         : SHARED.length + " shared reviews"
     $("sharedEmpty").hidden = SHARED.length > 0
-    wireRows(page)
+    wireDraftRows(page)
     renderDrafts(LAST_WAIT)
   }
   function seeTab(t) {
@@ -922,7 +922,7 @@ function settingsUI(state) {
     $("seeShared").hidden = t !== "shared"
   }
   document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
-  function wireRows(page) {
+  function wireDraftRows(page) {
     page.querySelectorAll("[data-draft]").forEach(
       b =>
         (b.onclick = () => {

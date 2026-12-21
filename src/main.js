@@ -455,7 +455,8 @@ async function review(s, file, S, host) {
     last = JSON.stringify(b)
     fm.writeString(fm.joinPath(draftsDir, file), last)
     sharedNow = draftInfo(file, b)
-    if (!done) await call("window.markShared(" + b.shared + ")")
+    // Shared: the review closes by itself and Home shows it folding away.
+    if (!done) await call("window.markShared(" + b.shared + ");window.pcClose&&setTimeout(window.pcClose,350)")
   }
   async function sync() {
     const [snapshot, request, filename, hideTip, goHome, dup] = JSON.parse(

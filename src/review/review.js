@@ -38,6 +38,7 @@ function runUI(s, cfg, makeFile, classic = false) {
       }, 300)
     }
     cap.onclick = close
+    window.pcClose = close
     const scrim = document.createElement("div")
     scrim.id = "sheetScrim"
     de.insertBefore(scrim, b)

@@ -1,13 +1,13 @@
 {
-  "version": "1.0.55",
+  "version": "1.0.56",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Reviews in See all open again (both tabs)",
+    "Waiting | Shared tabs restyled",
+    "The review closes by itself after a share",
     "Approved reviews stay as Ready to share until you share them",
-    "See all: Waiting and Shared tabs; shared reviews are locked",
-    "Share again or Duplicate to edit a shared review",
-    "Saving… / Saved while you review; smooth scroll after Approve all",
-    "Home doesn't move: only the review list scrolls, and pull-up works inside it"
+    "See all: Waiting and Shared tabs; shared reviews are locked"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
