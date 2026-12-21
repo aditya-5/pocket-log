@@ -252,6 +252,18 @@ function settingsUI(state) {
     render()
     schedule()
   })
+  // A drawer opened from Setup & extras goes back to it when closed.
+  let backToSetup = false
+  ;["pickWrap", "apWrap", "wgWrap", "limWrap", "guideWrap"].forEach(id =>
+    new MutationObserver(() => {
+      if (!backToSetup || !$(id).hidden || document.querySelector(".g-scrim:not([hidden])")) return
+      backToSetup = false
+      setTimeout(() => {
+        renderSetup()
+        $("setupWrap").hidden = false
+      }, 120)
+    }).observe($(id), { attributes: true, attributeFilter: ["hidden"] })
+  )
   let homeSwapPending = false
   new MutationObserver(() => {
     if (!homeSwapPending || !$("guideWrap").hidden) return
@@ -525,7 +537,14 @@ function settingsUI(state) {
     $("setupList").innerHTML = list(core) + '<div class="setupSub">Optional</div>' + list(extras)
     $("setupList")
       .querySelectorAll("[data-setup]")
-      .forEach(b => (b.onclick = () => (($("setupWrap").hidden = true), setupStep(b.dataset.setup))))
+      .forEach(
+        b =>
+          (b.onclick = () => {
+            $("setupWrap").hidden = true
+            backToSetup = true
+            setupStep(b.dataset.setup)
+          })
+      )
     $("setupBox").innerHTML = ready
       ? '<div class="g-list homeActs">' +
         actRow("cardSetup", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits") +
