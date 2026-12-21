@@ -324,9 +324,12 @@ function settingsUI(state) {
     { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
     { k: "tried", t: "Log your first entry", d: "Say “Hey Siri, Pocket Log”" },
     { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: true },
-    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: true }
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: true },
+    { k: "ai", t: "Use another AI", d: "ChatGPT, Claude, Gemini… copy and paste", extra: true }
   ]
   const isDone = k => k === "backup" || !!SETUP()[k]
+  let setupOpen = false,
+    setupForced = false
   function markSetup(k) {
     if (SETUP()[k]) return
     SETUP()[k] = true
@@ -343,7 +346,7 @@ function settingsUI(state) {
       '" data-setup="' +
       x.k +
       '"' +
-      (ok ? " disabled" : "") +
+      (ok && x.k !== "shortcut" ? " disabled" : "") +
       '><span class="setupTick">' +
       (ok ? TICK : "") +
       '</span><div class="g-txt">' +
@@ -351,7 +354,7 @@ function settingsUI(state) {
       "<small>" +
       esc(x.d) +
       "</small></div>" +
-      (ok ? "" : '<span class="g-chev"></span>') +
+      (ok ? (x.k === "shortcut" ? '<span class="setupAgain">Get again</span>' : "") : '<span class="g-chev"></span>') +
       "</button>"
     )
   }
@@ -359,26 +362,41 @@ function settingsUI(state) {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
       ready = core.every(x => isDone(x.k)),
-      show = !ready || (!SETUP().hidden && extras.some(x => !isDone(x.k)))
+      visible = !ready || (!SETUP().hidden && (setupForced || extras.some(x => !isDone(x.k))))
     $("homeHero").hidden = !ready
     $("runShortcut").textContent = "Open Pocket Log"
-    if (!show) return ($("setupBox").innerHTML = "")
+    if (!visible) return ($("setupBox").innerHTML = "")
     const n = core.filter(x => isDone(x.k)).length
+    // Once the main steps are done they fold into one line (tap to see them again).
     $("setupBox").innerHTML =
-      '<div class="g-card setupCard"><div class="setupHd"><b>' +
-      (ready ? "You're set up" : "Set up Pocket Log") +
-      "</b><small>" +
-      (ready ? "Add an extra, or hide this" : n + " of " + core.length + " done") +
-      "</small></div>" +
-      (ready ? "" : '<div class="g-list setupList">' + core.map(stepRow).join("") + "</div>") +
+      '<div class="g-card setupCard">' +
+      (ready
+        ? '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
+          TICK +
+          "</span><b>Set up · " +
+          n +
+          " of " +
+          core.length +
+          '</b><span class="setupChev' +
+          (setupOpen ? " open" : "") +
+          '"></span></button>'
+        : '<div class="setupHd"><b>Set up Pocket Log</b><small>' + n + " of " + core.length + " done</small></div>") +
+      (!ready || setupOpen ? '<div class="g-list setupList">' + core.map(stepRow).join("") + "</div>" : "") +
       '<div class="setupSub">Optional</div><div class="g-list setupList">' +
       extras.map(stepRow).join("") +
       "</div>" +
+      '<div class="setupFoot"><button class="g-link" id="setupGuide">Guide ›</button>' +
       (ready ? '<button class="g-link" id="setupHide">Hide</button>' : "") +
-      "</div>"
+      "</div></div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
+    $("setupGuide").onclick = () => show("about")
+    if ($("setupFold"))
+      $("setupFold").onclick = () => {
+        setupOpen = !setupOpen
+        renderSetup()
+      }
     if ($("setupHide"))
       $("setupHide").onclick = () => {
         SETUP().hidden = true
@@ -395,9 +413,17 @@ function settingsUI(state) {
     else if (k === "tried") send("runShortcut")
     else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
+    else if (k === "ai") $("aiWrap").hidden = false
+  }
+  // Settings → Setup checklist brings the card back after Hide, opened up.
+  $("openSetup").onclick = () => {
+    SETUP().hidden = false
+    setupForced = setupOpen = true
+    send("saveSettings", S)
+    renderSetup()
+    document.querySelector('#tabbar [data-tab="settings"]').click()
   }
   $("runShortcut").onclick = () => send("runShortcut")
-  $("guideShortcut").onclick = getShortcut
   $("apOn").onchange = () => {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
@@ -405,8 +431,6 @@ function settingsUI(state) {
     // Switched on before Automation was set up: show how.
     if (S.applePayOn && !SETUP().applePay) $("apWrap").hidden = false
   }
-  $("guideApplePay").onclick = () => ($("apWrap").hidden = false)
-  $("guideWidget").onclick = () => ($("wgWrap").hidden = false)
   $("wgGo").onclick = () => {
     $("wgWrap").hidden = true
     markSetup("widget")
@@ -432,7 +456,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })
@@ -503,8 +527,15 @@ function settingsUI(state) {
       '<p class="g-hint quiet" style="margin:12px 16px 24px">Counted on this iPhone only. Nothing is sent anywhere.</p>'
     show("stats")
   }
-  $("copyPrompt").onclick = () => send("copyPrompt")
-  $("pasteBatch").onclick = () => send("paste")
+  $("copyPrompt").onclick = () => {
+    send("copyPrompt")
+    markSetup("ai")
+  }
+  $("pasteBatch").onclick = () => {
+    $("aiWrap").hidden = true
+    send("paste")
+  }
+
   $("clipBar").onclick = e => {
     $("clipBar").hidden = true
     if (e.target.closest("#clipX")) {
@@ -558,14 +589,15 @@ function settingsUI(state) {
       (list.length ? " · " + list.length : "") +
       "</span>" +
       (list.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
-      '</div><div class="g-list">' +
+      "</div>" +
       (list.length
-        ? list
+        ? '<div class="g-list">' +
+          list
             .slice(0, HOME_MAX)
             .map(d => waitingRow(d, true))
-            .join("")
-        : '<div class="g-row homeEmpty"><span class="homeTick"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><div class="g-txt">All caught up<small>New entries wait here until you share them to Money Manager</small></div></div>') +
-      "</div>"
+            .join("") +
+          "</div>"
+        : '<div class="homeEmpty">All caught up</div>')
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
     box.querySelectorAll("[data-home]").forEach(
       b =>

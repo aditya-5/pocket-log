@@ -3591,23 +3591,31 @@ html.noAnim::before {
   font-size: 13px;
   text-transform: none;
 }
-.homeEmpty .g-txt small {
-  white-space: normal;
+.homeEmpty {
+  padding: 10px 16px 4px;
+  color: var(--sub, #8e8e93);
+  font-size: 15px;
 }
-.homeTick {
+.setupAgain {
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #34c759;
+  color: var(--accent, #ff573d);
+  font-size: 14px;
+}
+.setupFoot {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px 6px;
+}
+.setupFoot .g-link {
+  margin: 0;
+  padding: 0;
+}
+#aiWrap .g-two {
   display: grid;
-  place-items: center;
-}
-#settings .homeAi {
-  margin-top: 8px;
-}
-#settings .homeAi .g-two {
-  padding: 0 16px;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
 }
 
 /* Setup checklist card on Home */
@@ -3661,11 +3669,40 @@ html.noAnim::before {
 .setupRow.ok {
   opacity: 1;
 }
-#settings .setupCard #setupHide {
-  align-self: center;
-  margin: 6px 0 4px;
-}
 /* Home section titles sit on the page, not on a grey band */
 #settings .g-label {
   background: none;
+}
+
+.setupDone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 16px 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+.setupDone b {
+  flex: 1;
+  font-size: 16px;
+}
+.setupTick.ok {
+  background: #34c759;
+  border-color: #34c759;
+}
+.setupChev {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #c7c7cc;
+  border-bottom: 2px solid #c7c7cc;
+  transform: rotate(45deg);
+  margin-right: 4px;
+  transition: transform 0.2s;
+}
+.setupChev.open {
+  transform: rotate(-135deg);
 }

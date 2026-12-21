@@ -45,21 +45,6 @@
           <button class="g-link" id="openAbout">Guide ›</button>
         </div>
         <div id="draftsBox"></div>
-        <div class="homeAi">
-          <div class="g-label">Using another AI?</div>
-          <div class="g-two">
-            <button class="g-step" id="copyPrompt">
-              <span class="g-num">1</span>
-              <span class="g-steptxt">Copy instructions</span>
-              {{icon copy size=18}}
-            </button>
-            <button class="g-step" id="pasteBatch">
-              <span class="g-num">2</span>
-              <span class="g-steptxt">Paste reply from your AI</span>
-              {{icon clipboard-paste size=18}}
-            </button>
-          </div>
-        </div>
       </div>
     </section>
     <section id="prefs" class="g" hidden>
@@ -77,6 +62,11 @@
             <div class="g-txt">Apple Pay logging<small id="apSummary"></small></div>
             <label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label>
           </div>
+          <button class="g-row" id="openSetup">
+            <span class="g-ic">{{icon list-checks size=18 stroke=#fff}}</span>
+            <div class="g-txt">Setup checklist<small>Shortcut, Apple Pay, widget, another AI</small></div>
+            <span class="g-chev"></span>
+          </button>
           <button class="g-row" id="openLearned">
             <span class="g-ic amber">{{icon lightbulb size=18 stroke=#fff}}</span>
             <div class="g-txt">What I've learned<small id="learnSummary"></small></div>
@@ -130,24 +120,6 @@
       </header>
       <div class="g-wrap">
         {{include settings/guide.html}}
-        <div class="g-label">Extras</div>
-        <div class="g-list">
-          <button class="g-row" id="guideShortcut">
-            <span class="g-ic coral">{{icon mic size=18 stroke=#fff}}</span>
-            <div class="g-txt">Pocket Log shortcut<small>Add it again, or on another phone</small></div>
-            <span class="g-chev"></span>
-          </button>
-          <button class="g-row" id="guideApplePay">
-            <span class="g-ic">{{icon credit-card size=18 stroke=#fff}}</span>
-            <div class="g-txt">Apple Pay logging<small>Each tap waits for review</small></div>
-            <span class="g-chev"></span>
-          </button>
-          <button class="g-row" id="guideWidget">
-            <span class="g-ic">{{icon layout-grid size=18 stroke=#fff}}</span>
-            <div class="g-txt">Home screen widget<small>What's waiting, at a glance</small></div>
-            <span class="g-chev"></span>
-          </button>
-        </div>
         <div class="g-label">Your ChatGPT limits</div>
         <div class="opts">
           <div class="opt">
@@ -394,6 +366,25 @@
         <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
         <p class="pickHow">Pocket Log arrives with Automation off, so this is needed once.</p>
         <button class="g-btn wide fill" id="apGo">Open Shortcuts</button>
+      </div>
+    </div>
+    <div id="aiWrap" class="g-scrim" hidden>
+      <div class="g-sheet pick">
+        <span class="pickIc">{{icon message-circle size=28}}</span>
+        <b>Use another AI</b>
+        <p class="pickHow">ChatGPT, Claude, Gemini or any AI chat: copy the instructions, add what you spent, then paste its reply here.</p>
+        <div class="g-two">
+            <button class="g-step" id="copyPrompt">
+              <span class="g-num">1</span>
+              <span class="g-steptxt">Copy instructions</span>
+              {{icon copy size=18}}
+            </button>
+            <button class="g-step" id="pasteBatch">
+              <span class="g-num">2</span>
+              <span class="g-steptxt">Paste reply from your AI</span>
+              {{icon clipboard-paste size=18}}
+            </button>
+          </div>
       </div>
     </div>
     <div id="wgWrap" class="g-scrim" hidden>
