@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.18"
+const VERSION = "1.0.19"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -9894,6 +9894,32 @@ html.homeOpen #draftsBox {
 }
 .apMore.still {
   transition: none;
+}
+
+/* Home is edge to edge like Settings: full-width sections, no inset cards. */
+#settings .setupCard {
+  margin: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+}
+#settings .homeActs {
+  margin: 0;
+  border-bottom: 1px solid var(--line, #e5e5ea);
+}
+#settings .homeActs .g-row:last-child {
+  border-bottom: 0;
+}
+#settings #draftsBox {
+  margin: 0;
+}
+#settings #draftsBox .homeWaitHd {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+#settings .homeEmpty {
+  padding-left: 16px;
 }
 #upright {
   display: none;

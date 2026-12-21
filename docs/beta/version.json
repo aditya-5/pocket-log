@@ -1,13 +1,13 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.19",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Home is edge to edge, like Settings",
     "ChatGPT limits: only Settings is the link",
     "Apple Pay: the setup guide slides in when you turn logging on",
     "Widget drawer: removed the extra note",
-    "Roomier ChatGPT limits drawer, with a sign-in button",
-    "Drawer guide steps line up on the left"
+    "Roomier ChatGPT limits drawer, with a sign-in button"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
