@@ -4328,6 +4328,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   font-size: inherit;
   color: var(--ink);
   background: #f2f2f7;
+  border-color: transparent;
 }
 .pickBtns .freshManual[hidden] {
   display: none;
@@ -4466,4 +4467,10 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Both AI buttons share one width. */
+#aiWrap .aiSteps .g-btn.wide {
+  width: 210px;
+  justify-content: center;
 }
