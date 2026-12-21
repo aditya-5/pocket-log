@@ -3202,3 +3202,197 @@ html.noAnim::before {
 .apTog.on::after {
   left: 22px;
 }
+
+/* Home screen widget guide */
+.exPh.wgHome {
+  background: linear-gradient(170deg, #5b5146, #2c2925);
+  color: #fff;
+}
+.exPh.wgHome .exSb b {
+  color: #fff;
+}
+.exPh.wgHome .exBat {
+  background: #fff;
+}
+.wgTop {
+  display: flex;
+  justify-content: space-between;
+  padding: 18px 24px 0;
+}
+.exPh .wgTop span {
+  padding: 8px 18px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.exPh .wgTop .wgEdit.hl {
+  background: #ff573d;
+  box-shadow: 0 0 0 5px rgba(255, 87, 61, 0.35);
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.wgGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 64px);
+  gap: 30px 26px;
+  justify-content: center;
+  padding: 40px 0 0;
+}
+.wgGrid i {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  animation: wgJiggle 0.3s ease-in-out infinite alternate;
+}
+.wgGrid i:nth-child(even) {
+  animation-delay: 0.15s;
+}
+@keyframes wgJiggle {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+.wgMenu {
+  margin: 40px auto 0;
+  width: 230px;
+  border-radius: 20px;
+  background: rgba(240, 236, 230, 0.92);
+  overflow: hidden;
+}
+.exPh .wgMenu span {
+  display: block;
+  padding: 16px 20px;
+  color: #111;
+  font-size: 18px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.exPh .wgMenu span.hl {
+  background: rgba(255, 87, 61, 0.16);
+  color: #ff573d;
+  font-weight: 600;
+  animation: exPulse 1.6s ease-in-out infinite;
+}
+.exPh .wgSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #e3e3e8;
+  color: #111;
+  font-size: 18px;
+}
+.wgApp {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #fff;
+}
+.wgApp.hl {
+  box-shadow: 0 0 0 3px rgba(255, 87, 61, 0.5);
+}
+.exPh .wgApp b {
+  font-size: 19px;
+}
+.exPh .wgSc {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: #1c2a44;
+  color: #a8c0ff;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 18px;
+}
+.wgSizes {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  margin: 36px 0 0;
+}
+.wgSizes span {
+  width: 140px;
+  height: 140px;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+}
+.wgSizes span.wide {
+  width: 160px;
+  opacity: 0.5;
+}
+.wgSizes span.on {
+  box-shadow:
+    0 0 0 3px #ff573d,
+    0 4px 14px rgba(0, 0, 0, 0.1);
+}
+.exPh .wgAdd {
+  display: block;
+  margin: 36px 30px 0;
+  width: auto;
+  text-align: center;
+}
+.wgCard {
+  margin: 150px 18px 0;
+  padding: 22px;
+  border-radius: 34px;
+  background: #fff;
+  color: #111;
+}
+.wgHead {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.exPh .wgHead b {
+  display: block;
+  font-size: 20px;
+  color: #111;
+}
+.exPh .wgHead small {
+  color: #8e8e93;
+}
+.wgOpts {
+  margin-top: 20px;
+  border-radius: 20px;
+  background: #f2f2f7;
+  overflow: hidden;
+}
+.wgOpts div {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 1px solid #e5e5ea;
+}
+.exPh .wgOpts span {
+  color: #6c6c70;
+  font-size: 17px;
+}
+.exPh .wgOpts i {
+  font-style: normal;
+  color: #007aff;
+  font-size: 17px;
+}
+.exPh .wgOpts em {
+  font-style: normal;
+  color: #c7c7cc;
+  font-size: 17px;
+}
+.wgOpts div.hl {
+  background: rgba(255, 87, 61, 0.12);
+  animation: exPulse 1.6s ease-in-out infinite;
+}
+.exPh .wgOpts div.hl i {
+  color: #ff573d;
+  font-weight: 600;
+}

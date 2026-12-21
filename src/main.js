@@ -729,30 +729,42 @@ function filesIn(name, ext) {
 }
 
 // ---- Home screen widget ----
-// What's waiting (pending entries across drafts, Apple Pay ones counted apart) and what
-// went into import files for today's date. Read from files only: no network, no AI.
+// What's waiting (pending entries across drafts, newest first) and the expenses logged for
+// today's date. Read from files only: no network, no AI.
 function widgetSummary(base) {
   const today = todayISO(),
-    out = { pending: 0, applePay: 0, drafts: 0, today: 0, todayCount: 0 }
-  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json"))) {
+    out = { pending: 0, applePay: 0, today: 0, recent: [] }
+  for (const f of fm
+    .listContents(draftsDir)
+    .filter(x => x.endsWith(".json"))
+    .sort()
+    .reverse()) {
     try {
       const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f)))
-      const n = (d.rows || []).filter(r => r.status === "Pending").length
-      if (!n) continue
-      out.drafts++
-      out.pending += n
-      if (d.applePay) out.applePay += n
+      for (const r of (d.rows || []).filter(r => r.status === "Pending")) {
+        out.pending++
+        if (d.applePay) out.applePay++
+        if (out.recent.length < 3)
+          out.recent.push({ note: r.note || "Entry", amount: r.amount, currency: r.currency || base })
+      }
     } catch (e) {}
   }
-  const folder = P("Exports")
+  // Sharing the same review twice makes two import files: count each entry once.
+  const seen = new Set()
   for (const f of filesIn("Exports", ".tsv")) {
     try {
-      for (const l of fm.readString(fm.joinPath(folder, f)).trim().split("\n").slice(1)) {
+      for (const l of fm
+        .readString(fm.joinPath(P("Exports"), f))
+        .trim()
+        .split("\n")
+        .slice(1)) {
         const c = l.split("\t"),
           [mm, dd, yy] = c[0].split("/")
         if (yy + "-" + mm + "-" + dd !== today || c[6] !== "Expense") continue
+        const key = [c[1], c[4], c[5]].join("|")
+        if (seen.has(key)) continue
+        seen.add(key)
         out.today += Number(c[5]) || 0
-        out.todayCount++
       }
     } catch (e) {}
   }
@@ -760,43 +772,88 @@ function widgetSummary(base) {
 }
 
 function buildWidget(S) {
-  const w = new ListWidget(),
-    accent = new Color("#ff573d"),
+  const coral = new Color("#ff573d"),
     ink = Color.dynamic(new Color("#1c1c1e"), Color.white()),
-    muted = Color.dynamic(new Color("#747474"), new Color("#98989d"))
+    muted = Color.dynamic(new Color("#8e8e93"), new Color("#98989d")),
+    soft = Color.dynamic(new Color("#fff1ee"), new Color("#3a2421")),
+    medium = config.widgetFamily === "medium"
+  const w = new ListWidget()
   w.backgroundColor = Color.dynamic(Color.white(), new Color("#1c1c1e"))
   w.url = URLScheme.forRunningScript()
-  w.setPadding(14, 14, 14, 14)
-  const head = w.addText("Pocket Log")
-  head.font = Font.semiboldSystemFont(13)
-  head.textColor = accent
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60e3)
+  w.setPadding(14, 16, 14, 16)
+  const text = (stack, t, font, color) => {
+    const x = stack.addText(t)
+    x.font = font
+    x.textColor = color
+    x.lineLimit = 1
+    return x
+  }
+  const money = (amount, cur) => symbolFor(cur) + Number(amount || 0).toFixed(2)
+
+  // Header: a coral mark and the name, then the numbers at the bottom.
+  const head = w.addStack()
+  head.centerAlignContent()
+  const dot = head.addStack()
+  dot.size = new Size(18, 18)
+  dot.cornerRadius = 9
+  dot.backgroundColor = coral
+  dot.centerAlignContent()
+  const glyph = dot.addImage(SFSymbol.named("square.and.pencil").image)
+  glyph.imageSize = new Size(10, 10)
+  glyph.tintColor = Color.white()
+  head.addSpacer(6)
+  text(head, "Pocket Log", Font.semiboldSystemFont(12), muted)
+  head.addSpacer()
   w.addSpacer()
+  const body = w.addStack()
+  body.bottomAlignContent()
+  const left = body.addStack()
+  left.layoutVertically()
+
   if (!S) {
-    const t = w.addText("Open to set up")
-    t.font = Font.systemFont(14)
-    t.textColor = muted
+    text(left, "Open to set up", Font.mediumSystemFont(14), ink)
     return w
   }
   const sum = widgetSummary(S.base)
-  const big = w.addText(sum.pending ? String(sum.pending) : "✓")
-  big.font = Font.boldSystemFont(sum.pending ? 34 : 30)
-  big.textColor = sum.pending ? ink : accent
-  const sub = w.addText(sum.pending ? (sum.pending === 1 ? "entry to review" : "entries to review") : "All reviewed")
-  sub.font = Font.systemFont(12)
-  sub.textColor = muted
-  if (sum.applePay) {
-    const ap = w.addText(sum.applePay + " from Apple Pay")
-    ap.font = Font.systemFont(11)
-    ap.textColor = accent
+  if (sum.pending) {
+    text(left, String(sum.pending), Font.boldRoundedSystemFont(40), ink)
+    text(left, "to review", Font.mediumSystemFont(13), muted)
+  } else {
+    const ok = left.addImage(SFSymbol.named("checkmark.circle.fill").image)
+    ok.imageSize = new Size(30, 30)
+    ok.tintColor = new Color("#34c759")
+    left.addSpacer(4)
+    text(left, "All caught up", Font.semiboldSystemFont(14), ink)
   }
-  w.addSpacer(6)
-  const t = w.addText("Today " + symbolFor(S.base) + sum.today.toFixed(2))
-  t.font = Font.mediumSystemFont(12)
-  t.textColor = ink
-  if (config.widgetFamily === "medium" && sum.drafts) {
-    const d = w.addText(sum.drafts === 1 ? "in 1 draft" : "in " + sum.drafts + " drafts")
-    d.font = Font.systemFont(11)
-    d.textColor = muted
+  left.addSpacer(8)
+  // Footer: today's logged spend, and an Apple Pay pill when some are waiting.
+  const foot = left.addStack()
+  foot.centerAlignContent()
+  text(foot, "Today ", Font.systemFont(12), muted)
+  text(foot, money(sum.today, S.base), Font.semiboldSystemFont(12), ink)
+  if (sum.applePay) {
+    left.addSpacer(5)
+    const pill = left.addStack()
+    pill.backgroundColor = soft
+    pill.cornerRadius = 8
+    pill.setPadding(2, 7, 2, 7)
+    text(pill, sum.applePay + " Apple Pay", Font.semiboldSystemFont(11), coral)
+  }
+
+  // Medium: the newest entries waiting, beside the count.
+  if (medium && sum.recent.length) {
+    body.addSpacer(18)
+    const right = body.addStack()
+    right.layoutVertically()
+    sum.recent.forEach((r, i) => {
+      if (i) right.addSpacer(8)
+      const row = right.addStack()
+      row.centerAlignContent()
+      text(row, r.note, Font.mediumSystemFont(13), ink)
+      row.addSpacer()
+      text(row, r.amount ? money(r.amount, r.currency) : "—", Font.semiboldSystemFont(13), coral)
+    })
   }
   return w
 }

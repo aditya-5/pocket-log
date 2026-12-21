@@ -323,6 +323,8 @@ function settingsUI(state) {
   $("getApplePay").onclick = () => {
     $("apWrap").hidden = false
   }
+  $("getWidget").onclick = () => ($("wgWrap").hidden = false)
+  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
     send("getApplePayShortcut")
@@ -338,7 +340,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })

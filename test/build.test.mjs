@@ -52,6 +52,19 @@ async function runScript({ input, settings, inApp = false, files: start, widget 
     ListWidget: class {
       constructor() {
         this.texts = []
+        const all = this.texts
+        // Stacks share the widget's text list, so a test can read everything shown.
+        this.addStack = () => {
+          const st = new Proxy(
+            {
+              addText: t => (all.push({ text: t }), all[all.length - 1]),
+              addStack: () => this.addStack(),
+              addImage: () => ({})
+            },
+            { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true }
+          )
+          return st
+        }
       }
       addText(t) {
         const x = { text: t }
@@ -61,6 +74,8 @@ async function runScript({ input, settings, inApp = false, files: start, widget 
       addSpacer() {}
       setPadding() {}
     },
+    SFSymbol: { named: () => ({ image: {} }) },
+    Size: class {},
     Color: Object.assign(class {}, { dynamic: () => ({}), white: () => ({}) }),
     Font: new Proxy({}, { get: () => () => ({}) }),
     URLScheme: { forRunningScript: () => "scriptable:///run/Pocket%20Core" },
@@ -205,9 +220,11 @@ test("the widget shows entries to review and today's logged spend", async () => 
     "/docs/Pocket Core/Drafts/20261221100000000.json",
     JSON.stringify({ applePay: true, rows: [{ status: "Pending" }, { status: "Pending" }, { status: "Approved" }] })
   )
+  // The same review shared twice: counted once.
+  files.set("/docs/Pocket Core/Exports/import-2026-12-21-b.tsv", files.get("/docs/Pocket Core/Exports/import-2026-12-21.tsv"))
   const w = await runScript({ input: "", settings: S, files, widget: true })
   const texts = w.texts.map(t => t.text)
-  assert.deepEqual(texts.slice(1, 4), ["2", "entries to review", "2 from Apple Pay"])
-  assert.ok(texts.includes("Today £3.40"), JSON.stringify(texts))
+  assert.deepEqual(texts.slice(0, 3), ["Pocket Log", "2", "to review"], JSON.stringify(texts))
+  assert.ok(texts.includes("£3.40") && texts.includes("2 Apple Pay"), JSON.stringify(texts))
   assert.equal(w.url, "scriptable:///run/Pocket%20Core")
 })
