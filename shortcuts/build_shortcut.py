@@ -32,6 +32,12 @@ def tokens(parts):
     return {"Value": {"attachmentsByRange": att, "string": s}, "WFSerializationType": "WFTextTokenString"}
 def A(ident, **params): return {"WFWorkflowActionIdentifier": ident, "WFWorkflowActionParameters": params}
 def setvar(name, value): return A("is.workflow.actions.setvariable", WFInput=value, WFSerializationType="WFTextTokenAttachment", WFVariableName=name)
+def flag(word, src, u):
+    """Text that is `word` when the variable `src` starts with it, else empty. Lets an If use
+    "has any value" instead of comparing text: newer iOS leaves an If's typed comparison
+    word blank ("Please choose a value for each parameter in this action")."""
+    return A("is.workflow.actions.text.replace", CustomOutputName=word + " Flag", UUID=u, WFInput=tokens([("var", src)]),
+             WFReplaceTextFind="^(" + word + ")?[\\s\\S]*$", WFReplaceTextReplace="$1", WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "voice"
 STATEMENT = {"placeholder": "statement branch"}
@@ -54,7 +60,7 @@ def applepay_actions():
             att["{%d, 1}" % (len(s.encode("utf-16-le")) // 2)] = p; s += OBJ
         return {"Value": {"attachmentsByRange": att, "string": s}, "WFSerializationType": "WFTextTokenString"}
     ref = lambda n, u: {"OutputName": n, "OutputUUID": u, "Type": "ActionOutput"}
-    u_id, u_in, u_p, u_ai, u_back, g_skip = (U() for _ in range(6))
+    u_id, u_in, u_p, u_ai, u_back, g_skip, u_skip = (U() for _ in range(7))
     run = lambda u, inp: A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u, fileName="Pocket Core", parameter=inp, runInApp=False, ShowWhenRun=False)
     return [
         A("is.workflow.actions.format.date", CustomOutputName="Payment ID", UUID=u_id, WFDate=text([{"Type": "CurrentDate"}]), WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
@@ -62,7 +68,9 @@ def applepay_actions():
         run(u_p, out("Payment", u_in)),
         # As text, so the If below can compare it with a typed word.
         setvar("prompt", out("Output", u_p)),
-        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="SKIP", WFInput={"Type": "Variable", "Variable": var("prompt")}),
+        flag("SKIP", "prompt", u_skip),
+        setvar("skip", out("SKIP Flag", u_skip)),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=0, WFCondition=100, WFInput={"Type": "Variable", "Variable": var("skip")}),
         A("is.workflow.actions.exit"),
         A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=2),
         A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=text([{"Type": "Variable", "VariableName": "prompt"}])),
@@ -174,9 +182,11 @@ def ask_ai():
     """Pocket Core's prompt starts with "@device" when Apple's on-device model should answer
     (Settings → AI model; Auto picks it when offline). Otherwise ChatGPT answers.
     Either way the answer ends up in 'response'. No second Pocket Core call: it never returns."""
-    u_rep, u_gpt, u_dev, g = U(), U(), U(), U()
+    u_rep, u_gpt, u_dev, g, u_f = U(), U(), U(), U(), U()
     return [
-        A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=99, WFConditionalActionString="@device", WFInput={"Type": "Variable", "Variable": var("prompt")}),
+        flag("@device", "prompt", u_f),
+        setvar("ondevice", out("@device Flag", u_f)),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=100, WFInput={"Type": "Variable", "Variable": var("ondevice")}),
         A("is.workflow.actions.text.replace", CustomOutputName="Device Prompt", UUID=u_rep, WFInput=tokens([("var", "prompt")]), WFReplaceTextFind="@device\n", WFReplaceTextReplace="", WFReplaceTextCaseSensitive=True),
         A("is.workflow.actions.askllm", CustomOutputName="AskOnDevice", FollowUp=False, UUID=u_dev, WFGenerativeResultType="Text", WFLLMModel=DEVICE_MODEL, WFLLMPrompt=tokens([("out", "Device Prompt", u_rep)])),
         setvar("response", out("AskOnDevice", u_dev)),
