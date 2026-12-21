@@ -1,18 +1,18 @@
 # Shortcuts
 
-Two small shortcuts call **Pocket Core** (the Scriptable script). They hold no settings: Pocket Core builds the AI prompt from your Money Manager setup and what it has learned.
+One shortcut, **Pocket Log**, calls **Pocket Core** (the Scriptable script). It holds no settings: Pocket Core builds the AI prompt from your Money Manager setup and what it has learned.
 
 | Shortcut | What it does | iCloud link |
 |---|---|---|
-| **Pocket Log** | Voice: say what you spent | <https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075> |
-| **Receipt Log** | Photos or screenshots of receipts and bank apps, or bank statements (PDF/CSV) | <https://www.icloud.com/shortcuts/98cb047a754a44c5af4171f5c3a5624e> |
-| **Apple Pay Log** | Runs by itself on each Apple Pay tap (turn on Automation once) | <https://www.icloud.com/shortcuts/cf042ab54df446fd82748e86ae6afc12> |
+| **Pocket Log** | A menu: Speak, Scan screen, Take photo, Choose photos, Bank statement. Apple Pay taps are saved with no menu (turn on Automation once) | <https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b> |
 
-Pocket Core's Home links to both (the links can be changed without an app update through `shortcut` and `photo` in [`docs/version.json`](../docs/version.json)).
+Pocket Core's Home links to it (the link can be changed without an app update through `shortcut` in [`docs/version.json`](../docs/version.json)). Older versions of Pocket Core read `photo` and `applepay` too; they point at the same link.
+
+Before 1.0 there were three shortcuts (Pocket Log for voice, Receipt Log, Apple Pay Log). The builder can still make them separately (`voice`, `receipt`, `applepay`); `all` makes the single shortcut. The sections below describe each part, and the single shortcut runs the same steps behind its menu.
 
 ## Building them
 
-[`build_shortcut.py`](build_shortcut.py) writes either shortcut as an unsigned file, named **Spend Test** or **Receipt Test** so a test copy can sit next to the real one (Siri needs names that don't start with another shortcut's name). Its header explains signing. After testing on the phone, rename it and share a new iCloud link.
+[`build_shortcut.py`](build_shortcut.py) writes a shortcut as an unsigned file, named **Pocket Log Test**, **Spend Test** or **Receipt Test** so a test copy can sit next to the real one (Siri needs names that don't start with another shortcut's name). Its header explains signing. After testing on the phone, rename it and share a new iCloud link.
 
 The steps below are what the builder produces, so you can also make them by hand in the Shortcuts app.
 
@@ -39,11 +39,11 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 5. **Text**: `PROMPT:receipt`, then a new line, then the joined text
 6. Steps 5 to 9 from Pocket Log, unchanged
 
-**Bank statement** picks one or more PDF or CSV statements from Files, pulls their text with **Get Text from PDF** (joined with `---NEXT FILE---`), sends `PROMPT:statement` plus the text to Pocket Core and asks ChatGPT. Because a statement reply is long, Pocket Core saves it in the background (`SAVE|id|reply`) and then opens with just the id (`OPEN|id`). Rows you've already imported, or that are waiting in another draft, arrive excluded and marked **Logged**, so only what you missed is left to approve.
+**Bank statement** picks one or more PDF or CSV statements from Files, pulls their text with **Get Text from PDF** (joined with `---NEXT FILE---`), sends `PROMPT:statement` plus the text to Pocket Core and asks ChatGPT. Because a statement reply is long, Pocket Core saves it in the background (`SAVE|id|reply`) and then opens with just the id (`OPEN|id`). Rows you've already imported arrive excluded and marked **Logged**; rows waiting in another review are marked **Duplicate?**. Only what you missed is left to approve.
 
 Only the text read on your iPhone goes to ChatGPT, never the pictures or files. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
 
-## Apple Pay Log
+## Apple Pay (inside Pocket Log)
 
 Runs by itself on every Apple Pay tap. The Wallet trigger ("When any card is tapped") is saved inside the shortcut, so it can be shared as a link, but **iOS adds it switched off**: open the shortcut and turn on **Automation** at the top, once.
 

@@ -2,11 +2,12 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.2.2"
+const VERSION = "1.0.57"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
-const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
-const APPLEPAY_URL = "https://www.icloud.com/shortcuts/cf042ab54df446fd82748e86ae6afc12"
-const PHOTO_URL = "https://www.icloud.com/shortcuts/98cb047a754a44c5af4171f5c3a5624e"
+// Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
+const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
+// One shortcut does it all: speak, scan, photos, bank statements, and Apple Pay taps.
+const SHORTCUT_URL = "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
 // The parts of Pocket Core that don't touch Scriptable: reading settings out of a
 // backup, learning rules from approved entries, writing prompts, reading the AI's
 // reply and making the import file. Tested on a PC with node --test.
@@ -760,6 +761,7 @@ function runUI(s, cfg, makeFile, classic = false) {
       }, 300)
     }
     cap.onclick = close
+    window.pcClose = close
     const scrim = document.createElement("div")
     scrim.id = "sheetScrim"
     de.insertBefore(scrim, b)
@@ -860,8 +862,62 @@ function runUI(s, cfg, makeFile, classic = false) {
   const subs = (c, r = rows[s.i]) => (Object.keys(choicesFor(r)).includes(c) ? choicesFor(r)[c] : [])
   const pending = r => r.status === "Pending",
     approved = r => r.status === "Approved"
+  // Saves as you go. A change to the entries shows "Saving…" then "✓ Saved" at the top right.
+  let savedRows = JSON.stringify(s.rows),
+    noteTimer = 0
   const save = () => {
     window.snapshot = JSON.stringify(s)
+    const now = JSON.stringify(s.rows)
+    if (now === savedRows || s.shared) return
+    savedRows = now
+    showSaved()
+  }
+  function showSaved() {
+    const box = $("form").hidden ? $("summary") : $("form"),
+      el = box.querySelector(".saveNote")
+    document.querySelectorAll(".saveNote").forEach(n => n !== el && n.classList.remove("on"))
+    const bt = $("batch")
+    el.style.right = !$("form").hidden && getComputedStyle(bt).visibility !== "hidden" ? bt.offsetWidth + 26 + "px" : ""
+    clearTimeout(noteTimer)
+    el.className = "saveNote on busy"
+    el.innerHTML = '<i class="spin"></i>Saving…'
+    noteTimer = setTimeout(() => {
+      el.className = "saveNote on"
+      el.innerHTML = '<i class="tick"></i>Saved'
+      noteTimer = setTimeout(() => el.classList.remove("on"), 1800)
+    }, 550)
+  }
+  // Shared to Money Manager: the review is locked; it can be shared again or copied to edit.
+  const locked = () => !!s.shared
+  function sharedOn(t) {
+    const d = new Date(t)
+    return (
+      d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+      ", " +
+      String(d.getHours()).padStart(2, "0") +
+      ":" +
+      String(d.getMinutes()).padStart(2, "0")
+    )
+  }
+  function applyLock() {
+    document.documentElement.classList.toggle("locked", locked())
+    $("lockNote").hidden = $("lockLine").hidden = !locked()
+    $("decisions").hidden = locked()
+    $("dupBtn").hidden = !locked()
+    for (const k of ["note", "description", "tag"]) $(k).readOnly = locked()
+    if (locked()) {
+      $("lockText").textContent = "Shared " + sharedOn(s.shared) + " · locked"
+      // Nothing to fix or suggest in a review that can't change.
+      $("error").textContent = ""
+      $("useRule").hidden = $("dup").hidden = $("nib").hidden = true
+    }
+    if (!sharing) $("export").textContent = locked() ? "Share again" : "Share to Money Manager"
+  }
+  window.markShared = t => {
+    s.shared = t
+    window.snapshot = JSON.stringify(s)
+    applyLock()
+    if ($("form").hidden) drawList()
   }
   const dateLabel = d => {
     if (!d || isNaN(Date.parse(d))) return "Select date"
@@ -897,6 +953,7 @@ function runUI(s, cfg, makeFile, classic = false) {
     $("grid").hidden = false
     $("picker").hidden = true
     $("form").classList.remove("picking")
+    $("form").style.paddingBottom = ""
     for (let k of ["category", "account", "amount", "date"]) $(k).setAttribute("aria-expanded", "false")
   }
   function changed() {
@@ -1051,7 +1108,7 @@ function findDuplicate(row, others) {
       $("grid").append(b)
     }
     $("grid").scrollTop = 0
-    $("picker").scrollIntoView({ block: "nearest" })
+    reveal()
   }
   for (let k of ["account", "category"]) {
     $(k).onclick = () => ($(k).getAttribute("aria-expanded") === "true" ? closePicker() : picker(k))
@@ -1086,8 +1143,26 @@ function findDuplicate(row, others) {
     $("calc").hidden = $("world").hidden = name !== "amount"
     $("error").textContent = ""
   }
+  // Show the chooser without losing the field being edited: move only as far as needed so
+  // the chooser fits, and never past that field (it stays just below the top).
   function reveal() {
-    $("picker").scrollIntoView({ block: "nearest" })
+    const sheet = document.documentElement.classList.contains("sheet"),
+      sc = sheet ? document.body : document.scrollingElement,
+      field = document.querySelector(".field[aria-expanded=true]")
+    if (!field) return
+    const base = sheet ? document.body.getBoundingClientRect().top : 0,
+      view = sheet ? document.body.clientHeight : innerHeight,
+      cap = sheet ? 34 : 8,
+      at = el => el.getBoundingClientRect().top - base + sc.scrollTop
+    const row = field.closest(".row") || field,
+      rowTop = at(row),
+      pickEnd = at($("picker")) + $("picker").offsetHeight
+    let target = Math.max(0, Math.min(pickEnd - view, rowTop - cap))
+    if (target <= sc.scrollTop && rowTop - sc.scrollTop >= cap) return
+    // Room to scroll that far, even near the end of the page.
+    const short = target + view - sc.scrollHeight
+    if (short > 0) $("form").style.paddingBottom = short + "px"
+    sc.scrollTo({ top: target, behavior: "smooth" })
   }
   let month
   function selectDate(d) {
@@ -1595,7 +1670,8 @@ function curList(box, current, pick, list) {
     })
   }
   const history = []
-  let listOffset = 0
+  let listOffset = 0,
+    smoothTop = false
   function openRow(i) {
     listOffset = (document.documentElement.classList.contains("sheet") ? document.body.scrollTop : window.scrollY) || 0
     history.length = 0
@@ -1687,7 +1763,8 @@ function curList(box, current, pick, list) {
         if (notInBackup(x).length) b.classList.add("nibRow")
         node(cat, "span", "", x.category || "Category")
         if (x.subcategory) node(cat, "span", "", x.subcategory)
-        if (dupOf(j)) node(cat, "small", "dupTag", x.dupAuto && x.status === "Skipped" ? "Logged" : "Duplicate?")
+        if (!locked() && dupOf(j))
+          node(cat, "small", "dupTag", x.dupAuto && x.status === "Skipped" ? "Logged" : "Duplicate?")
         let title = node(b, "span", "merchant", "")
         const nameEl = node(title, "span", "", name)
         if (x.payId) node(nameEl, "span", "autoTag", "AUTO")
@@ -1745,7 +1822,11 @@ function curList(box, current, pick, list) {
             ? "Approve & next"
             : "Approve"
     } else drawList()
-    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo(0, r ? 0 : listOffset)
+    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo(
+      smoothTop ? { top: 0, behavior: "smooth" } : { top: r ? 0 : listOffset }
+    )
+    smoothTop = false
+    applyLock()
     save()
   }
   function advance(accept) {
@@ -1792,6 +1873,7 @@ function curList(box, current, pick, list) {
         x.status = "Approved"
       }
     })
+    smoothTop = true
     go(rows.length)
   }
   // Ask for a share once per tap. Keep the list visible on cancellation.
@@ -1826,12 +1908,20 @@ function apfsHash(name) {
 // import-<stamp>-<tag>.tsv with the smallest hash found (almost always under 48,
 // which sorts before anything Money Manager writes itself).
 function firstFileName(stamp, random = Math.random) {
-  const A = "abcdefghijklmnopqrstuvwxyz0123456789"
+  // Walk every 4-character tag once, from a random start, so a low-hash name is always
+  // found (random guessing missed now and then).
+  const A = "abcdefghijklmnopqrstuvwxyz0123456789",
+    N = 36 ** 4,
+    start = (random() * N) | 0
   let best = "",
     bestH = 1e9
-  for (let i = 0; i < 400000; i++) {
-    let tag = ""
-    for (let k = 0; k < 4; k++) tag += A[(random() * 36) | 0]
+  for (let i = 0; i < N; i++) {
+    let v = (start + i) % N,
+      tag = ""
+    for (let k = 0; k < 4; k++) {
+      tag += A[v % 36]
+      v = (v / 36) | 0
+    }
     const n = "import-" + stamp + "-" + tag + ".tsv",
       h = apfsHash(n)
     if (h < bestH) {
@@ -1863,8 +1953,9 @@ function firstFileName(stamp, random = Math.random) {
     sharing = false
     $("summary").removeAttribute("inert")
     $("export").disabled = false
-    $("export").textContent = "Share to Money Manager"
+    $("export").textContent = locked() ? "Share again" : "Share to Money Manager"
     $("shareHint").textContent = message || ""
+    applyLock()
   }
   // A one-screen tip before iOS's share menu, until "Don't show again".
   $("export").onclick = () => {
@@ -1880,6 +1971,23 @@ function firstFileName(stamp, random = Math.random) {
       return
     }
     doShare()
+  }
+  // An editable copy: same entries, saved as a new review. The shared one stays locked.
+  $("dupBtn").onclick = () => {
+    delete s.shared
+    delete s.applePay
+    delete s.fresh
+    s.i = rows.length
+    window.pcDup = "1"
+    savedRows = JSON.stringify(s.rows)
+    window.snapshot = JSON.stringify(s)
+    applyLock()
+    drawList()
+    $("shareHint").textContent = "This is a copy. Tap an entry to change it, then share."
+    ;(document.documentElement.classList.contains("sheet") ? document.body : window).scrollTo({
+      top: 0,
+      behavior: "smooth"
+    })
   }
   $("tipGo").onclick = () => {
     $("tipWrap").hidden = true
@@ -3753,6 +3861,121 @@ html.sheet #curPage {
   color: #8a5a00;
   font-size: 13px;
 }
+
+/* "Saving…" then "✓ Saved", top right, after each change. */
+header {
+  position: relative;
+}
+.saveNote {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-50%) translateY(-4px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+.saveNote.on {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+.saveNote .spin {
+  width: 11px;
+  height: 11px;
+  border: 1.6px solid #d8d8dc;
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation: saveSpin 0.7s linear infinite;
+}
+.saveNote .tick {
+  width: 5px;
+  height: 9px;
+  margin: 0 3px 2px 2px;
+  border: solid #34a853;
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+@keyframes saveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A shared review is locked. */
+#lockNote,
+#lockLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 16px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f2f2f7;
+  color: var(--muted);
+  font-size: 13px;
+}
+#lockNote[hidden],
+#lockLine[hidden] {
+  display: none;
+}
+#lockLine {
+  margin: 0 0 4px;
+}
+html.locked #form .fields,
+html.locked #form .types,
+html.locked #extra,
+html.locked #useRule {
+  pointer-events: none;
+}
+html.locked #form .fields,
+html.locked #form .types {
+  opacity: 0.75;
+}
+html.locked #toggleTag {
+  display: none;
+}
+#dupBtn {
+  width: 100%;
+  height: 46px;
+  margin-top: 10px;
+  border: 1px solid #d1d1d6;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink, #111);
+  font: inherit;
+  font-weight: 600;
+}
+#dupBtn[hidden] {
+  display: none;
+}
+
+/* While a chooser is open, notes under the fields step aside so nothing jumps around,
+   and the chooser rises in. */
+.picking #dup,
+.picking #nib {
+  display: none;
+}
+#picker:not([hidden]) {
+  animation: pickerIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pickerIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.picking #picker {
+  margin-top: 8px;
+  border-top-width: 0;
+}
 #upright {
   display: none;
 }
@@ -3799,22 +4022,33 @@ html.sheet #curPage {
     transform: rotate(0);
   }
 }
-</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><main id="main"><div id="form"><header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1><button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header><div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div><div class="fields"><label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label><label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label><label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label><label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label><label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label></div><div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div><div id="dup" hidden></div><section id="picker" hidden><div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button><button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div><div id="grid"></div><div id="calendar" hidden><div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div><div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="days"></div></div><div id="calc" hidden><div id="currencies" hidden></div><div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div><div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div><div id="calcError" role="alert"></div><div id="keys"></div></div></div></section><div id="extra"><button id="toggleTag">＋ Tag</button><label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label><textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div><div id="actions"><p id="error" role="alert"></p><div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div><div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header><div class="totals" aria-label="Approved totals"><div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div><div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div><div><span>Total</span><strong id="total"></strong></div></div><p id="notice" hidden></p><section id="items" aria-label="Transactions by date"></section><footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer><div id="bottom"><p id="empty" hidden>Tap a transaction to include it again.</p><p id="countsLine"><small id="counts"></small></p><button class="primary" id="export">Share to Money Manager</button><p id="shareHint" role="status"></p></div></div></main><div id="tipWrap" hidden><div id="tip"><b class="tipTitle">Getting it into Money Manager</b><div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="primary" id="tipGo">Continue to Share</button></div></div></body></html>`
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><main id="main"><div id="form"><header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1><button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button><span class="saveNote" aria-live="polite"></span></header><div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div><div class="fields"><label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label><label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label><label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label><label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label><label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label></div><div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div><div id="dup" hidden></div><section id="picker" hidden><div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button><button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div><div id="grid"></div><div id="calendar" hidden><div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div><div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="days"></div></div><div id="calc" hidden><div id="currencies" hidden></div><div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div><div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div><div id="calcError" role="alert"></div><div id="keys"></div></div></div></section><div id="extra"><button id="toggleTag">＋ Tag</button><label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label><textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div><div id="actions"><p id="error" role="alert"></p><p id="lockLine" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Shared, so it can't be changed. Use Duplicate to edit in the list.</span></p><div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div><div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span><span class="saveNote" aria-live="polite"></span></header><div class="totals" aria-label="Approved totals"><div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div><div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div><div><span>Total</span><strong id="total"></strong></div></div><p id="lockNote" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="lockText"></span></p><p id="notice" hidden></p><section id="items" aria-label="Transactions by date"></section><footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer><div id="bottom"><p id="empty" hidden>Tap a transaction to include it again.</p><p id="countsLine"><small id="counts"></small></p><button class="primary" id="export">Share to Money Manager</button><button id="dupBtn" hidden>Duplicate to edit</button><p id="shareHint" role="status"></p></div></div></main><div id="tipWrap" hidden><div id="tip"><b class="tipTitle">Getting it into Money Manager</b><div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="primary" id="tipGo">Continue to Share</button></div></div></body></html>`
 
 // The Home and Settings screens' page code, injected into a web view with
-// settings.html. It talks to the script through window.req (page to script) and
+// settings.html. It talks to the script through window.reqQ (page to script, a queue) and
 // window.reply (script to page).
 function settingsUI(state) {
   const $ = id => document.getElementById(id)
   const esc = v =>
     String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-  let S = state.settings,
+  // Before a backup is imported there are no settings: Home shows the checklist only.
+  const EMPTY = () => ({
+    empty: true,
+    base: "",
+    currencies: [],
+    accounts: [],
+    cats: { Expense: [], Income: [] },
+    setup: {}
+  })
+  let S = state.settings || EMPTY(),
     R = state.rules,
     W = state.watching,
     info = state.info || {}
-  window.req = ""
+  window.reqQ = []
   const send = (action, data) => {
-    window.req = JSON.stringify({ action, data, t: Date.now() })
+    // Queued, so two actions sent together (open a link, then save) both arrive.
+    if (action === "saveSettings" && S.empty) return
+    window.reqQ.push(JSON.stringify({ action, data, t: Date.now() }))
   }
   function toast(msg) {
     const t = $("toast"),
@@ -3841,6 +4075,39 @@ function settingsUI(state) {
         t.hidden = true
       },
       m.sub ? 5200 : 2600
+    )
+  }
+  // Drag a toast down to put it away.
+  {
+    const t = $("toast")
+    let ty = null
+    t.addEventListener("touchstart", e => (ty = { y: e.touches[0].clientY, dy: 0 }), { passive: true })
+    t.addEventListener(
+      "touchmove",
+      e => {
+        if (!ty) return
+        ty.dy = Math.max(0, e.touches[0].clientY - ty.y)
+        t.style.transition = "none"
+        t.style.transform = "translateY(" + ty.dy + "px)"
+        t.style.opacity = String(Math.max(0.2, 1 - ty.dy / 140))
+      },
+      { passive: true }
+    )
+    t.addEventListener(
+      "touchend",
+      () => {
+        if (!ty) return
+        const away = ty.dy > 36
+        ty = null
+        t.style.transition = "transform .2s ease, opacity .2s ease"
+        t.style.transform = away ? "translateY(120%)" : ""
+        t.style.opacity = away ? "0" : ""
+        setTimeout(() => {
+          if (away) t.hidden = true
+          t.style.transition = t.style.transform = t.style.opacity = ""
+        }, 210)
+      },
+      { passive: true }
     )
   }
   let TAB = "settings"
@@ -3945,113 +4212,97 @@ function initEx(root) {
   }, 3000)
 }
   document.querySelectorAll(".ex").forEach(initEx)
-  document.querySelectorAll(".gRun").forEach(g => {
-    const T = [2800, 2200, 2800, 2600, 2800, 3400, 3000, 3600],
-      N = 8
-    const ovs = [...g.querySelectorAll(".gO")],
-      a5 = g.querySelector('.gApp[data-k="5"]'),
-      a6 = g.querySelector('.gApp[data-k="6"]')
-    const segs = [...g.querySelectorAll(".gSeg i")],
-      cap = g.querySelector(".exCap"),
-      tapEl = g.querySelector(".gTap"),
-      scr = g.querySelector(".exScr")
-    const capOf = k => g.querySelector('template[data-k="' + k + '"]').innerHTML
-    let k = 0,
-      timer = 0,
-      auto = true,
-      busy = false
-    const layer = k => (k < 5 ? ovs[k] : k < 7 ? a5 : a6)
-    const render = () => {
-      ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 5))
-      a5.classList.toggle("on", k >= 5)
-      a5.classList.toggle("under", k === 7)
-      a6.classList.toggle("on", k === 7)
-      g.classList.toggle("send", k === 5)
-      g.classList.toggle("back", k === 6)
-      cap.innerHTML = capOf(k)
-      g.querySelector(".gPrev").disabled = k === 0
-      segs.forEach((sg, j) => {
-        sg.classList.toggle("done", j < k)
-        sg.classList.remove("cur", "hold")
-        if (j === k) {
-          void sg.offsetWidth
-          sg.classList.add("cur")
-          if (!auto) sg.classList.add("hold")
-          sg.style.setProperty("--t", T[k] + "ms")
-        }
+  // A drawer opened from Setup & extras goes back to it when closed.
+  let backToSetup = false
+  ;["pickWrap", "apWrap", "wgWrap", "limWrap", "guideWrap"].forEach(id =>
+    new MutationObserver(() => {
+      if (!backToSetup || !$(id).hidden || document.querySelector(".g-scrim:not([hidden])")) return
+      backToSetup = false
+      setTimeout(() => {
+        renderSetup()
+        $("setupWrap").hidden = false
+      }, 120)
+    }).observe($(id), { attributes: true, attributeFilter: ["hidden"] })
+  )
+  let homeSwapPending = false
+  new MutationObserver(() => {
+    if (!homeSwapPending || !$("guideWrap").hidden) return
+    homeSwapPending = false
+    foldSetup()
+  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
+  // Setup finished: the checklist squeezes up into one row, which lands as Setup & extras
+  // with a soft green flash; the other rows and the waiting list slide in under it.
+  function foldSetup() {
+    const card = document.querySelector("#setupBox .setupCard"),
+      drafts = $("draftsBox")
+    // 3. The real layout: Setup & extras flashes, the other rows drop out from under it,
+    // one after the other, then blink softly so you can see they're new.
+    const land = () => {
+      renderSetup()
+      fitLock()
+      requestAnimationFrame(fitWait)
+      const acts = [...document.querySelectorAll("#setupBox .homeActs .g-row")]
+      if (acts[0]) acts[0].classList.add("landed")
+      acts.slice(1).forEach((r, i) => {
+        r.style.setProperty("--n", i + 1)
+        r.style.animationDelay = 120 + i * 220 + "ms, " + (600 + i * 220) + "ms"
+        r.classList.add("dropOut")
       })
-    }
-    const press = done => {
-      const sel = layer(k).dataset.tap,
-        t = sel && layer(k).querySelector(sel)
-      if (!t) return done()
-      const r = t.getBoundingClientRect(),
-        b = scr.getBoundingClientRect()
-      tapEl.style.left = r.left - b.left + r.width * 0.62 + "px"
-      tapEl.style.top = r.top - b.top + r.height / 2 + "px"
-      tapEl.classList.remove("go")
-      void tapEl.offsetWidth
-      tapEl.classList.add("go")
-      t.classList.add("gPress")
-      setTimeout(
-        () => {
-          t.classList.remove("gPress")
-          done()
-        },
-        auto ? 380 : 160
-      )
-    }
-    const go = (n, withTap) => {
-      if (busy) return
-      busy = true
-      const fin = () => {
-        k = (n + N) % N
-        render()
-        busy = false
-        schedule()
-      }
-      if (!withTap) return fin()
-      if (!auto) {
-        press(() => {})
-        return fin()
-      }
-      press(fin)
-    }
-    const schedule = () => {
-      clearTimeout(timer)
-      if (auto && g.offsetParent !== null) timer = setTimeout(() => go(k + 1, true), T[k])
-      else if (auto) timer = setTimeout(schedule, 800)
-    }
-    const manual = () => {
-      auto = false
-      clearTimeout(timer)
-      g.classList.add("manual")
-      segs[k].classList.add("hold")
-    }
-    g.addEventListener("click", e => {
-      if (e.target.closest(".gSeg")) return
-      manual()
-      if (e.target.closest(".gPrev")) return go(k - 1, false)
-      if (e.target.closest(".gNext")) return go(k + 1, true)
-      const r = g.getBoundingClientRect()
-      if (e.clientX < r.left + r.width * 0.28) go(k - 1, false)
-      else go(k + 1, true)
-    })
-    segs.forEach(
-      (sg, j) =>
-        (sg.onclick = () => {
-          manual()
-          go(j, false)
+      drafts.style.animationDelay = 120 + acts.length * 220 + "ms"
+      drafts.classList.add("slideIn")
+      setTimeout(() => {
+        acts.forEach(r => {
+          r.classList.remove("landed", "dropOut")
+          r.style.animationDelay = ""
         })
-    )
-    render()
-    schedule()
-  })
+        drafts.classList.remove("slideIn")
+        drafts.style.animationDelay = ""
+      }, 3800)
+    }
+    if (!card) return land()
+    drafts.classList.add("foldAway")
+    // 1. A Setup & extras row grows in at the top of the checklist.
+    const top = document.createElement("div")
+    top.className = "g-list foldTop"
+    top.innerHTML = actRow("foldTopRow", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits")
+    card.style.height = card.offsetHeight + "px"
+    card.classList.add("folding")
+    card.prepend(top)
+    const h = top.firstChild.offsetHeight
+    top.style.height = "0px"
+    void top.offsetHeight
+    top.style.height = h + "px"
+    card.style.height = card.scrollHeight + "px"
+    // 2. Everything under it squeezes up into it.
+    setTimeout(() => {
+      ;[...card.querySelectorAll(".setupHd, .setupSub, .g-row")]
+        .filter(r => !top.contains(r))
+        .reverse()
+        .forEach((r, i) => {
+          r.style.transitionDelay = i * 40 + "ms"
+          r.classList.add("squeeze")
+        })
+      card.style.height = h + "px"
+      setTimeout(() => {
+        drafts.classList.remove("foldAway")
+        land()
+      }, 560)
+    }, 520)
+  }
+  function openGuide() {
+    $("guideWrap").hidden = false
+    // Start from the first phone each time.
+    const tr = document.querySelector("#guideWrap .exTrack")
+    if (tr) tr.scrollLeft = 0
+  }
   // No page scrolling (or scroll bar) on Home and Settings when everything fits
   function fitLock() {
     const h = document.documentElement
     h.classList.remove("lock")
-    if (CUR === "settings" || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1)) h.classList.add("lock")
+    // Home doesn't scroll, except while the All set up bar is open.
+    const homeOpen = h.classList.contains("homeOpen")
+    if ((CUR === "settings" && !homeOpen) || (TABS.includes(CUR) && h.scrollHeight <= innerHeight + 1))
+      h.classList.add("lock")
   }
   addEventListener("resize", fitLock)
   // WebKit can keep stale row heights if the sheet resizes while opening; force a fresh layout.
@@ -4160,56 +4411,307 @@ function initEx(root) {
           ? '<div class="g-note">No changes since your last import.</div>'
           : "")
       : ""
-    show("check")
+    // Slides up over the backup drawer; Looks right closes both.
+    $("checkWrap").hidden = false
+    document.querySelector("#checkWrap .checkScroll").scrollTop = 0
   }
   $("looksRight").onclick = () => {
     send("acceptImport")
     $("looksRight").disabled = true
+    backToSetup = false
+    $("checkWrap").hidden = true
+    $("pickWrap").hidden = true
   }
 
   // ---- Settings home ----
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
-    $("lastUpdated").textContent = "Updated " + ago(S.updated)
+    $("lastUpdated").textContent = S.empty ? "Not imported yet" : "Updated " + ago(S.updated)
     $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
     $("refresh").innerHTML =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
     $("edit").innerHTML = ICON.gPencil
-    $("version").textContent = "Version " + info.version
+    $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     $("apOn").checked = !!S.applePayOn
     apView()
+    renderSetup()
   }
   function apView() {
-    const on = $("apOn").checked
-    $("apSummary").textContent = on ? "Each tap goes into a draft for review" : "Off"
-    $("getApplePay").hidden = !on
+    $("apSummary").textContent = $("apOn").checked ? "On · each tap waits for review" : "Off · taps are ignored"
   }
+  // ---- Setup checklist on Home ----
+  // Three steps to be set up; two optional extras. Each step is ticked only by doing it
+  // (S.setup, reset with the app): tapping Get, the first entry arriving, a guide's button.
+  const SETUP = () => (S.setup = S.setup || {})
+  const STEPS = [
+    { k: "backup", t: "Import Money Manager settings", d: "Accounts and categories are in" },
+    { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
+    { k: "tried", t: "Log your first entry", d: "“Hey Siri, Pocket Log”" },
+    // Extras can't be checked from here: they tick once their guide has been opened
+    // ("seen"), and stay tappable. They aren't needed to be set up.
+    { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: "apIc" },
+    { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" },
+    { k: "limits", t: "Your ChatGPT limits", d: "Free, or with your ChatGPT plan", extra: "limIc" }
+  ]
+  const isDone = k => (k === "backup" ? !S.empty : !!SETUP()[k])
+  let setupOpen = false,
+    setupAnim = false
+  function markSetup(k) {
+    if (SETUP()[k]) return
+    SETUP()[k] = true
+    send("saveSettings", S)
+    renderSetup()
+  }
+  const TICK =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+  const seen = () => (SETUP().seen = SETUP().seen || {})
+  // Steps unlock in order: import first, then the shortcut, then everything else.
+  // After "Get the shortcut", the rows it unlocks stay locked until you're back in Pocket
+  // Core, then their locks spring open once (SETUP().unlockAnim) so you see they're ready.
+  let unlockNow = false
+  const unlocking = k => !!SETUP().unlockAnim && k !== "backup" && k !== "shortcut"
+  const isLocked = k =>
+    k === "backup"
+      ? false
+      : k === "shortcut"
+        ? !!S.empty
+        : !!S.empty || !SETUP().shortcut || (unlocking(k) && !unlockNow)
+  const lockSvg =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  const LOCK = '<span class="setupLock">' + lockSvg + "</span>"
+  const OPENING = '<span class="setupLock opening">' + lockSvg + "</span>"
+  const chevOr = k => (unlocking(k) && unlockNow ? OPENING : '<span class="g-chev"></span>')
+  function stepRow(x) {
+    const later = isLocked(x.k) ? " disabled" : ""
+    if (x.extra)
+      return (
+        '<button class="g-row setupRow" data-setup="' +
+        x.k +
+        '"' +
+        later +
+        ">" +
+        (seen()[x.k]
+          ? '<span class="setupTick ok">' + TICK + "</span>"
+          : '<span class="g-ic setupIc">' + ICON[x.extra] + "</span>") +
+        '<div class="g-txt">' +
+        esc(x.t) +
+        "<small>" +
+        esc(x.k === "applePay" ? (S.applePayOn ? "On · each tap waits for review" : "Off") : x.d) +
+        "</small></div>" +
+        (later ? LOCK : chevOr(x.k)) +
+        "</button>"
+      )
+    const ok = isDone(x.k)
+    return (
+      '<button class="g-row setupRow' +
+      (ok ? " ok" : "") +
+      '" data-setup="' +
+      x.k +
+      '"' +
+      (ok && x.k === "backup" ? " disabled" : later) +
+      '><span class="setupTick">' +
+      (ok ? TICK : "") +
+      '</span><div class="g-txt">' +
+      esc(x.t) +
+      "<small>" +
+      esc(x.d) +
+      "</small></div>" +
+      (ok && x.k === "backup" ? "" : later && !ok ? LOCK : ok ? '<span class="g-chev"></span>' : chevOr(x.k)) +
+      "</button>"
+    )
+  }
+  function actRow(id, ic, t, d) {
+    return (
+      '<button class="g-row" id="' +
+      id +
+      '"><span class="g-ic setupIc">' +
+      ICON[ic] +
+      '</span><div class="g-txt">' +
+      t +
+      "<small>" +
+      d +
+      '</small></div><span class="g-chev"></span></button>'
+    )
+  }
+  function renderSetup() {
+    const core = STEPS.filter(x => !x.extra),
+      extras = STEPS.filter(x => x.extra),
+      ready = core.every(x => isDone(x.k))
+    // While setting up there's nothing to review yet, so the empty waiting list stays hidden.
+    document.documentElement.classList.toggle("setupOn", !ready)
+    // While setting up: the checklist. Once the three steps are done it folds into one
+    // "All set up" bar (tap it for the steps and the optional extras), with Open Pocket
+    // Log and Use another AI as rows under it.
+    $("homeHero").hidden = true
+    document.documentElement.classList.toggle("noBackup", !!S.empty)
+    document.documentElement.classList.toggle("homeOpen", ready && setupOpen)
+    const n = core.filter(x => isDone(x.k)).length
+    const list = xs => '<div class="g-list setupList">' + xs.map(stepRow).join("") + "</div>"
+    // Once set up, Home is one plain list; the steps and extras live in a drawer.
+    $("setupList").innerHTML = list(core) + '<div class="setupSub">Optional</div>' + list(extras)
+    $("setupList")
+      .querySelectorAll("[data-setup]")
+      .forEach(
+        b =>
+          (b.onclick = () => {
+            $("setupWrap").hidden = true
+            backToSetup = true
+            setupStep(b.dataset.setup)
+          })
+      )
+    $("setupBox").innerHTML = ready
+      ? '<div class="g-list homeActs">' +
+        actRow("cardSetup", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits") +
+        actRow("cardRun", "micIc", "Open Pocket Log Shortcut", "“Hey Siri, Pocket Log”") +
+        actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
+        "</div>"
+      : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +
+        n +
+        " of " +
+        core.length +
+        " done</small></div>" +
+        list(core) +
+        '<div class="setupSub">Optional</div>' +
+        // Until Money Manager is imported the extras show blurred, as a preview, and can't be tapped.
+        (isLocked("applePay")
+          ? '<div class="setupLocked" aria-hidden="true" inert>' + list(extras) + "</div>"
+          : list(extras)) +
+        "</div>"
+    $("setupBox")
+      .querySelectorAll("[data-setup]")
+      .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
+    if ($("cardRun")) $("cardRun").onclick = () => send("runShortcut")
+    if ($("cardAi")) $("cardAi").onclick = () => ($("aiWrap").hidden = false)
+    if ($("cardSetup")) $("cardSetup").onclick = () => ($("setupWrap").hidden = false)
+    if ($("setupFold"))
+      $("setupFold").onclick = () => {
+        // Slide the steps open, or closed before redrawing without them.
+        const more = document.querySelector(".setupMore")
+        const redraw = () => {
+          setupOpen = !setupOpen
+          setupAnim = setupOpen
+          renderSetup()
+          setupAnim = false
+          if (!setupOpen) scrollTo({ top: 0, behavior: "smooth" })
+          fitLock()
+        }
+        if (more) {
+          more.classList.remove("in")
+          void more.offsetWidth
+          more.classList.add("out")
+          document.querySelector(".setupChev").classList.remove("open")
+          setTimeout(redraw, 260)
+        } else redraw()
+      }
+    fitWait()
+  }
+  // While All set up is open, a tap anywhere else on Home closes it first.
+  document.addEventListener(
+    "click",
+    e => {
+      if (!document.documentElement.classList.contains("homeOpen") || CUR !== "settings") return
+      if (e.target.closest(".setupCard, .g-scrim, #tabbar")) return
+      e.preventDefault()
+      e.stopPropagation()
+      $("setupFold").click()
+    },
+    true
+  )
+  function getShortcut() {
+    send("getShortcut")
+    if (!SETUP().shortcut) SETUP().unlockAnim = true
+    markSetup("shortcut")
+  }
+  function playUnlock() {
+    if (!SETUP().unlockAnim || unlockNow) return
+    unlockNow = true
+    renderSetup()
+    setTimeout(() => {
+      delete SETUP().unlockAnim
+      unlockNow = false
+      send("saveSettings", S)
+      renderSetup()
+    }, 1300)
+  }
+  // Back from the Shortcuts app (or opening Pocket Core again later): play it then.
+  let wasHidden = false
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) wasHidden = true
+    else if (wasHidden) setTimeout(playUnlock, 350)
+  })
+  if (SETUP().unlockAnim) setTimeout(playUnlock, 600)
+  function setupStep(k) {
+    if (STEPS.some(x => x.k === k && x.extra) && !seen()[k]) {
+      seen()[k] = true
+      send("saveSettings", S)
+      setTimeout(renderSetup, 400)
+    }
+    if (k === "backup") {
+      $("freshManual").hidden = false
+      $("pickWrap").hidden = false
+    } else if (k === "shortcut") getShortcut()
+    else if (k === "tried") {
+      // Finishing setup changes Home, so it waits until the walkthrough drawer is closed.
+      if (!SETUP().tried) {
+        SETUP().tried = true
+        send("saveSettings", S)
+        homeSwapPending = true
+      }
+      openGuide()
+    } else if (k === "applePay") {
+      // The setup guide only matters once logging is on; it slides in with the switch.
+      $("apMore").classList.add("still")
+      $("apMore").classList.toggle("shut", !S.applePayOn)
+      $("apWrap").hidden = false
+      requestAnimationFrame(() => requestAnimationFrame(() => $("apMore").classList.remove("still")))
+    } else if (k === "widget") $("wgWrap").hidden = false
+    else if (k === "limits") $("limWrap").hidden = false
+    else if (k === "ai") $("aiWrap").hidden = false
+  }
+  $("runShortcut").onclick = () => send("runShortcut")
   $("apOn").onchange = () => {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
+    $("apMore").classList.toggle("shut", !S.applePayOn)
+    renderSetup()
   }
-  $("getApplePay").onclick = () => {
-    $("apWrap").hidden = false
-  }
-  $("getWidget").onclick = () => ($("wgWrap").hidden = false)
-  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
-    send("getApplePayShortcut")
+    if (!S.applePayOn) {
+      S.applePayOn = true
+      $("apOn").checked = true
+      apView()
+      renderSetup()
+    }
+    // Remembered so turning the switch on later doesn't show the guide again.
+    if (!SETUP().applePay) {
+      SETUP().applePay = true
+      send("saveSettings", S)
+    }
+    send("openShortcuts")
   }
   $("refresh").onclick = () => {
+    $("freshManual").hidden = true
     $("pickWrap").hidden = false
   }
-  $("pickGo").onclick = () => {
-    $("pickWrap").hidden = true
-    send("refresh")
-  }
+  // The backup drawer stays open behind the file picker and the check that follows.
+  $("pickGo").onclick = () => send("refresh")
   $("pickNo").onclick = () => {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap"])
+  for (const id of [
+    "pickWrap",
+    "sheetWrap",
+    "apWrap",
+    "wgWrap",
+    "aiWrap",
+    "limWrap",
+    "setupWrap",
+    "guideWrap",
+    "checkWrap"
+  ])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })
@@ -4281,7 +4783,11 @@ function initEx(root) {
     show("stats")
   }
   $("copyPrompt").onclick = () => send("copyPrompt")
-  $("pasteBatch").onclick = () => send("paste")
+  $("pasteBatch").onclick = () => {
+    $("aiWrap").hidden = true
+    send("paste")
+  }
+
   $("clipBar").onclick = e => {
     $("clipBar").hidden = true
     if (e.target.closest("#clipX")) {
@@ -4291,52 +4797,224 @@ function initEx(root) {
       setTimeout(() => send("paste", "pre"), 400)
     }
   }
-  $("getShortcut").onclick = () => send("getShortcut")
-  $("getPhotoShortcut").onclick = () => send("getPhotoShortcut")
-  $("openAbout").onclick = () => show("about")
+  $("openAbout").onclick = openGuide
   $("openIosSettings").onclick = () => send("openIosSettings")
   $("resetAll").onclick = () =>
     confirmSheet(
       "Reset Pocket Log?",
-      "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.",
+      "Your settings, learned rules and waiting reviews are deleted, and setup starts again. Money Manager isn't touched.",
       "Reset Everything",
       () => send("resetAll")
     )
-  $("freshPick").onclick = () => send("refresh")
+  $("freshManual").onclick = () => {
+    $("pickWrap").hidden = true
+    send("manualSetup")
+  }
+  // Home lists the newest waiting reviews (three fit); the rest are one tap away.
+  // Home doesn't scroll: the waiting list fills the space left and fades out at the
+  // bottom when there's more (See all shows everything).
+  function fitWait() {
+    const w = document.querySelector("#draftsBox .homeWait"),
+      bar = $("tabbar"),
+      empty = document.querySelector("#draftsBox .homeEmpty")
+    // "All caught up" sits in the middle of the space between the heading and the tab bar.
+    if (empty && CUR === "settings") {
+      empty.style.height = ""
+      const room =
+        (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - empty.getBoundingClientRect().top
+      empty.style.height = Math.max(room, 160) + "px"
+    }
+    if (!w || CUR !== "settings") return
+    w.style.maxHeight = ""
+    w.classList.remove("more")
+    if (document.documentElement.classList.contains("homeOpen")) return
+    const room = (bar ? bar.getBoundingClientRect().top : innerHeight) - w.getBoundingClientRect().top - 6
+    w.style.maxHeight = Math.max(room, 64) + "px"
+    fadeWait(w)
+  }
+  // The bottom fade shows only while there's more list below.
+  const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+  // Home's review list: pulling up past its end opens See all, when some reviews aren't
+  // on Home. A ring fills as you pull, like a browser's pull-to-refresh. The page itself
+  // never moves.
+  const PULL = 64
+  const pullUp = document.createElement("div")
+  pullUp.id = "pullAll"
+  pullUp.className = "pullPill"
+  pullUp.innerHTML =
+    '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span></span>'
+  document.body.appendChild(pullUp)
+  ;(() => {
+    const home = $("settings")
+    let y0 = 0,
+      p = 0,
+      on = false,
+      w = null
+    const atEnd = () => w.scrollTop + w.clientHeight >= w.scrollHeight - 2
+    const hidden = () => Number($("draftsBox").dataset.hidden || 0)
+    const paint = () => {
+      const bar = $("tabbar"),
+        k = Math.min(p / PULL, 1)
+      pullUp.style.top = (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - 52 + "px"
+      pullUp.style.opacity = Math.min(p / 20, 1)
+      pullUp.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * 16 + "px)"
+      pullUp.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
+      pullUp.classList.toggle("ready", k >= 1)
+      pullUp.querySelector("span").textContent =
+        k >= 1 ? "Release for all reviews" : "Pull up for " + hidden() + " more"
+    }
+    const reset = () => {
+      pullUp.style.transition = "opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1)"
+      p = 0
+      paint()
+      on = false
+    }
+    home.addEventListener(
+      "touchstart",
+      e => {
+        w = home.querySelector(".homeWait")
+        on = false
+        p = 0
+        pullUp.style.transition = ""
+        if (!w || !w.contains(e.target) || !(hidden() > 0)) w = null
+        y0 = e.touches[0].clientY
+      },
+      { passive: true }
+    )
+    home.addEventListener(
+      "touchmove",
+      e => {
+        if (!w || CUR !== "settings") return
+        const y = e.touches[0].clientY
+        // The list scrolls first; the pull starts once it reaches its end.
+        if (!on) {
+          if (!atEnd() || y >= y0) return ((y0 = Math.max(y0, y)), undefined)
+          on = true
+          y0 = y
+        }
+        e.preventDefault()
+        p = Math.max(0, Math.min((y0 - y) * 0.5, PULL + 26))
+        paint()
+      },
+      { passive: false }
+    )
+    // iOS cancels the touch when it takes over scrolling: put the pill away.
+    home.addEventListener("touchcancel", () => on && reset())
+    home.addEventListener("touchend", () => {
+      if (!on) return
+      const go = p >= PULL
+      reset()
+      if (go) show("draftsPage")
+    })
+  })()
+  addEventListener("resize", () => fitWait())
+  function waitingRow(d, home) {
+    // An icon lines the text up: a grey clock while waiting, share when ready, a lock once shared
+    // (a card for Apple Pay reviews still waiting).
+    const ic = d.shared ? "lkIc" : d.ready ? "shIc" : d.auto ? "apIc" : "drIc"
+    return (
+      '<div class="g-row g-draft' +
+      (d.ready && !d.shared ? " readyRow" : "") +
+      '">' +
+      '<span class="g-ic setupIc pendIc' +
+      (d.ready && !d.shared ? " readyIc" : "") +
+      '">' +
+      ICON[ic] +
+      "</span>" +
+      '<button class="g-txt g-open" data-' +
+      (home ? "home" : "draft") +
+      '="' +
+      esc(d.file) +
+      '">' +
+      esc(d.label) +
+      (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
+      (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
+      "<small>" +
+      esc(d.detail) +
+      "</small></button>" +
+      (home
+        ? '<span class="g-chev"></span>'
+        : '<button class="g-icon-btn danger" data-deldraft="' +
+          esc(d.file) +
+          '" data-wasshared="' +
+          (d.shared ? "1" : "") +
+          '" aria-label="Delete review">' +
+          ICON.trash +
+          "</button>") +
+      "</div>"
+    )
+  }
+  // Home holds the newest reviews; any beyond these are only in See all.
+  const HOME_MAX = 10
+  let SHARED = state.shared || [],
+    LAST_WAIT = []
   function renderDrafts(list) {
+    LAST_WAIT = list || []
     const box = $("draftsBox"),
       page = $("draftsList")
     list = list || []
-    const fresh = list.reduce((n, d) => n + (d.fresh || 0), 0)
-    box.innerHTML = list.length
-      ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
-        ICON.clock +
-        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div>' +
-        (fresh ? '<span class="newBadge" aria-label="' + fresh + ' new">+' + fresh + "</span>" : "") +
-        '<span class="g-count">' +
-        list.length +
-        '</span><span class="g-chev"></span></button></div>'
-      : ""
-    if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
-    page.innerHTML = list
-      .map(
-        d =>
-          '<div class="g-row g-draft"><button class="g-txt g-open" data-draft="' +
-          esc(d.file) +
-          '">' +
-          esc(d.label) +
-          (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
-          (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
-          "<small>" +
-          esc(d.detail) +
-          '</small></button><button class="g-icon-btn danger" data-deldraft="' +
-          esc(d.file) +
-          '" aria-label="Delete draft">' +
-          ICON.trash +
-          "</button></div>"
-      )
-      .join("")
-    $("draftsTitle").textContent = list.length === 1 ? "1 draft" : list.length + " drafts"
+    box.innerHTML =
+      '<div class="g-label homeWaitHd"><span>Waiting for review' +
+      (list.length ? " · " + list.length : "") +
+      "</span>" +
+      (list.length || SHARED.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
+      "</div>" +
+      (list.length
+        ? '<div class="g-list homeWait">' +
+          list
+            .slice(0, HOME_MAX)
+            .map(d => waitingRow(d, true))
+            .join("") +
+          "</div>"
+        : '<div class="homeEmpty"><span class="homeEmptyIc">' +
+          TICK +
+          "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
+    if ($("openDrafts"))
+      $("openDrafts").onclick = () => {
+        seeTab(list.length ? "wait" : "shared")
+        show("draftsPage")
+      }
+    box.dataset.hidden = Math.max(0, list.length - HOME_MAX)
+    const hw = box.querySelector(".homeWait")
+    if (hw) hw.addEventListener("scroll", () => fadeWait(hw), { passive: true })
+    requestAnimationFrame(fitWait)
+    box.querySelectorAll("[data-home]").forEach(
+      b =>
+        (b.onclick = () => {
+          document.documentElement.classList.add("toSheet")
+          setTimeout(() => send("resume", b.dataset.home), 400)
+        })
+    )
+    page.innerHTML = list.map(d => waitingRow(d, false)).join("")
+    $("draftsTitle").textContent = !list.length
+      ? "Nothing waiting"
+      : list.length === 1
+        ? "1 review waiting"
+        : list.length + " reviews waiting"
+    wireDraftRows(page)
+    if (!list.length && !SHARED.length && CUR === "draftsPage") show("settings")
+  }
+  // See all: Waiting (still to review or share) and Shared (sent to Money Manager, locked).
+  function renderShared(list) {
+    SHARED = list || []
+    const page = $("sharedList")
+    page.innerHTML = SHARED.map(d => waitingRow(d, false)).join("")
+    $("sharedTitle").textContent = !SHARED.length
+      ? "Nothing shared yet"
+      : SHARED.length === 1
+        ? "1 shared review"
+        : SHARED.length + " shared reviews"
+    $("sharedEmpty").hidden = SHARED.length > 0
+    wireDraftRows(page)
+    renderDrafts(LAST_WAIT)
+  }
+  function seeTab(t) {
+    document.querySelectorAll("#seeSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t))
+    $("seeWait").hidden = t !== "wait"
+    $("seeShared").hidden = t !== "shared"
+  }
+  document.querySelectorAll("#seeSeg button").forEach(b => (b.onclick = () => seeTab(b.dataset.tab)))
+  function wireDraftRows(page) {
     page.querySelectorAll("[data-draft]").forEach(
       b =>
         (b.onclick = () => {
@@ -4350,13 +5028,24 @@ function initEx(root) {
         b =>
           (b.onclick = () =>
             confirmSheet(
-              "Delete this draft?",
-              "Entries you haven't shared to Money Manager yet will be lost.",
-              "Delete Draft",
+              "Delete this review?",
+              b.dataset.wasshared
+                ? "It's already in Money Manager; this only removes it from Pocket Log."
+                : "Entries you haven't shared to Money Manager yet will be lost.",
+              "Delete Review",
               () => send("deleteDraft", b.dataset.deldraft)
             ))
       )
-    if (!list.length && CUR === "draftsPage") show("settings")
+  }
+  // Five taps on the version switch between public and beta updates.
+  let betaTaps = 0,
+    betaTimer = 0
+  $("version").onclick = () => {
+    clearTimeout(betaTimer)
+    betaTimer = setTimeout(() => (betaTaps = 0), 1500)
+    if (++betaTaps < 5) return
+    betaTaps = 0
+    send("toggleBeta")
   }
   let UPD = null
   $("installUpdate").onclick = () => {
@@ -4392,6 +5081,51 @@ function initEx(root) {
         renderSettings()
         show(b.dataset.tab)
       })
+  )
+  // Drawers: drag the bar at the top (or the drawer's top edge) down to close.
+  let sd = null
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const sheet = e.target.closest && e.target.closest(".g-scrim > .g-sheet")
+      if (!sheet) return
+      const t = e.touches[0]
+      if (t.clientY - sheet.getBoundingClientRect().top > 56) return
+      sd = { sheet, y: t.clientY, dy: 0, t0: Date.now() }
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchmove",
+    e => {
+      if (!sd) return
+      sd.dy = Math.max(0, e.touches[0].clientY - sd.y)
+      sd.sheet.style.transition = "none"
+      sd.sheet.style.transform = "translateY(" + sd.dy + "px)"
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    () => {
+      if (!sd) return
+      const { sheet, dy, t0 } = sd
+      sd = null
+      const fling = dy > 40 && dy / (Date.now() - t0) > 0.5
+      if (dy > 110 || fling) {
+        sheet.style.transition = "transform .22s ease-in"
+        sheet.style.transform = "translateY(100%)"
+        setTimeout(() => {
+          sheet.parentNode.hidden = true
+          sheet.style.transition = sheet.style.transform = ""
+        }, 210)
+      } else {
+        sheet.style.transition = "transform .28s cubic-bezier(.2,1.1,.3,1)"
+        sheet.style.transform = ""
+        setTimeout(() => (sheet.style.transition = ""), 290)
+      }
+    },
+    { passive: true }
   )
   // Swipe right from the left edge = back. The screen follows your finger.
   let sw = null
@@ -4554,6 +5288,18 @@ function initEx(root) {
 
   // ---- Edit (Money Manager style: saves as you go) ----
   var ICON = {
+    shIc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+    lkIc: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    apIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>',
+    wgIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+    limIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
+    micIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>',
+    setIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>',
+    drIc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21A9 9 0 1 1 17.6 4.9"/><path d="M14.2 2.6 17.9 4.8 15.6 8.4"/><path d="M20.6 9.5a9 9 0 0 1-5.1 10.8" stroke-dasharray="2.2 3"/><path d="M12 7.5V12l3 2"/></svg>',
+    aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
     minus:
       '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
     importFile:
@@ -5072,16 +5818,24 @@ function curList(box, current, pick, list) {
       toast(msg.toast)
     }
     if (msg.drafts) renderDrafts(msg.drafts)
+    if (msg.shared) renderShared(msg.shared)
     if (msg.clip) {
       $("clipN").textContent = msg.clip.n + (msg.clip.n === 1 ? " transaction" : " transactions") + " copied"
       $("clipBar").hidden = false
       fitLock()
     }
     if (msg.fresh) {
+      S = EMPTY()
       R = []
       W = []
+      renderSettings()
+      renderShared([])
       renderDrafts([])
-      show("fresh")
+      show("settings")
+    }
+    if (typeof msg.beta === "boolean") {
+      info.beta = msg.beta
+      $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     }
     if (msg.update) {
       const u = msg.update,
@@ -5110,14 +5864,49 @@ function curList(box, current, pick, list) {
   }
 
   renderSettings()
+  renderShared(state.shared)
   renderDrafts(state.drafts)
+  // Just shared: the review shows where it was on Home for a moment, then folds away.
+  if (state.gone && !state.drafts.some(d => d.file === state.gone.file)) goneRow(state.gone)
+  function goneRow(g) {
+    const list = document.querySelector("#draftsBox .homeWait")
+    const tmp = document.createElement("div")
+    tmp.innerHTML = waitingRow(Object.assign({}, g, { shared: 0, ready: true }), true)
+    const row = tmp.firstChild
+    row.classList.add("goneRow")
+    if (list) {
+      const after = [...list.querySelectorAll("[data-home]")].find(b => b.dataset.home < g.file)
+      list.insertBefore(row, after ? after.closest(".g-row") : null)
+    } else {
+      // It was the last one: show it above "All caught up" while it folds away.
+      const box = $("draftsBox"),
+        hd = box.querySelector(".homeWaitHd")
+      const wrap = document.createElement("div")
+      wrap.className = "g-list homeWait goneWrap"
+      wrap.appendChild(row)
+      hd.after(wrap)
+    }
+    row.style.height = row.offsetHeight + "px"
+    setTimeout(() => {
+      row.classList.add("going")
+      row.style.height = "0px"
+      setTimeout(() => {
+        const w = row.closest(".goneWrap")
+        row.remove()
+        if (w) w.remove()
+        requestAnimationFrame(fitWait)
+      }, 520)
+    }, 650)
+    setTimeout(() => toast({ title: "Shared to Money Manager", sub: "It's in See all → Shared." }), 250)
+  }
   if (state.fromSheet && state.toast) setTimeout(() => toast({ title: state.toast }), 200)
   if (state.saved)
     setTimeout(() => {
       const el =
         CUR === "draftsPage"
           ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved)
-          : $("openDrafts")
+          : [...document.querySelectorAll("#draftsBox [data-home]")].find(b => b.dataset.home === state.saved) ||
+            $("openDrafts")
       const row = el && (el.closest(".g-row") || el)
       if (row) {
         row.classList.remove("flash")
@@ -6248,9 +7037,6 @@ details.g-list > summary {
 details.g-list > summary::after,
 details.g-list > summary::-webkit-details-marker {
   display: none;
-}
-.g-draft {
-  padding-left: 52px;
 }
 .g-open {
   background: none;
@@ -7441,6 +8227,41 @@ body:has(#tabbar:not([hidden])) #toast {
 .exPanel .exStop {
   animation: exRing 1.6s ease-in-out infinite;
 }
+.exMenu {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 66px;
+  border-radius: 36px;
+  background: rgba(242, 242, 246, 0.97);
+  color: #111;
+  padding: 18px 0 8px;
+  font-size: 20px;
+  overflow: hidden;
+}
+.exMenu > b {
+  display: block;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #6d6d72;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+.exMenu span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 22px;
+  height: 52px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.exMenu span:last-child {
+  border-bottom: 0;
+}
+.exMenu span.gPress {
+  background: rgba(0, 0, 0, 0.08);
+}
 .exAlert {
   position: absolute;
   left: 10px;
@@ -8620,9 +9441,6 @@ html.noAnim::before {
 .g-switch input:checked + span::after {
   transform: translateX(20px);
 }
-#getApplePay[hidden] {
-  display: none;
-}
 
 /* Marks what Apple Pay logging added by itself */
 .autoTag {
@@ -9178,7 +9996,7 @@ html.noAnim::before {
   margin: 30px 22px;
   padding: 70px 26px 30px;
   border-radius: 40px;
-  background: linear-gradient(160deg, #7fdc7a, #5cc65a);
+  background: linear-gradient(160deg, #f07c86, #e65d69);
   color: #fff;
 }
 .exPh .apSum p,
@@ -9193,6 +10011,1071 @@ html.noAnim::before {
 }
 .exPh .apSum li {
   margin-bottom: 10px;
+}
+
+/* ---- Home: shortcut, waiting reviews, another AI ---- */
+#settings .homeHero {
+  margin: 8px 16px 20px;
+  padding: 20px 16px 16px;
+  gap: 14px;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.15);
+}
+.homeWaitHd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.homeWaitHd .g-link {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  text-transform: none;
+}
+.homeEmpty {
+  padding: 10px 16px 4px;
+  color: var(--sub, #8e8e93);
+  font-size: 15px;
+}
+.setupFoot {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px 6px;
+}
+.setupFoot .g-link {
+  margin: 0;
+  padding: 0;
+}
+
+/* Setup checklist card on Home */
+#settings .setupCard {
+  margin: 8px 16px 20px;
+  padding: 18px 0 8px;
+  gap: 0;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+.setupHd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 16px 10px;
+}
+.setupHd b {
+  font-size: 18px;
+}
+.setupHd small {
+  color: var(--sub, #8e8e93);
+  font-size: 13px;
+}
+.setupSub {
+  padding: 14px 16px 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--sub, #8e8e93);
+}
+#settings .setupList {
+  border: 0;
+  margin: 0;
+}
+.setupTick {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ff573d;
+  display: grid;
+  place-items: center;
+}
+.setupRow.ok .setupTick {
+  background: #34c759;
+  border-color: #34c759;
+}
+.setupRow.ok .g-txt {
+  color: var(--sub, #8e8e93);
+}
+.setupRow.ok {
+  opacity: 1;
+}
+/* Home section titles sit on the page, not on a grey band */
+#settings .g-label {
+  background: none;
+}
+
+.setupDone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 16px 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+.setupDone b {
+  flex: 1;
+  font-size: 16px;
+}
+.setupTick.ok {
+  background: #34c759;
+  border-color: #34c759;
+}
+.setupChev {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #c7c7cc;
+  border-bottom: 2px solid #c7c7cc;
+  transform: rotate(45deg);
+  margin-right: 4px;
+  transition: transform 0.2s;
+}
+.setupChev.open {
+  transform: rotate(-135deg);
+}
+
+.setupIc {
+  flex: none;
+}
+
+#settings .setupCard.folded {
+  padding: 14px 0;
+}
+.setupCard.folded .setupDone {
+  padding-bottom: 0;
+}
+/* Same 16px inset as the card above and the waiting list below. */
+#settings .homeActs {
+  margin: 14px 16px 0;
+  border-top: 0;
+}
+#settings .homeActs .g-row:last-child {
+  border-bottom: 0;
+}
+html.noBackup #tabbar,
+html.noBackup #draftsBox {
+  display: none;
+}
+.setupRow[disabled]:not(.ok) {
+  opacity: 0.45;
+}
+.homeWait {
+  overflow: hidden;
+}
+.homeWait.more {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+.freshManual {
+  display: block;
+  margin: 10px auto 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Last row of the setup card: no line of its own above the card's edge. */
+#settings .setupCard .g-list:last-child > .g-row:last-child {
+  border-bottom: 0;
+}
+#settings .setupCard {
+  padding-bottom: 2px;
+}
+/* All set up: one green bar, opens to the steps and extras. */
+#settings .setupCard.done {
+  padding: 0;
+  background: #eef9f1;
+  border-color: #cdeed6;
+}
+#settings .setupCard.done.open {
+  background: var(--card, #fff);
+  border-color: var(--line, #e5e5ea);
+}
+.setupCard.done .setupDone {
+  padding: 10px 14px;
+}
+.setupCard.done .setupDone .g-txt {
+  flex: 1;
+  font-weight: 600;
+  font-size: 16px;
+  color: #1f7a3a;
+}
+.setupCard.done.open .setupDone .g-txt {
+  color: inherit;
+}
+.setupCard.done .setupDone small {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  color: #4b8a5c;
+}
+/* The steps under All set up slide open and closed (grid rows 0fr ↔ 1fr). */
+.setupMore {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.26s ease,
+    opacity 0.26s ease;
+}
+.setupMore > div {
+  overflow: hidden;
+}
+.setupMore.in {
+  animation: setupIn 0.28s ease both;
+}
+.setupMore.out {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@keyframes setupIn {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+.setupCard.done {
+  transition:
+    background-color 0.26s,
+    border-color 0.26s;
+}
+.aiSteps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 16px;
+}
+.aiSteps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.aiSteps li > div {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+.aiSteps b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.aiSteps small {
+  margin-top: -6px;
+  color: var(--sub, #8e8e93);
+  font-size: 14px;
+}
+.aiSteps li.btnStep {
+  align-items: center;
+}
+.aiSteps .g-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Use another AI: like the other drawers, no icon tile; a plain subtitle. */
+#aiWrap .pickIc {
+  display: none;
+}
+#aiWrap .g-sheet.pick > b {
+  font-size: 20px;
+  margin-top: 4px;
+}
+#aiWrap .g-sheet.pick p.pickHow {
+  background: none;
+  padding: 0;
+  margin: 2px 0 10px;
+  font-size: 14px;
+}
+
+/* With a drawer open, messages show at the top so the drawer doesn't cover them. */
+html:has(.g-scrim:not([hidden])) #toast {
+  z-index: 50;
+  top: calc(env(safe-area-inset-top) + 12px);
+  bottom: auto !important;
+}
+#limWrap .g-sheet.pick p.pickHow {
+  background: none;
+  padding: 0;
+  margin: 2px 0 10px;
+  font-size: 14px;
+}
+#limWrap .g-sheet.pick > b {
+  font-size: 20px;
+  margin-top: 4px;
+}
+#limWrap .opts {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+  gap: 10px;
+  margin-top: 4px;
+}
+#limWrap .opt {
+  padding: 14px 16px;
+}
+#limWrap .opt ul {
+  margin-top: 10px;
+  gap: 6px;
+}
+/* Only "Settings" is the link; the rest of the path is plain text. */
+#limWrap p.limSign {
+  margin: 16px 0 0;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+#limWrap .limSign .optLink {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+}
+#limWrap .g-sheet {
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+}
+
+/* All set up open: the rest of Home steps back so the card has the focus. */
+#setupBox .homeActs,
+#draftsBox {
+  transition: opacity 0.26s ease;
+}
+html.homeOpen #setupBox .homeActs,
+html.homeOpen #draftsBox {
+  opacity: 0.3;
+}
+
+/* Apple Pay drawer: the on/off switch sits above the setup guide. */
+#apWrap .apToggle {
+  width: 100%;
+  text-align: left;
+  margin: 8px 0 4px;
+  border: 1px solid var(--line, #e5e5ea);
+  border-radius: 12px;
+  overflow: hidden;
+}
+#apWrap .apToggle .g-row {
+  border-bottom: 0;
+}
+/* Room under the last button so its corners don't meet the drawer's curve. */
+#aiWrap .g-sheet,
+#apWrap .g-sheet {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+/* Drawer guides: the step number and caption always start at the same left edge,
+   whether the caption takes one line or two, lined up with the drawer's buttons. */
+#apWrap .exCap,
+#wgWrap .exCap,
+#pickWrap .exCap,
+.g-sheet .exCap {
+  justify-content: flex-start;
+  text-align: left;
+  width: calc(100% - 32px);
+  margin-left: 16px;
+  margin-right: 16px;
+  box-sizing: border-box;
+  /* Always room for two lines, so the dots and button don't jump between steps. */
+  min-height: calc(2 * 1.3em);
+  line-height: 1.3;
+}
+.g-sheet .exCap .exC {
+  flex: 1;
+}
+
+/* Apple Pay drawer: the guide and button appear once the switch is on. */
+.apMore {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.32s ease,
+    opacity 0.32s ease;
+}
+.apMore > div {
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.apMore .ex {
+  min-width: 0;
+}
+.apMore.shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.apMore.still {
+  transition: none;
+}
+
+/* Home is edge to edge like Settings: full-width sections, no inset cards. */
+#settings .setupCard {
+  margin: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+}
+#settings .homeActs {
+  margin: 0;
+  border-bottom: 1px solid var(--line, #e5e5ea);
+}
+#settings .homeActs .g-row:last-child {
+  border-bottom: 0;
+}
+#settings #draftsBox {
+  margin: 0;
+}
+#settings #draftsBox .homeWaitHd {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+#settings .homeEmpty {
+  padding-left: 16px;
+}
+
+/* Optional extras before Money Manager is imported: the real rows, blurred. */
+.setupLocked {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Setup & extras drawer: the same rows as the checklist, inside a drawer. */
+#setupWrap .setupCard.inSheet {
+  width: 100%;
+  margin: 6px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+}
+#setupWrap .g-sheet {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+/* Empty waiting list: a calm centred message, not a stray line of grey text. */
+#settings .homeEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 32px;
+  box-sizing: border-box;
+  color: var(--muted);
+}
+#settings .homeEmpty b {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+#settings .homeEmpty small {
+  font-size: 14px;
+}
+.homeEmptyIc {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: #eef9f1;
+  color: #34a853;
+}
+.homeEmptyIc svg {
+  width: 22px;
+  height: 22px;
+}
+.homeEmptyIc svg * {
+  stroke: #34a853;
+}
+#settings .homeWaitHd + .homeEmpty {
+  border-top: 0;
+}
+
+/* Small lock in place of the chevron on steps that open later. */
+.setupLock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #aeaeb2;
+  margin-left: 6px;
+}
+.setupLocked .setupLock {
+  filter: none;
+}
+
+/* Every drawer has the grab bar at the top, like the review sheet; drag it down to close. */
+.g-scrim > .g-sheet {
+  position: relative;
+}
+.g-scrim > .g-sheet::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: #d1d1d6;
+}
+@media (prefers-color-scheme: dark) {
+  .g-scrim > .g-sheet::before {
+    background: #48484a;
+  }
+}
+#wgWrap .g-sheet {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+/* The lock springs open, turns green and fades, then the row's arrow takes its place. */
+.setupLock.opening {
+  animation: lockGo 1.25s ease forwards;
+}
+.setupLock.opening .shackle {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  animation: shackleUp 0.45s 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+@keyframes shackleUp {
+  to {
+    transform: translateY(-3px) rotate(28deg);
+  }
+}
+@keyframes lockGo {
+  0%,
+  20% {
+    color: #aeaeb2;
+    transform: scale(1);
+  }
+  45% {
+    color: #34a853;
+    transform: scale(1.2);
+  }
+  75% {
+    color: #34a853;
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    color: #34a853;
+    opacity: 0;
+  }
+}
+
+/* Log your first entry: the walkthrough in a drawer. */
+#guideWrap .g-sheet {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+/* Drawer guides: progress dots sit right under the phones, then the step, then the button. */
+.g-sheet .ex {
+  display: flex;
+  flex-direction: column;
+}
+.g-sheet .ex > * {
+  min-width: 0;
+}
+.g-sheet .ex .exDots {
+  order: 1;
+  margin: 10px 0 0;
+}
+.g-sheet .ex .exCap {
+  order: 2;
+  margin-top: 12px;
+  margin-bottom: 4px;
+}
+
+/* Let the lock's shackle lift past the icon's box without being clipped. */
+.setupLock,
+.setupLock svg {
+  overflow: visible;
+}
+.setupRow:has(.setupLock.opening) {
+  overflow: visible;
+}
+
+/* Use another AI: compact buttons that sit beside their step number, not full-width bars. */
+#aiWrap .aiSteps {
+  gap: 12px;
+  margin-top: 14px;
+}
+#aiWrap .aiSteps .g-btn.wide {
+  width: auto;
+  justify-self: start;
+  margin: 0;
+  min-height: 0;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 6px;
+}
+#aiWrap .aiSteps .g-btn svg {
+  width: 16px;
+  height: 16px;
+}
+#aiWrap .aiSteps b {
+  font-size: 15px;
+  font-weight: 500;
+}
+#aiWrap .g-sheet {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* During setup, an empty waiting list isn't shown at all. */
+html.setupOn #draftsBox:has(.homeEmpty) {
+  display: none;
+}
+#toast {
+  touch-action: none;
+}
+
+/* Home swapping from the setup checklist to the finished layout. */
+#setupBox,
+#draftsBox {
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+.swapOut {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.swapIn {
+  animation: swapIn 0.34s ease;
+}
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Setup finishing: the checklist folds up into the Setup & extras row. */
+#settings .setupCard.folding {
+  overflow: hidden;
+  transition: height 0.52s cubic-bezier(0.6, 0, 0.2, 1);
+}
+.setupCard.folding .squeeze {
+  transition:
+    transform 0.34s ease,
+    opacity 0.28s ease;
+  transform-origin: 50% 0;
+  transform: translateY(-14px) scaleY(0.5);
+  opacity: 0;
+}
+#draftsBox.foldAway {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.g-row.landed {
+  animation: landed 1.1s ease;
+}
+.g-row.landed .g-ic {
+  animation: landPop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes landed {
+  0%,
+  30% {
+    background: #eef9f1;
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes landPop {
+  0% {
+    transform: scale(0.5);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.slideIn {
+  animation: slideIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Drawer guides: the peeking phones already say "swipe", so no dots row. */
+.g-sheet .ex .exDots {
+  display: none;
+}
+.g-sheet .ex .exCap {
+  margin-top: 8px;
+}
+/* Backup drawer: "Set Up Later" on the left, "Choose backup" on the right. */
+.pickBtns {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.pickBtns .g-btn {
+  flex: 1;
+  margin: 0;
+  width: auto;
+}
+#pickWrap .pickBtns .freshManual {
+  margin: 0;
+  font-size: inherit;
+  color: var(--ink);
+  background: #f2f2f7;
+  border-color: transparent;
+}
+.pickBtns .freshManual[hidden] {
+  display: none;
+}
+
+/* First-entry guide, step 5: what goes to ChatGPT flows down to it, entries flow back up. */
+.gFlow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin: 10px 0 4px;
+}
+.gAi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #111;
+  color: #fff;
+}
+.gAi b {
+  font-size: 17px;
+}
+.gAi small {
+  color: #a1a1a6;
+  font-size: 13px;
+}
+.gLane {
+  position: relative;
+  width: 8px;
+  height: 64px;
+}
+.gLane i {
+  position: absolute;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: laneDn 1.5s linear infinite;
+}
+.gLane.dn i {
+  background: var(--accent);
+}
+.gLane.up i {
+  background: #34a853;
+  animation-name: laneUp;
+}
+.gLane i:nth-child(2) {
+  animation-delay: 0.5s;
+}
+.gLane i:nth-child(3) {
+  animation-delay: 1s;
+}
+@keyframes laneDn {
+  0% {
+    top: -6px;
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    top: 62px;
+    opacity: 0;
+  }
+}
+@keyframes laneUp {
+  0% {
+    top: 62px;
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    top: -6px;
+    opacity: 0;
+  }
+}
+
+/* Every drawer guide's step text keeps the same side spacing. */
+.g-sheet .ex .exCap {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+/* Finished setup: rows slide down from behind the Setup & extras row. */
+#settings .homeActs .g-row {
+  position: relative;
+  background: var(--card, #fff);
+}
+#settings .homeActs .g-row.landed {
+  z-index: 3;
+}
+#settings .homeActs .g-row.dropOut {
+  z-index: 1;
+  animation: dropOut 0.46s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+#settings .homeActs .g-row.dropOut + .g-row.dropOut {
+  z-index: 0;
+}
+@keyframes dropOut {
+  from {
+    transform: translateY(calc(-100% * var(--n, 1)));
+    opacity: 0;
+  }
+}
+@keyframes landed {
+  0%,
+  30% {
+    background: #eef9f1;
+  }
+  100% {
+    background: var(--card, #fff);
+  }
+}
+
+/* "Default" label in the corner of the no-account box. */
+#limWrap .opt {
+  position: relative;
+}
+.optTag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #eef9f1;
+  color: #1e8e3e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Both AI buttons fill the width beside their step number. */
+#aiWrap .aiSteps .g-btn.wide {
+  width: 100%;
+  justify-self: stretch;
+  justify-content: center;
+  box-sizing: border-box;
+}
+#aiWrap .aiSteps li.btnStep > .g-btn {
+  flex: 1;
+}
+
+/* The two backup buttons share one height and line. */
+#pickWrap .pickBtns {
+  align-items: stretch;
+  margin-top: 6px;
+}
+#pickWrap .pickBtns .g-btn,
+#pickWrap .pickBtns #pickGo {
+  margin: 0;
+  height: 50px;
+  min-height: 0;
+  padding: 0 10px;
+}
+
+/* Check your setup: a tall drawer whose list scrolls above a fixed button. */
+#checkWrap {
+  z-index: 60;
+}
+.checkSheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+}
+.checkSheet > b {
+  text-align: center;
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+.checkScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -18px;
+  padding: 0 0 12px;
+  border-top: 0.5px solid var(--line, #e5e5ea);
+  border-bottom: 0.5px solid var(--line, #e5e5ea);
+}
+.checkScroll > .g-note {
+  margin: 12px 18px;
+}
+#checkWrap #looksRight {
+  flex: none;
+  height: 50px;
+  min-height: 50px;
+  margin-top: 14px;
+}
+/* Stays below the close and share buttons at the top of the screen. */
+.checkSheet {
+  max-height: calc(100vh - 130px);
+  max-height: calc(100dvh - 130px);
+}
+.checkSheet > b {
+  flex: none;
+}
+
+/* Fold step 1: the Setup & extras row grows in at the very top of the card. */
+#settings .setupCard.folding {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.setupCard .foldTop {
+  flex: none;
+  overflow: hidden;
+  transition: height 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-bottom: 0.5px solid var(--line, #e5e5ea);
+}
+.setupCard .foldTop .g-row {
+  background: #fff;
+}
+/* New rows blink softly twice after dropping in. */
+#settings .homeActs .g-row.dropOut {
+  animation:
+    dropOut 0.46s cubic-bezier(0.2, 0.85, 0.25, 1) both,
+    newBlink 2.4s ease;
+}
+@keyframes newBlink {
+  0%,
+  50%,
+  100% {
+    background: var(--card, #fff);
+  }
+  20%,
+  70% {
+    background: #fdece7;
+  }
+}
+
+/* Home's waiting list scrolls inside its space; pulling past the end opens See all. */
+#settings .homeWait {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.pullPill {
+  position: fixed;
+  left: 50%;
+  width: max-content;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+}
+.pullPill.ready {
+  color: var(--accent);
+}
+.pullPill.ready span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Waiting reviews on Home: a grey "pending" clock. */
+.g-ic.pendIc {
+  color: #8e8e93;
+}
+
+/* No rubber-band bounce on the page itself; only the review list scrolls on Home. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* Ready to share: the icon turns to the accent colour. */
+.g-ic.pendIc.readyIc {
+  color: var(--accent);
+}
+/* A review that was just shared folds out of Home. */
+.goneRow {
+  overflow: hidden;
+  transition:
+    height 0.5s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.35s ease,
+    transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.goneRow.going {
+  opacity: 0;
+  transform: translateX(24px);
+}
+
+/* See all: Waiting | Shared, as tabs with an accent underline (like Money Manager's). */
+.g-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  background: #fff;
+  border-bottom: 0.5px solid #d8d8dc;
+}
+.g-seg button {
+  position: relative;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+.g-seg button::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: -0.5px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.g-seg button.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.g-seg button.on::after {
+  transform: scaleX(1);
 }
 #upright {
   display: none;
@@ -9240,7 +11123,7 @@ html.noAnim::before {
     transform: rotate(0);
   }
 }
-</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><section id="check" class="g" hidden><div class="g-wrap"><h1 class="g-title">Check your setup</h1><div class="g-note">Found in your Money Manager backup. Nothing left your phone.</div><div id="checkDiff"></div><div id="checkBody"></div><button class="g-btn wide" id="looksRight">Looks right</button></div></section><section id="settings" class="g" hidden><div class="g-wrap"><h1 class="g-title">Pocket Log</h1><div class="g-stack"><div class="g-card"><div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>Use Siri</b><small>Say “Hey Siri, Pocket Log” and tell it what you spent. For receipts and screenshots, add the photo shortcut.</small></div></div><div class="g-two2"><button class="g-btn fill g-main" id="getShortcut">Voice shortcut</button><button class="g-btn g-main g-alt" id="getPhotoShortcut">Photo shortcut</button></div><button class="g-link" id="openAbout">Guide ›</button></div><div class="g-orline"><span>or</span></div><div class="g-card"><div class="g-cardHead"><span class="g-ic big blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span><div class="g-txt"><b>Use your own AI</b><small class="g-ital">ChatGPT, Claude, Gemini, Muse…</small></div></div><div class="g-two"><button class="g-step" id="copyPrompt"><span class="g-num">1</span><span class="g-steptxt">Copy instructions</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button><button class="g-step" id="pasteBatch"><span class="g-num">2</span><span class="g-steptxt">Paste reply from your AI</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg></button></div></div></div><div id="draftsBox"></div></div></section><section id="prefs" class="g" hidden><div class="g-wrap"><h1 class="g-title">Settings</h1><div class="g-list g-first"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div><div class="g-row"><span class="g-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg></span><div class="g-txt">Apple Pay logging<small id="apSummary"></small></div><label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label></div><button class="g-row" id="getApplePay" hidden><span class="g-ic"></span><div class="g-txt">Set up the Apple Pay shortcut<small>Add it, then turn on Automation</small></div><span class="g-chev"></span></button><button class="g-row" id="getWidget"><span class="g-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></svg></span><div class="g-txt">Home screen widget<small>What's waiting, at a glance</small></div><span class="g-chev"></span></button><button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button><button class="g-row" id="openStats"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><div class="g-txt">Stats<small id="statsSummary"></small></div><span class="g-chev"></span></button><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div><button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and drafts</small></div></button></div></div></section><section id="fresh" class="g" hidden><div class="g-wrap"><h1 class="g-title">Set up Pocket Log</h1><div class="g-tile g-pad"><b>Import your Money Manager settings.</b> Nothing leaves your device.<div class="ex" data-ex="0"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button></div></div></section><section id="about" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Guide</h1><span></span></header><div class="g-wrap"><div class="gRun"><div class="gSeg"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div><div class="gStage"><div class="gPhone"><i class="gb a"></i><i class="gb v1"></i><i class="gb v2"></i><i class="gb p"></i><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO" data-k="0" data-tap=""><div class="exGlow"></div><div class="exSiriB"><span>Hey Siri, Pocket Log</span><i class="exOrb"></i></div></div><div class="gO" data-k="1" data-tap=".hl"><div class="exAlert"><b>Allow “Pocket Log” to access Speech Recognition?</b><div class="exPills two"><span class="g">Don’t Allow</span><span class="bl hl">Allow</span></div></div></div><div class="gO" data-k="2" data-tap=""><div class="exPanel"><span class="exPh2">Now listening…</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="3" data-tap=".exStop"><div class="exPanel"><span class="exWords">£12 at Tesco on Amex</span><div class="exStop"><i></i></div></div></div><div class="gO" data-k="4" data-tap=".hl"><div class="exAlert stack"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><div class="exItems"><span>£12 at Tesco on Amex</span><span>Extract all money transactions…</span></div><div class="exPills"><span class="g">Don’t Allow</span><span class="bl">Allow Once</span><span class="bl hl">Always Allow</span></div></div></div></div><div class="gApp up" data-k="5"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exDH">Pocket Log</div><div class="exDS">SENT TO CHATGPT</div><div class="exDG"><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></i><span>What you said</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></i><span>Account names</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></i><span>Matching rules</span></div></div><div class="exDS gap">STAYS ON THIS IPHONE</div><div class="exDG"><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></i><span>Your backup</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></i><span>Past spending</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></div></div></div><div class="gApp push" data-k="6" data-tap=".hl"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exRvBar"><span>‹ Home</span><b>Transactions</b><span></span></div><div class="lTot"><span>Income<b class="i">£0.00</b></span><span>Exp.<b class="e">£15.40</b></span><span>Total<b>-£15.40</b></span></div><div class="lDay"><b>21</b><i>Mon</i><span>Dec 2026</span><em>£15.40</em></div><div class="lRow"><div class="lC">Groceries<small></small></div><div class="lT"><b>Groceries @ Tesco</b><small>Amex</small></div><em>£12.00</em></div><div class="lRow"><div class="lC">Food<small>Coffee</small></div><div class="lT"><b>Coffee @ Pret</b><small>Amex</small></div><em>£3.40</em></div><div class="lAct"><span class="hl">Approve all pending</span></div><div class="lShare">Share to Money Manager</div></div></div><span class="gTap"></span></div></div><svg class="gLanes" width="100" height="325" viewBox="0 0 100 325"><path id="gl0" d="M0 66 C45 66 55 84 100 87" class="gLane"/><path id="gl1" d="M0 87 C45 87 55 87 100 87" class="gLane"/><path id="gl2" d="M0 108 C45 108 55 90 100 87" class="gLane"/><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.0s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.6s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.2s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.8s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.4s" repeatCount="indefinite"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="0.4s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.0s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gPk"><animateMotion dur="1.8s" begin="1.6s" repeatCount="indefinite"><mpath href="#gl2"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl1"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="0.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl0"/></animateMotion></circle><circle r="3.4" class="gRk"><animateMotion dur="1.6s" begin="1.0s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#gl2"/></animateMotion></circle></svg><div class="gBadge"><span><svg width="30" height="30" viewBox="-16 -16 32 32"><path fill="#fff" d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></svg></span><b>ChatGPT</b><small>via Apple</small></div></div><div class="gNav"><button class="gPrev" aria-label="Previous step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><p class="exCap"></p><button class="gNext" aria-label="Next step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div><template data-k="0"><span class="exN">1</span><span class="exC">Say <b>“Hey Siri, Pocket Log”</b></span></template><template data-k="1"><span class="exN">2</span><span class="exC">First time only: tap <b>Allow</b></span></template><template data-k="2"><span class="exN">3</span><span class="exC">Pocket Log starts listening</span></template><template data-k="3"><span class="exN">4</span><span class="exC">Say what you spent, then tap <b>stop</b></span></template><template data-k="4"><span class="exN">5</span><span class="exC">Then <b>Always Allow</b> on each pop-up</span></template><template data-k="5"><span class="exN">6</span><span class="exC">Only these <b>three things</b> go to ChatGPT</span></template><template data-k="6"><span class="exN">7</span><span class="exC">ChatGPT sends your <b>transactions</b> back</span></template><template data-k="7"><span class="exN">8</span><span class="exC"><b>Approve</b> your transactions and follow the on-screen guide</span></template></div><div class="g-label">Your ChatGPT limits</div><div class="opts"><div class="opt"><div class="optH"><div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free, with Apple's basic daily limit</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div><div class="opt"><div class="optH"><div><b>With your ChatGPT account</b><small>If you already use ChatGPT, you can sign in.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your ChatGPT plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul><button class="optLink" id="openIosSettings">Settings → Siri → ChatGPT</button></div></div></div></section><section id="stats" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header><div class="g-wrap" id="statsBody"></div></section><section id="draftsPage" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Drafts</h1><span></span></header><div class="g-wrap"><div class="g-label" id="draftsTitle"></div><div class="g-list" id="draftsList"></div><p class="g-hint quiet" style="margin:12px 16px 24px">Drafts are reviews you haven't finished. Tap one to carry on.</p></div></section><section id="learned" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header><div class="g-wrap"><p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><div class="exWrap" id="exWrap"><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea></div><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details><button class="g-btn wide danger" id="resetLearning">Reset everything learned</button></div></section><section id="curPage" hidden><header><button class="back" id="curBack">‹ Back</button><h1>Currency Setting</h1><span></span></header><div id="curBody"></div></section><section id="editor" hidden><header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header><div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div><div class="gap"></div><button class="item" id="baseBtn" style="width:100%;text-align:left"><div>Base currency</div><span class="right" id="baseInput"></span></button><button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button><button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button><button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button><p class="hint">Changes save straight away. Anything marked “added by you” isn't in your Money Manager backup yet.</p></section><section id="list" hidden><header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><span class="hbtns"><button class="plus" id="listAdd" aria-label="Add">＋</button></span></header><div class="gap"></div><div id="listBody"></div></section><section id="renPage" hidden><header><button class="back" id="renBack">‹</button><h1 id="renTitle">Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header><div class="renForm"><div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div><label class="renRow" id="renGroupRow"><span class="renLab">Group</span><span class="renSel"><select id="renGroup"></select></span></label><label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off" autocapitalize="words"></label></div><button class="renSave" id="renSave">Save</button></section><section id="item" hidden><header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header><div class="gap"></div><div id="subBody"></div></section><div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div><div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd"><div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div><ul id="updList"></ul><p class="updKeep">Your settings, rules and drafts are kept.</p><button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button></div></div><nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav><div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span><b>Choose your Money Manager backup</b><div class="ex" data-ex="1"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p><button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button><button class="g-btn wide" id="pickNo">Cancel</button></div></div><div id="apWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg></span><b>Set up Apple Pay logging</b><div class="ex" data-ex="ap"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh apPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="apAddPage"><div class="apCard"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg><b>Apple Pay Log</b></div><b class="apTitle">Apple Pay Log</b><small>Shortcut · 10 actions</small><span class="apAdd hl">Add Shortcut</span><span class="apDont">Don't Add</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap the button below, then <b>Add Shortcut</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="apSel">Select</span></div><b class="apBig">All Shortcuts</b><div class="apTiles"><span class="apTile" style="background:linear-gradient(160deg,#f3a07c,#ee8565)"><i>▶</i><b>Receipt Log</b></span><span class="apTile hl" style="background:linear-gradient(160deg,#7fdc7a,#5cc65a)"><i>▶</i><b>Apple Pay Log</b></span><span class="apTile" style="background:linear-gradient(160deg,#f07c86,#e65d69)"><i>▶</i><b>Pocket Log</b></span></div></div></div><figcaption><span class="exN">2</span><span class="exC">Open the <b>Shortcuts</b> app and tap <b>Apple Pay Log</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Apple Pay Log</b><span class="apSel hl">Edit</span></div><div class="apSum"><i>▶</i><p>When you tap a Wallet card or pass:</p><ul><li>Send payment details to Pocket Core</li><li>Ask ChatGPT to process the response</li><li>Send the result to Pocket Core</li></ul></div></div></div><figcaption><span class="exN">3</span><span class="exC">Tap <b>Edit</b> at the top right</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Apple Pay Log</b><span class="exCirc"></span></div><div class="apBlk"><b>Receive</b> <i>Apps and 18 more</i></div><div class="apTrig hl"><span class="apOff">Automation is turned off</span><div><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg><b>When</b> <i>Any Card</i> <b>is tapped</b></div></div><div class="apBlk"><b>Format</b> <i>Current Date</i></div><div class="apBlk"><b>Text</b><small>APPLEPAY · Amount · Merchant</small></div></div></div><figcaption><span class="exN">4</span><span class="exC">Tap <b>When Any Card is tapped</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Apple Pay Log</b><span class="exCirc"></span></div><div class="apBlk apOpen"><div class="apHead"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg><b>When</b> <i>Any Card</i> <b>is tapped</b></div><div class="apOpt"><span>Categories</span><i>Any Category</i></div><div class="apOpt"><span>Merchants</span><i>Any Merchant</i></div><div class="apOpt hl"><span>Automation</span><em class="apTog on"></em></div><div class="apOpt"><span>Notify</span><em class="apTog"></em></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Turn on <b>Automation</b>. Leave Notify off</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i></div></div><p class="pickHow">iOS adds the shortcut with Automation off, so step 3 is needed once.</p><button class="g-btn wide fill" id="apGo">Get the Apple Pay shortcut</button></div></div><div id="wgWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></svg></span><b>Add the Pocket Log widget</b><div class="ex" data-ex="wg"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgGrid dim"><i style="background:#5ac8fa"></i><i style="background:#ff9500"></i><i style="background:#34c759"></i><i style="background:#af52de"></i><i style="background:#ff3b30"></i><i style="background:#007aff"></i><i style="background:#ffcc00"></i><i style="background:#5856d6"></i></div><div class="wgIconRow"><span class="wgSc big">{ }</span><small>Scriptable</small></div><div class="wgMenu"><div class="wgSizesRow"><span class="sq4"><i></i><i></i><i></i><i></i></span><span class="sz s hl"></span><span class="sz w"></span><span class="sz l"></span></div><span>Edit Home Screen</span><span>Share App</span><span class="red">Remove App</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">Touch and hold the <b>Scriptable</b> app, tap the <b>small widget</b> size</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgGrid dim short"><i style="background:#5ac8fa"></i><i style="background:#ff9500"></i><i style="background:#34c759"></i><i style="background:#af52de"></i></div><div class="wgChoose"><span class="wgBraces">{ }</span><b>Choose a script</b><small>Touch and hold, then Edit Widget.</small></div><div class="wgMenu"><span class="hl">Edit Widget</span><span>Edit Home Screen</span><span class="red">Remove Widget</span></div></div></div><figcaption><span class="exN">2</span><span class="exC">Touch and hold the new widget, tap <b>Edit Widget</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgCard"><div class="wgHead"><i class="wgSc">{ }</i><div><b>Run Script</b><small>Scriptable</small></div></div><div class="wgOpts"><div class="hl"><span>Script</span><i>Pocket Core</i></div><div><span>When Interacting</span><i>Open App</i></div><div><span>Parameter</span><em>Parameter</em></div></div></div></div></div><figcaption><span class="exN">3</span><span class="exC">Tap <b>Script</b> and choose <b>Pocket Core</b></span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i></div></div><p class="pickHow">Tapping the widget opens Pocket Core.</p><button class="g-btn wide fill" id="wgGo">Done</button></div></div><div id="clipBar" class="g-clip" hidden><span class="g-clipIc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></svg></span><div class="g-clipT"><b>Review from clipboard</b><small id="clipN"></small></div><span class="g-clipGo">›</span><button id="clipX" aria-label="Dismiss">✕</button></div><div id="toast" hidden></div></body></html>`
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><div id="checkWrap" class="g-scrim" hidden><div class="g-sheet checkSheet"><b>Check your setup</b><div class="checkScroll"><div class="g-note">Found in your Money Manager backup. Nothing left your phone.</div><div id="checkDiff"></div><div id="checkBody"></div></div><button class="g-btn wide fill" id="looksRight">Looks right</button></div></div><section id="settings" class="g" hidden><div class="g-wrap"><h1 class="g-title">Pocket Log</h1><div id="setupBox"></div><div class="g-card homeHero" id="homeHero"><div class="g-cardHead"><span class="g-ic big coral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg></span><div class="g-txt"><b>“Hey Siri, Pocket Log”</b><small>Speak, scan the screen, take a photo or pick a bank statement.</small></div></div><button class="g-btn fill g-main wide" id="runShortcut"></button><button class="g-link" id="openAbout">Guide ›</button></div><div id="draftsBox"></div></div></section><section id="prefs" class="g" hidden><div class="g-wrap"><h1 class="g-title">Settings</h1><div class="g-list g-first"><div class="g-row"><span class="g-ic coral"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span><div class="g-txt">Money Manager Settings<small id="lastUpdated"></small></div><button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button><button class="g-icon-btn" id="edit" aria-label="Edit manually"></button></div><button class="g-row" id="openLearned"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></svg></span><div class="g-txt">What I've learned<small id="learnSummary"></small></div><span class="g-chev"></span></button><button class="g-row" id="openStats"><span class="g-ic amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><div class="g-txt">Stats<small id="statsSummary"></small></div><span class="g-chev"></span></button><div class="g-row"><span class="g-ic grey"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></svg></span><div class="g-txt"><span id="version"></span><small id="updateNote">Checking for updates…</small></div><button class="g-btn small" id="installUpdate" hidden>Update</button></div><button class="g-row" id="resetAll"><span class="g-ic red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg></span><div class="g-txt danger">Reset Pocket Log<small>Deletes this app's settings, rules and waiting reviews</small></div></button></div></div></section><section id="stats" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Settings</button><h1>Stats</h1><span></span></header><div class="g-wrap" id="statsBody"></div></section><section id="draftsPage" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>Reviews</h1><span></span></header><div class="g-wrap"><div class="g-seg" id="seeSeg" role="tablist"><button data-tab="wait" class="on" role="tab">Waiting</button><button data-tab="shared" role="tab">Shared</button></div><div id="seeWait"><div class="g-label" id="draftsTitle"></div><div class="g-list" id="draftsList"></div><p class="g-hint quiet" style="margin:12px 16px 24px">Reviews to finish or share. Tap one to carry on.</p></div><div id="seeShared" hidden><div class="g-label" id="sharedTitle"></div><div class="g-list" id="sharedList"></div><p class="g-hint quiet" style="margin:12px 16px 24px"><span id="sharedEmpty">Reviews you share to Money Manager move here. </span>They're locked; open one to share it again or make an editable copy.</p></div></div></section><section id="learned" class="g" hidden><header class="g-bar"><button class="g-back" data-back >‹ Home</button><h1>What I've learned</h1><span></span></header><div class="g-wrap"><p class="g-hint" style="margin:0 6px 12px">Hints for your AI, worked out by Pocket Log from your corrections (simple counting, not AI). What you say always wins.</p><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Note style</div><span class="g-count" id="styleCount"></span><span class="g-chev"></span></summary><div class="g-pad"><p class="g-hint quiet" style="margin:0 0 8px">Examples of how you write notes, one per line.</p><div class="exWrap" id="exWrap"><textarea id="examples" placeholder="Coffee @ Pret&#10;Groceries @ Tesco&#10;Uber to work"></textarea></div><button class="g-btn wide fill" id="saveStyle" style="margin-top:10px">Save note style</button></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Working rules</div><span class="g-count" id="ruleCount"></span><span class="g-chev"></span></summary><div class="g-searchrow"><label class="g-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="g-search" id="ruleSearch" type="search" placeholder="Search places or categories" autocomplete="off"></label></div><div id="rules" class="g-box"></div></details><details class="g-list g-fold"><summary class="g-row"><div class="g-txt">Watching</div><span class="g-count" id="watchCount"></span><span class="g-chev"></span></summary><div id="watching" class="g-box"></div></details><button class="g-btn wide danger" id="resetLearning">Reset everything learned</button></div></section><section id="curPage" hidden><header><button class="back" id="curBack">‹ Back</button><h1>Currency Setting</h1><span></span></header><div id="curBody"></div></section><section id="editor" hidden><header><button class="back" data-back>‹ Home</button><h1>Edit</h1><span></span></header><div class="warn">⚠️ Names must match Money Manager exactly. A typo, or a category that doesn't exist in Money Manager, will make the import fail. Refreshing from a backup is safer.</div><div class="gap"></div><button class="item" id="baseBtn" style="width:100%;text-align:left"><div>Base currency</div><span class="right" id="baseInput"></span></button><button class="item chev" data-kind="accounts"><div>Accounts</div><span class="val" id="countAccounts"></span></button><button class="item chev" data-kind="Expense"><div>Expense categories</div><span class="val" id="countExpense"></span></button><button class="item chev" data-kind="Income"><div>Income categories</div><span class="val" id="countIncome"></span></button><p class="hint">Changes save straight away. Anything marked “added by you” isn't in your Money Manager backup yet.</p></section><section id="list" hidden><header><button class="back" id="listBack">‹ Edit</button><h1 id="listTitle"></h1><span class="hbtns"><button class="plus" id="listAdd" aria-label="Add">＋</button></span></header><div class="gap"></div><div id="listBody"></div></section><section id="renPage" hidden><header><button class="back" id="renBack">‹</button><h1 id="renTitle">Edit</h1><span class="hbtns"><button class="hpencil" id="renDel" aria-label="Delete"></button></span></header><div class="renForm"><div class="renRow" id="renParentRow"><span class="renLab" id="renParentLab">Category</span><span class="renVal" id="renParent"></span></div><label class="renRow" id="renGroupRow"><span class="renLab">Group</span><span class="renSel"><select id="renGroup"></select></span></label><label class="renRow"><span class="renLab" id="renLabel">Name</span><input id="renInput" autocomplete="off" autocapitalize="words"></label></div><button class="renSave" id="renSave">Save</button></section><section id="item" hidden><header><button class="back" id="itemBack">‹ Exp.</button><h1 id="itemTitle"></h1><span class="hbtns"><button class="hpencil" id="itemRename" aria-label="Rename category"></button><button class="plus" id="itemAdd" aria-label="Add subcategory">＋</button></span></header><div class="gap"></div><div id="subBody"></div></section><div id="sheetWrap" class="g-scrim" hidden><div class="g-sheet"><div class="g-sheethead"><b id="sheetTitle"></b><small id="sheetMsg"></small></div><button class="g-btn wide danger" id="sheetYes"></button><button class="g-btn wide" id="sheetNo">Cancel</button></div></div><div id="updWrap" class="g-scrim" hidden><div class="g-sheet upd"><div class="updHead"><span class="updBadge">NEW</span><b id="updTitle"></b><small>Pocket Log</small></div><ul id="updList"></ul><p class="updKeep">Your settings, rules and drafts are kept.</p><button class="g-btn wide fill" id="updYes">Update now</button><button class="g-btn wide" id="updNo">Not now</button></div></div><nav id="tabbar" hidden><button data-tab="settings" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button><button data-tab="prefs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button></nav><div id="pickWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg></span><b>Choose your Money Manager backup</b><div class="ex" data-ex="1"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span></span><b>Settings</b><span class="exG">2.16</span></div><div class="exStrip">Settings</div><div class="exRow hl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Backup<small>Export, Import, A complete reset</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><div>Passcode <em>OFF</em></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /> <circle cx="12" cy="12" r="2" /> <path d="M6 12h.01M18 12h.01" /></svg><div>Main Currency Setting<small>GBP (£)</small></div></div><div class="exRow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></svg><div>Style</div></div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">More → Settings → <b>Backup</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Backup/restore on device</div><div class="exRow hl">Export backup files to e-mail</div><div class="exRow">Export data to Excel</div><div class="exStrip">Other</div><div class="exRow">A complete reset</div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Export backup files to e-mail</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></span><span class="exCirc hl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></svg></span></div><div class="exH1">MoneyManager Backup</div><div class="exField">To: <b class="exMe">me@example.com</b></div><div class="exField">Subject: <span class="exInk">MoneyManager Backup</span></div><div class="exAtt"><span class="exDoc"><i></i></span><span>backfile.mmbak</span><small>1.3 MB</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Send it to <b>your own email</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="exPill"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></span></div><div class="exH2">MoneyManager Backup <em>Inbox</em></div><div class="exMail"><div class="exFrom"><i>M</i><div><b>me</b> <small>9:04 PM</small><small>to me</small></div></div><p>Sent from my iPhone</p><div class="exChip hl"><b>backfile.mmbak</b><small><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg> mmbak</small></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Open the email, tap <b>backfile.mmbak</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>backfile</b><small>MM2 BackupFile · 1.3 MB</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span><span><i class="ap drv"></i>Drive</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span class="hl"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Tap share ↑, then <b>Save to Files</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">On My iPhone</b><span class="exSave hl">Save</span></div><div class="exSearch"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>Search</div><div class="exGrid"><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span><span><i></i><b></b><small></small></span></div><div class="exSaveAs"><span class="exDoc"><i></i></span><div><small>Save as</small><b>backfile</b></div></div></div></div><figcaption><span class="exN">6</span><span class="exC">Tap <b>Save</b>. Then come back here</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="pickBtns"><button class="g-btn freshManual" id="freshManual" hidden>Set Up Later</button><button class="g-btn fill" id="pickGo">Choose backup</button></div><button class="g-btn wide" id="pickNo">Cancel</button></div></div><div id="apWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg></span><b>Apple Pay logging</b><div class="g-list apToggle"><div class="g-row"><div class="g-txt">Log Apple Pay taps<small id="apSummary"></small></div><label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label></div></div><div class="apMore" id="apMore"><div><div class="ex" data-ex="ap"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh apPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><span class="apSel">Select</span></div><b class="apBig">All Shortcuts</b><div class="apTiles"><span class="apTile" style="background:linear-gradient(160deg,#f3a07c,#ee8565)"><i>▶</i><b>Morning</b></span><span class="apTile hl" style="background:linear-gradient(160deg,#f07c86,#e65d69)"><i>▶</i><b>Pocket Log</b></span><span class="apTile" style="background:linear-gradient(160deg,#7fb6f0,#5a9be6)"><i>▶</i><b>Timer</b></span></div></div></div><figcaption><span class="exN">1</span><span class="exC">Open the <b>Shortcuts</b> app and tap <b>Pocket Log</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Pocket Log</b><span class="apSel hl">Edit</span></div><div class="apSum"><i>▶</i><p>When you tap a Wallet card or pass:</p><ul><li>Send payment details to Pocket Core</li><li>Ask ChatGPT to process the response</li><li>Send the result to Pocket Core</li></ul></div></div></div><figcaption><span class="exN">2</span><span class="exC">Tap <b>Edit</b> at the top right</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Pocket Log</b><span class="exCirc"></span></div><div class="apBlk"><b>Receive</b> <i>Apps and 18 more</i></div><div class="apTrig hl"><span class="apOff">Automation is turned off</span><div><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg><b>When</b> <i>Any Card</i> <b>is tapped</b></div></div><div class="apBlk"><b>Format</b> <i>Current Date</i></div><div class="apBlk"><b>Text</b><small>APPLEPAY · Amount · Merchant</small></div></div></div><figcaption><span class="exN">3</span><span class="exC">Tap <b>When Any Card is tapped</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh apPh grey"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exTop"><span class="exCirc"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span><b class="exLoc">Pocket Log</b><span class="exCirc"></span></div><div class="apBlk apOpen"><div class="apHead"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></svg><b>When</b> <i>Any Card</i> <b>is tapped</b></div><div class="apOpt"><span>Categories</span><i>Any Category</i></div><div class="apOpt"><span>Merchants</span><i>Any Merchant</i></div><div class="apOpt hl"><span>Automation</span><em class="apTog on"></em></div><div class="apOpt"><span>Notify</span><em class="apTog"></em></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">Turn on <b>Automation</b>. Leave Notify off</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="g-btn wide fill" id="apGo">Open Shortcuts</button></div></div></div></div><div id="aiWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></span><b>Use another AI</b><p class="pickHow">ChatGPT, Claude, Gemini, Muse or any AI chat.</p><ol class="aiSteps"><li class="btnStep"><span class="g-num">1</span><div><button class="g-btn wide" id="copyPrompt"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg> Copy instructions</button></div></li><li class="btnStep"><span class="g-num">2</span><div><b>Paste them into your AI chat</b></div></li><li class="btnStep"><span class="g-num">3</span><div><button class="g-btn wide fill" id="pasteBatch"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></svg> Paste reply here</button></div></li></ol></div></div><div id="guideWrap" class="g-scrim" hidden><div class="g-sheet pick"><b>Log your first entry</b><div class="ex" data-ex="fe"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO on" data-k="0" data-tap=""><div class="exGlow"></div><div class="exSiriB"><span>Hey Siri, Pocket Log</span><i class="exOrb"></i></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Say <b>“Hey Siri, Pocket Log”</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO on" data-k="1" data-tap=".hl"><div class="exMenu"><b>Pocket Log</b><span class="hl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></svg>Speak</span><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /> <path d="M7 8h8" /> <path d="M7 12h10" /> <path d="M7 16h6" /></svg>Scan screen</span><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg>Take photo</span><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg>Choose photos</span><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg>Bank statement</span></div></div></div></div><figcaption><span class="exN">2</span><span class="exC">Pick how: <b>Speak</b>, scan, photo or statement</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO on" data-k="2" data-tap=".exStop"><div class="exPanel"><span class="exWords">£12 at Tesco on Amex</span><div class="exStop"><i></i></div></div></div></div></div><figcaption><span class="exN">3</span><span class="exC">Say what you spent, then tap <b>stop</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exDark gHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exWall"></div><div class="hGrid"><span class="hA"><i style="background:linear-gradient(#4a90e2,#2563c9)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="M20 12h2" /> <path d="m19.07 4.93-1.41 1.41" /> <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" /> <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></i><b>Weather</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5533d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></svg></i><b>Calendar</b></span><span class="hA"><i style="background:linear-gradient(#ffb347,#ff7a59)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg></i><b>Photos</b></span><span class="hA"><i style="background:linear-gradient(#8e8e93,#5a5a5e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></i><b>Camera</b></span><span class="hA"><i style="background:linear-gradient(#4fb3ff,#1f7ae0)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /></svg></i><b>Mail</b></span><span class="hA"><i style="background:linear-gradient(#ffe27a,#f5c33b)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i><b>Notes</b></span><span class="hA"><i style="background:linear-gradient(#5fd38d,#2fa865)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></i><b>Maps</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#111)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg></i><b>Clock</b></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i><b>Music</b></span><span class="hA"><i style="background:linear-gradient(#a1a1a6,#6d6d72)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg></i><b>Settings</b></span><span class="hA"><i style="background:linear-gradient(#2c2c2e,#000)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></i><b>Wallet</b></span><span class="hA"><i style="background:linear-gradient(#ffffff,#f2f2f2)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></i><b>Health</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></svg></i><b>Calculator</b></span><span class="hA"><i style="background:linear-gradient(#ff9f43,#f57c00)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></i><b>Books</b></span><span class="hA"><i style="background:linear-gradient(#4fa3ff,#1a73e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></svg></i><b>Store</b></span><span class="hA"><i style="background:linear-gradient(#3a3a3c,#1c1c1e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i><b>Compass</b></span></div><div class="hDock"><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5ab0ff,#1f78e8)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#5fe07a,#2fbf4f)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></svg></i></span><span class="hA"><i style="background:linear-gradient(#ff6b81,#e8344e)"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></i></span></div><div class="gO on" data-k="3" data-tap=".hl"><div class="exAlert stack"><b>Allow “Pocket Log” to share 2 text items with ChatGPT?</b><div class="exItems"><span>£12 at Tesco on Amex</span><span>Extract all money transactions…</span></div><div class="exPills"><span class="g">Don’t Allow</span><span class="bl">Allow Once</span><span class="bl hl">Always Allow</span></div></div></div></div></div><figcaption><span class="exN">4</span><span class="exC">First time only: <b>Always Allow</b> on each pop-up</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exDH">Pocket Log</div><div class="exDS">SENT TO CHATGPT</div><div class="exDG"><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></i><span>What you said</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></i><span>Account names</span></div><div class="exDr"><i class="o"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></i><span>Matching rules</span></div></div><div class="gFlow"><span class="gLane dn"><i></i><i></i><i></i></span><span class="gAi"><svg width="22" height="22" viewBox="-16 -16 32 32"><path fill="#fff" d="M0 -15 C1.4 -6 6 -1.4 15 0 C6 1.4 1.4 6 0 15 C-1.4 6 -6 1.4 -15 0 C-6 -1.4 -1.4 -6 0 -15 Z"/></svg><b>ChatGPT</b><small>via Apple</small></span><span class="gLane up"><i></i><i></i><i></i></span></div><div class="exDS gap">STAYS ON THIS IPHONE</div><div class="exDG"><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></i><span>Your backup</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div class="exDr"><i class="s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></i><span>Past spending</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></div></div></div><figcaption><span class="exN">5</span><span class="exC">Only these <b>three things</b> go to ChatGPT, and your entries come back</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exRvBar"><span>‹ Home</span><b>Transactions</b><span></span></div><div class="lTot"><span>Income<b class="i">£0.00</b></span><span>Exp.<b class="e">£15.40</b></span><span>Total<b>-£15.40</b></span></div><div class="lDay"><b>21</b><i>Mon</i><span>Dec 2026</span><em>£15.40</em></div><div class="lRow"><div class="lC">Groceries<small></small></div><div class="lT"><b>Groceries @ Tesco</b><small>Amex</small></div><em>£12.00</em></div><div class="lRow"><div class="lC">Food<small>Coffee</small></div><div class="lT"><b>Coffee @ Pret</b><small>Amex</small></div><em>£3.40</em></div><div class="lAct"><span class="hl">Approve all pending</span></div><div class="lShare">Share to Money Manager</div></div></div><figcaption><span class="exN">6</span><span class="exC"><b>Approve</b> your transactions and follow the on-screen guide</span></figcaption></figure></div><div class="exDots"><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="exCap"></p></div></div></div><div id="setupWrap" class="g-scrim" hidden><div class="g-sheet pick"><b>Setup &amp; extras</b><div class="setupCard inSheet" id="setupList"></div></div></div><div id="limWrap" class="g-scrim" hidden><div class="g-sheet pick"><b>Your ChatGPT limits</b><p class="pickHow">Pocket Log uses ChatGPT through Apple.</p><div class="opts"><div class="opt"><div class="optH"><span class="optTag">Default</span><div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Free, with Apple's basic daily limit</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Not kept by OpenAI</span></li></ul></div><div class="opt"><div class="optH"><div><b>With your ChatGPT account</b><small>If you already use ChatGPT, you can sign in.</small></div></div><ul><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Uses your ChatGPT plan's allowance</span></li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Saved in your ChatGPT history</span></li></ul></div></div><p class="limSign">To sign in: <button class="optLink" id="openIosSettings">Settings</button> → Siri → ChatGPT</p></div></div><div id="wgWrap" class="g-scrim" hidden><div class="g-sheet pick"><span class="pickIc"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></svg></span><b>Add the Pocket Log widget</b><div class="ex" data-ex="wg"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgGrid dim"><i style="background:#5ac8fa"></i><i style="background:#ff9500"></i><i style="background:#34c759"></i><i style="background:#af52de"></i><i style="background:#ff3b30"></i><i style="background:#007aff"></i><i style="background:#ffcc00"></i><i style="background:#5856d6"></i></div><div class="wgIconRow"><span class="wgSc big">{ }</span><small>Scriptable</small></div><div class="wgMenu"><div class="wgSizesRow"><span class="sq4"><i></i><i></i><i></i><i></i></span><span class="sz s hl"></span><span class="sz w"></span><span class="sz l"></span></div><span>Edit Home Screen</span><span>Share App</span><span class="red">Remove App</span></div></div></div><figcaption><span class="exN">1</span><span class="exC">Touch and hold the <b>Scriptable</b> app, tap the <b>small widget</b> size</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgGrid dim short"><i style="background:#5ac8fa"></i><i style="background:#ff9500"></i><i style="background:#34c759"></i><i style="background:#af52de"></i></div><div class="wgChoose"><span class="wgBraces">{ }</span><b>Choose a script</b><small>Touch and hold, then Edit Widget.</small></div><div class="wgMenu"><span class="hl">Edit Widget</span><span>Edit Home Screen</span><span class="red">Remove Widget</span></div></div></div><figcaption><span class="exN">2</span><span class="exC">Touch and hold the new widget, tap <b>Edit Widget</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh wgHome"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="wgCard"><div class="wgHead"><i class="wgSc">{ }</i><div><b>Run Script</b><small>Scriptable</small></div></div><div class="wgOpts"><div class="hl"><span>Script</span><i>Pocket Core</i></div><div><span>When Interacting</span><i>Open App</i></div><div><span>Parameter</span><em>Parameter</em></div></div></div></div></div><figcaption><span class="exN">3</span><span class="exC">Tap <b>Script</b> and choose <b>Pocket Core</b></span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i></div></div></div></div><div id="clipBar" class="g-clip" hidden><span class="g-clipIc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></svg></span><div class="g-clipT"><b>Review from clipboard</b><small id="clipN"></small></div><span class="g-clipGo">›</span><button id="clipX" aria-label="Dismiss">✕</button></div><div id="toast" hidden></div></body></html>`
 
 // Everything Pocket Core keeps on the phone: settings, learned rules, drafts and
 // usage counts, as JSON files in Scriptable's "Pocket Core" folder. Also the two
@@ -9349,10 +11232,16 @@ async function tell(title, msg) {
 // In-app updates: compare with docs/version.json on GitHub Pages and, when asked,
 // replace this script with the newer one. The old copy is kept as previous-version.js.
 let LATEST = null
+// On the beta channel (beta.txt in the Pocket Core folder), test builds come from /beta/.
+const onBeta = () => fm.fileExists(P("beta.txt"))
+function setBeta(on) {
+  if (on) fm.writeString(P("beta.txt"), "Pocket Core updates from the beta channel.\n")
+  else if (onBeta()) fm.remove(P("beta.txt"))
+}
 // Newest published version, or null when up to date / offline.
 async function latestUpdate() {
   try {
-    const r = new Request(UPDATE_URL + "?t=" + Date.now())
+    const r = new Request((onBeta() ? BETA_URL : UPDATE_URL) + "?t=" + Date.now())
     r.timeoutInterval = 10
     const v = await r.loadJSON()
     LATEST = v
@@ -9450,10 +11339,11 @@ async function openSettings(pending) {
   const state = {
     stats: loadStats(),
     drafts: pending ? [] : listDrafts(),
+    shared: pending ? [] : listShared(),
     settings: S,
     rules: lists.rules,
     watching: lists.watching,
-    info: Object.assign({ version: VERSION }, pending ? pending.info : {}),
+    info: Object.assign({ version: VERSION, beta: onBeta() }, pending ? pending.info : {}),
     check: pending ? S : null,
     diff: pending && previous ? diffSettings(previous, S) : null
   }
@@ -9501,13 +11391,15 @@ async function openSettings(pending) {
         settings: S,
         rules: ls.rules,
         watching: ls.watching,
-        info: { version: VERSION },
+        info: { version: VERSION, beta: onBeta() },
         check: null,
         diff: null,
         tab: "settings",
         fromSheet: true,
         reopen: reopen || "",
-        toast: savedDraft(t0) ? "Draft saved" : "",
+        shared: listShared(),
+        gone: (r && r.shared) || null,
+        toast: savedDraft(t0) ? "Saved for later" : "",
         saved: savedDraft(t0)
       },
       true
@@ -9546,7 +11438,7 @@ async function openSettings(pending) {
             : "offline"
       })
     }
-    const raw = await web.evaluateJavaScript("window.req||''")
+    const raw = await web.evaluateJavaScript("(window.reqQ && window.reqQ.shift()) || ''")
     if (!raw || raw === lastReq) continue
     lastReq = raw
     const { action, data } = JSON.parse(raw)
@@ -9562,7 +11454,7 @@ async function openSettings(pending) {
           settings: S,
           rules: l.rules,
           watching: l.watching,
-          toast: { title: "Settings saved", sub: "Next: tap Get shortcut to add Pocket Log to Siri." }
+          toast: { title: "Settings imported", sub: "Next: get the Pocket Log shortcut." }
         })
       } else if (action === "refresh") {
         let x
@@ -9578,6 +11470,17 @@ async function openSettings(pending) {
         }
         waiting = buildFromBackup(x, S)
         await reply({ check: waiting.settings, diff: S ? diffSettings(S, waiting.settings) : null, info: waiting.info })
+      } else if (action === "manualSetup") {
+        S = manualSettings()
+        L = emptyLearning()
+        writeJSON("settings.json", S)
+        writeJSON("learning.json", L)
+        await reply({
+          settings: S,
+          rules: [],
+          watching: [],
+          toast: { title: "Set up later", sub: "Add accounts in Settings → Edit." }
+        })
       } else if (action === "saveSettings") {
         S = data
         S.updated = S.updated || new Date().toISOString()
@@ -9619,18 +11522,16 @@ async function openSettings(pending) {
         }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
-      } else if (action === "getApplePayShortcut") {
-        const url = (LATEST && LATEST.applepay) || APPLEPAY_URL
-        if (url) Safari.open(url)
-        else await reply({ toast: { title: "Coming soon", sub: "The Apple Pay shortcut isn't published yet." } })
-      } else if (action === "getPhotoShortcut") {
-        Safari.open((LATEST && LATEST.photo) || PHOTO_URL)
+      } else if (action === "openShortcuts") {
+        Safari.open("shortcuts://")
+      } else if (action === "runShortcut") {
+        Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent("Pocket Log"))
       } else if (action === "openIosSettings") {
         Safari.open("App-prefs:")
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)
-        await reply({ drafts: listDrafts(), toast: "Draft deleted" })
+        await reply({ drafts: listDrafts(), shared: listShared(), toast: "Review deleted" })
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
@@ -9641,6 +11542,18 @@ async function openSettings(pending) {
         update = await latestUpdate()
         updateSent = true
         await reply({
+          update: update
+            ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+            : update === null
+              ? "none"
+              : "offline"
+        })
+      } else if (action === "toggleBeta") {
+        setBeta(!onBeta())
+        update = await latestUpdate()
+        await reply({
+          beta: onBeta(),
+          toast: onBeta() ? "Beta updates on" : "Beta updates off",
           update: update
             ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
             : update === null
@@ -9658,49 +11571,21 @@ async function openSettings(pending) {
 }
 
 // ---- First run ----
-async function setup() {
-  const a = new Alert()
-  a.title = "Import your Money Manager settings"
-  a.message =
-    "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
-  a.addAction("Choose backup file (.mmbak)")
-  a.addAction("Set up manually")
-  a.addCancelAction("Cancel")
-  const c = await a.presentAlert()
-  if (c === 0) {
-    let x
-    try {
-      x = await readBackupFile()
-    } catch (e) {
-      await tell("Couldn't read the backup", String(e.message || e))
-      return null
-    }
-    if (!x) return null
-    return await openSettings(buildFromBackup(x, null))
+// No backup: a bare start the user fills in under Settings → Edit.
+function manualSettings() {
+  return {
+    schema: SCHEMA,
+    source: "manual",
+    updated: new Date().toISOString(),
+    base: "GBP",
+    currencies: ["GBP"],
+    accounts: [{ name: "Cash", group: "", verified: false }],
+    cats: {
+      Expense: [{ name: "Other", verified: false, subs: [] }],
+      Income: [{ name: "Other", verified: false, subs: [] }]
+    },
+    ai: { noteExamples: [] }
   }
-  if (c === 1) {
-    const s = {
-      schema: SCHEMA,
-      source: "manual",
-      updated: new Date().toISOString(),
-      base: "GBP",
-      currencies: ["GBP"],
-      accounts: [{ name: "Cash", group: "", verified: false }],
-      cats: {
-        Expense: [{ name: "Other", verified: false, subs: [] }],
-        Income: [{ name: "Other", verified: false, subs: [] }]
-      },
-      ai: { noteExamples: [] }
-    }
-    writeJSON("settings.json", s)
-    writeJSON("learning.json", emptyLearning())
-    await tell(
-      "Set up manually",
-      "Next: Settings → ✎ Edit to add your accounts and categories exactly as they're named in Money Manager."
-    )
-    return await openSettings()
-  }
-  return null
 }
 
 // ---- Review ----
@@ -9860,7 +11745,8 @@ async function review(s, file, S, host) {
   let done = false,
     home = false,
     afterClose = "",
-    handling = false
+    handling = false,
+    sharedNow = null
   const view = (host ? host.view : web.present(false)).then(() => {
     done = true
   })
@@ -9868,13 +11754,31 @@ async function review(s, file, S, host) {
   async function release(msg) {
     if (!done) await call("window.finishSharing(" + JSON.stringify(msg) + ")")
   }
+  // A finished share locks the review: it moves from Waiting to Shared.
+  async function markShared() {
+    const b = JSON.parse(last)
+    b.shared = Date.now()
+    last = JSON.stringify(b)
+    fm.writeString(fm.joinPath(draftsDir, file), last)
+    sharedNow = draftInfo(file, b)
+    // Shared: the review closes by itself and Home shows it folding away.
+    if (!done) await call("window.markShared(" + b.shared + ");window.pcClose&&setTimeout(window.pcClose,350)")
+  }
   async function sync() {
-    const [snapshot, request, filename, hideTip, goHome] = JSON.parse(
+    const [snapshot, request, filename, hideTip, goHome, dup] = JSON.parse(
       await web.evaluateJavaScript(
-        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":""])'
+        'JSON.stringify([window.snapshot,window.requestExport||"",window.exportName,window.hideShareTip||"",window.pcHome==="1"?"1":"",window.pcDup||""])'
       )
     )
     if (goHome) home = true
+    // Duplicate to edit: the copy is saved as a new review; the shared one stays as it was.
+    if (dup) {
+      let name = stamp() + ".json"
+      while (fm.fileExists(fm.joinPath(draftsDir, name))) name = stamp() + "1.json"
+      file = name
+      sharedNow = null
+      await call('window.pcDup=""')
+    }
     if (hideTip && !(S.ui && S.ui.hideShareTip)) {
       S.ui = Object.assign({}, S.ui, { hideShareTip: true })
       writeJSON("settings.json", S)
@@ -9918,6 +11822,7 @@ async function review(s, file, S, host) {
         })
       })
     if (request === "archive") {
+      await markShared()
       await release("")
       handling = false
       return
@@ -9927,7 +11832,13 @@ async function review(s, file, S, host) {
       return
     }
     try {
-      await ShareSheet.present([dest])
+      const res = await ShareSheet.present([dest])
+      if (res && res.completed === false) {
+        await release("")
+        handling = false
+        return
+      }
+      await markShared()
     } catch (error) {
       if (/cancel|abort/i.test(String(error))) {
         await release("")
@@ -9961,11 +11872,14 @@ async function review(s, file, S, host) {
       console.log(String(e))
     }
   }
-  if (afterClose) await ShareSheet.present([afterClose])
+  if (afterClose) {
+    const res = await ShareSheet.present([afterClose])
+    if (!res || res.completed !== false) await markShared()
+  }
   // Learn from what you approved (your corrections included).
   const L = loadLearning()
   if (learnApproved(L, file, JSON.parse(last).rows)) writeJSON("learning.json", L)
-  return { closed: done }
+  return { closed: done, shared: sharedNow }
 }
 
 // Reviews with entries still waiting, newest first.
@@ -9980,26 +11894,75 @@ function listDrafts() {
       const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))),
         rows = d.rows || [],
         ap = !!d.applePay
-      const left = rows.filter(r => r.status === "Pending").length
-      const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
-      if (left)
-        out.push({
-          file: f,
-          auto: ap,
-          fresh: (ap && d.fresh) || 0,
-          label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
-          detail: rows.length + unit + " · " + left + " to review"
-        })
+      const info = draftInfo(f, d)
+      // Waiting until it's shared: still to review, or approved and ready to share.
+      if (!d.shared && (info.left || rows.some(r => r.status === "Approved"))) out.push(info)
     } catch (e) {}
-    if (out.length >= 8) break
+    if (out.length >= 60) break
   }
   return out
 }
-function draftLabel(f) {
+// One review's row on Home and in See all.
+function draftInfo(f, d) {
+  const rows = d.rows || [],
+    ap = !!d.applePay,
+    left = rows.filter(r => r.status === "Pending").length
+  const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
+  return {
+    file: f,
+    auto: ap,
+    left,
+    ready: !left,
+    fresh: (ap && d.fresh) || 0,
+    label: ap ? "Apple Pay · " + draftLabel(f, true) : draftLabel(f),
+    detail: d.shared
+      ? rows.filter(r => r.status === "Approved").length + unit + " · shared " + sharedLabel(d.shared)
+      : rows.length + unit + " · " + (left ? left + " to review" : "ready to share")
+  }
+}
+// Reviews already shared to Money Manager, newest share first. They open locked.
+function listShared() {
+  const out = []
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json"))) {
+    try {
+      const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f)))
+      if (d.shared) out.push(Object.assign(draftInfo(f, d), { shared: d.shared }))
+    } catch (e) {}
+  }
+  return out.sort((a, b) => b.shared - a.shared).slice(0, 60)
+}
+// "21 Dec, 19:47"
+function sharedLabel(t) {
+  const d = new Date(t)
+  return (
+    d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+    ", " +
+    String(d.getHours()).padStart(2, "0") +
+    ":" +
+    String(d.getMinutes()).padStart(2, "0")
+  )
+}
+// "Today, 09:52", "Yesterday, 18:10" or "Sat 20 Dec, 09:52" (day only for Apple Pay).
+function draftLabel(f, dayOnly) {
   const n = f.split(".")[0]
-  return n.length === 17
-    ? n.slice(0, 4) + "-" + n.slice(4, 6) + "-" + n.slice(6, 8) + " " + n.slice(8, 10) + ":" + n.slice(10, 12)
-    : new Date(Number(n)).toLocaleString()
+  const d =
+    n.length === 17
+      ? new Date(+n.slice(0, 4), +n.slice(4, 6) - 1, +n.slice(6, 8), +n.slice(8, 10), +n.slice(10, 12))
+      : new Date(Number(n))
+  if (isNaN(d)) return n
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()),
+    now = new Date(),
+    today = new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    diff = Math.round((today - day) / 864e5)
+  const name =
+    diff === 0
+      ? "Today"
+      : diff === 1
+        ? "Yesterday"
+        : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+  return dayOnly
+    ? name
+    : name + ", " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
 }
 function stamp() {
   const d = new Date(),
@@ -10019,6 +11982,11 @@ function stamp() {
 // logged left out. Throws when the reply has no transactions.
 function newDraft(packet, file, S, host) {
   const rows = freshRows(applyRules(loadLearning(), parsePacket(packet, S.base)), S.base)
+  // Ticks "Log your first entry" on Home's setup checklist.
+  if (!(S.setup || {}).tried) {
+    S.setup = Object.assign(S.setup || {}, { tried: true })
+    writeJSON("settings.json", S)
+  }
   bumpStats(st => {
     st[host ? "ai" : "siri"]++
     st.received += rows.length
@@ -10357,12 +12325,11 @@ async function main() {
 
   let S = loadSettings()
   if (!S) {
-    if (config.runsInApp) S = await setup()
-    else {
-      Script.setShortcutOutput("SETUP")
-      Script.complete()
-    }
-    if (!S) return
+    // Not set up yet: Home's checklist starts with importing the backup.
+    if (config.runsInApp) return await openSettings()
+    Script.setShortcutOutput("SETUP")
+    Script.complete()
+    return
   }
 
   // 2. The AI's batch, opened from a shortcut: PL1|<17-digit id>|<batch>  (LV6 also accepted)

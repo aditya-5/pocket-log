@@ -27,11 +27,13 @@ Pocket Log is meant for logging *as you go*: one sentence to Siri right after yo
 - **Uses your real setup.** Accounts, categories and subcategories (unused ones included) come from your own Money Manager backup, read on your phone.
 - **Learns from your corrections.** Approve "Pret → Food / Coffee" a couple of times and it becomes a rule. You can see and delete every rule.
 - **Writes notes your way.** Give it a few example notes and it copies your style.
-- **Three ways in:** Siri (hands-free), the photo shortcut (receipts and bank screenshots, several at once), or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
-- **Catch up from a bank statement.** In the photo shortcut, choose **Bank statement** and pick a PDF or CSV from your bank. Everything you've already logged arrives excluded, so you only approve what you missed.
+- **One shortcut for everything.** Say *"Hey Siri, Pocket Log"* and choose **Speak**, **Scan screen**, **Take photo**, **Choose photos** (several receipts or bank screenshots) or **Bank statement**. Or copy the instructions into any AI chat (ChatGPT, Claude, Gemini…) and paste the reply back.
+- **Catch up from a bank statement.** Choose **Bank statement** and pick a PDF or CSV from your bank. Anything already imported arrives excluded, so you only approve what you missed.
 - **Home screen widget.** Shows how many entries are waiting for review (and how many came from Apple Pay) and what you've logged for today. Tap it to open Pocket Core. Add it: touch and hold the Scriptable app, pick the small widget, then touch and hold the widget → **Edit Widget** → Script: **Pocket Core**.
-- **Apple Pay, hands-free (optional).** A shortcut runs on each Apple Pay tap and adds the payment to a draft in the background, so at the end of the day it's all waiting for one review.
-- **Drafts, stats and updates.** Unfinished reviews are kept as drafts, Stats shows what you've logged, and updates install from inside the app without touching your data.
+- **Apple Pay, hands-free (optional).** Turn on Automation in the Pocket Log shortcut and each Apple Pay tap is saved in the background, so at the end of the day it's all waiting for one review.
+- **Duplicate guard.** An entry that matches one already imported, or waiting in another review, is flagged before you share it.
+- **Waiting and Shared reviews.** Reviews wait on Home until you share them to Money Manager. Shared ones are kept, locked, in **See all → Shared**, where you can share again or make an editable copy.
+- **Stats and updates.** Stats shows what you've logged, and updates install from inside the app without touching your data.
 
 ## How it works
 
@@ -54,7 +56,7 @@ Pocket Log is meant for logging *as you go*: one sentence to Siri right after yo
  └──────────────────┘                        └──────────────────┘
 ```
 
-1. **The Shortcut** listens to you (or, in the photo shortcut, reads the text off your receipts and screenshots on the phone) and asks Pocket Core for a prompt.
+1. **The Shortcut** listens to you (or reads the text off your receipts, screenshots or bank statement on the phone) and asks Pocket Core for a prompt.
 2. **Pocket Core** (one script in the free Scriptable app) builds that prompt from your Money Manager accounts and categories, your note style, and only the learned rules that match what you said.
 3. **ChatGPT**, through Apple's built-in extension, returns the transactions in a strict one-line-per-entry format.
 4. **Pocket Core** opens the review screen. You fix anything wrong, approve, and share the import file to Money Manager.
@@ -79,7 +81,7 @@ Everything is on the install page: **<https://aditya-5.github.io/pocket-log/>**.
 1. Install **[Scriptable](https://apps.apple.com/app/scriptable/id1405459188)** (free).
 2. Copy the installer from the page, paste it into a new Scriptable script, and tap ▶. It adds **Pocket Core** and opens it.
 3. Export a Money Manager backup and choose it in Pocket Core. Your accounts and categories are read on the phone.
-4. On Home, tap **Voice shortcut** (and **Photo shortcut** for receipts), add it, and say *"Hey Siri, Pocket Log"*. Tap **Always Allow** on the one-off permission prompts.
+4. Follow the checklist on Home: get the **Pocket Log** shortcut and say *"Hey Siri, Pocket Log"*. Tap **Always Allow** on the one-off permission prompts. Apple Pay logging and the widget are optional extras in the same list.
 
 ### Requirements
 
@@ -94,7 +96,7 @@ Without Apple Intelligence you can still use the **Use your own AI** route with 
 - **No server, no analytics, no account.** Pocket Log has nothing to send your data to.
 - **Your backup never leaves the phone.** It's read on the device with [sql.js](https://github.com/sql-js/sql.js) to get account and category names. Past transactions are only *counted* to make rules.
 - **What goes to ChatGPT:** what you said, your account and category names, and the few learned rules that match it. Nothing else.
-- Settings, rules, drafts and stats live in Scriptable's `Pocket Core` folder on your phone.
+- Settings, rules, waiting reviews and stats live in Scriptable's `Pocket Core` folder on your phone.
 
 ## Learning, in one paragraph
 
@@ -102,16 +104,17 @@ At setup, past entries are counted per merchant. A **working rule** needs at lea
 
 ## Updates
 
-Pocket Core checks for a new version when you open Settings and installs it in place. Your settings, rules and drafts are kept, and the previous version is saved as `previous-version.js`.
+Pocket Core checks for a new version when you open Settings and installs it in place. Your settings, rules and waiting reviews are kept, and the previous version is saved as `previous-version.js`.
 
 ## Roadmap
 
 Ideas, roughly in order. Nothing is promised.
 
-- [x] Photo shortcut: scan the screen, take a photo, or pick several pictures (receipts, bank screenshots). Only the text read on the phone goes to ChatGPT
+- [x] Photos: scan the screen, take a photo, or pick several pictures (receipts, bank screenshots). Only the text read on the phone goes to ChatGPT
+- [x] Bank statement catch-up, Apple Pay logging, duplicate guard, home screen widget
+- [x] One shortcut for everything, and a setup checklist (1.0)
+- [ ] Offline fallback with Apple's on-device model when ChatGPT isn't available
 - [ ] Transfers between accounts
-- [ ] Better drafts list
-- [ ] Simpler first-time setup
 - [ ] Other languages and currencies by default
 - [ ] Android, if a similar path exists
 

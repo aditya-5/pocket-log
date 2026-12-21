@@ -1,16 +1,15 @@
 {
-  "version": "0.2.2",
+  "version": "1.0.57",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
-  "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
+  "notes": "Pocket Log 1.0: one shortcut for everything, a setup checklist on Home, and reviews that wait until you share them.",
   "changes": [
-    "Statements only leave out entries already imported; ones waiting in another draft are flagged instead",
-    "Review says when pictures gave fewer entries than pictures sent",
-    "Receipts that only name who was paid no longer get a guessed purpose",
-    "Apple Pay logging with a step-by-step setup guide",
-    "Bank statement catch-up in the photo shortcut",
-    "Duplicate guard on the review screen"
+    "One Pocket Log shortcut: Speak, photos, bank statement and Apple Pay in one menu",
+    "Setup checklist and extras on Home",
+    "Reviews stay until shared; See all has Waiting and Shared tabs",
+    "Shared reviews are locked: share again or duplicate to edit",
+    "Saving indicator, smoother editing and many fixes"
   ],
-  "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075",
-  "photo": "https://www.icloud.com/shortcuts/98cb047a754a44c5af4171f5c3a5624e",
-  "applepay": "https://www.icloud.com/shortcuts/cf042ab54df446fd82748e86ae6afc12"
+  "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "applepay": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
 }
