@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.50"
+const VERSION = "1.0.51"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4620,73 +4620,107 @@ function initEx(root) {
   }
   // The bottom fade shows only while there's more list below.
   const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
-  // Home's waiting list scrolls; pulling up past its end opens See all, with a loader
-  // that fills as you pull (like pull-to-refresh, upside down).
-  function pullToAll(w) {
-    const PULL = 64
-    let ind = $("pullAll")
-    if (!ind) {
-      ind = document.createElement("div")
-      ind.id = "pullAll"
-      ind.innerHTML =
-        '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span></span>'
-      document.body.appendChild(ind)
-    }
+  // Home's pull gestures, anywhere on the page (the list scrolls first when it can):
+  // pull up past the end opens See all; pull down checks for new entries. Each shows a
+  // ring that fills as you pull, like a browser's pull-to-refresh.
+  const PULL = 64
+  function pullPill(id, text) {
+    const el = document.createElement("div")
+    el.id = id
+    el.className = "pullPill"
+    el.innerHTML =
+      '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span>' +
+      text +
+      "</span>"
+    document.body.appendChild(el)
+    return el
+  }
+  const pullUp = pullPill("pullAll", ""),
+    pullDown = pullPill("pullNew", "")
+  function paintPull(el, p, at, txt, ready) {
+    const k = Math.min(p / PULL, 1)
+    el.style.top = at + "px"
+    el.style.opacity = Math.min(p / 20, 1)
+    el.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * (el === pullUp ? 16 : -16) + "px)"
+    el.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
+    el.classList.toggle("ready", k >= 1)
+    el.querySelector("span").textContent = k >= 1 ? ready : txt
+  }
+  ;(() => {
+    const home = $("settings")
     let y0 = 0,
-      atEnd = false,
-      p = 0
-    const end = () => w.scrollTop + w.clientHeight >= w.scrollHeight - 2
+      p = 0,
+      dir = 0,
+      w = null,
+      inList = false
+    const atEnd = () => !w || w.scrollTop + w.clientHeight >= w.scrollHeight - 2
+    const atTop = () => !w || w.scrollTop <= 0
     const paint = () => {
-      const k = Math.min(p / PULL, 1),
-        bar = $("tabbar")
-      ind.style.top = (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - 52 + "px"
-      ind.style.opacity = Math.min(p / 20, 1)
-      ind.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * 16 + "px)"
-      ind.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
-      ind.classList.toggle("ready", k >= 1)
-      ind.querySelector("span").textContent = k >= 1 ? "Release for all reviews" : "Pull up for all reviews"
+      const bar = $("tabbar"),
+        bottom = bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight
+      paintPull(pullUp, dir < 0 ? p : 0, bottom - 52, "Pull up for all reviews", "Release for all reviews")
+      paintPull(pullDown, dir > 0 ? p : 0, 74, "Pull to check for new entries", "Release to check")
+      home.querySelector(".g-wrap").style.transform = dir > 0 && p ? "translateY(" + p * 0.4 + "px)" : ""
     }
-    w.addEventListener("scroll", () => fadeWait(w), { passive: true })
-    w.addEventListener(
+    home.addEventListener(
       "touchstart",
       e => {
+        w = home.querySelector(".homeWait")
+        inList = !!(w && w.contains(e.target))
         y0 = e.touches[0].clientY
-        atEnd = end()
         p = 0
-        w.style.transition = ""
-        ind.style.transition = ""
+        dir = 0
+        ;[pullUp, pullDown, home.querySelector(".g-wrap")].forEach(x => (x.style.transition = ""))
       },
       { passive: true }
     )
-    w.addEventListener(
+    home.addEventListener(
       "touchmove",
       e => {
-        const y = e.touches[0].clientY
-        if (!atEnd) {
-          if (end()) {
-            atEnd = true
-            y0 = y
-          }
-          return
+        if (CUR !== "settings" || document.querySelector(".g-scrim:not([hidden])")) return
+        const y = e.touches[0].clientY,
+          dy = y - y0
+        if (!dir) {
+          // Let the list scroll until it reaches its end, then start pulling from there.
+          if (dy < 0 && inList && !atEnd()) return ((y0 = y), undefined)
+          if (dy > 0 && inList && !atTop()) return ((y0 = y), undefined)
+          if (Math.abs(dy) < 4) return
+          if (dy < 0 && !w) return
+          dir = dy < 0 ? -1 : 1
         }
-        const dy = y0 - y
-        if (dy <= 0 && !p) return
         e.preventDefault()
-        p = Math.max(0, Math.min(dy * 0.5, PULL + 26))
+        p = Math.max(0, Math.min(Math.abs(dy) * 0.5, PULL + 26))
+        if ((dir < 0 && dy > 0) || (dir > 0 && dy < 0)) p = 0
         paint()
       },
       { passive: false }
     )
-    w.addEventListener("touchend", () => {
-      if (!p) return
-      const go = p >= PULL
-      w.style.transition = "transform .3s cubic-bezier(.2,.8,.2,1)"
-      ind.style.transition = "opacity .25s, transform .25s"
-      p = 0
-      paint()
-      if (go) show("draftsPage")
+    home.addEventListener("touchend", () => {
+      if (!dir) return
+      const go = p >= PULL,
+        d = dir
+      ;[pullUp, pullDown, home.querySelector(".g-wrap")].forEach(
+        x => (x.style.transition = "opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1)")
+      )
+      if (go && d > 0) {
+        // Spin while the list is fetched again, then tuck the ring away.
+        pullDown.classList.add("spin")
+        pullDown.querySelector("span").textContent = "Checking…"
+        home.querySelector(".g-wrap").style.transform = ""
+        send("listDrafts")
+        setTimeout(() => {
+          pullDown.classList.remove("spin", "ready")
+          p = 0
+          paint()
+        }, 800)
+      } else {
+        p = 0
+        paint()
+      }
+      dir = 0
+      if (go && d < 0) show("draftsPage")
     })
-  }
+  })()
   addEventListener("resize", () => fitWait())
   function waitingRow(d, home) {
     return (
@@ -4735,7 +4769,8 @@ function initEx(root) {
           TICK +
           "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
-    if (box.querySelector(".homeWait")) pullToAll(box.querySelector(".homeWait"))
+    const hw = box.querySelector(".homeWait")
+    if (hw) hw.addEventListener("scroll", () => fadeWait(hw), { passive: true })
     requestAnimationFrame(fitWait)
     box.querySelectorAll("[data-home]").forEach(
       b =>
@@ -10665,7 +10700,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
-#pullAll {
+.pullPill {
   position: fixed;
   left: 50%;
   z-index: 15;
@@ -10678,16 +10713,28 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
   color: var(--muted);
   font-size: 14px;
+  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 16px);
 }
-#pullAll.ready {
+.pullPill.ready {
   color: var(--accent);
 }
-#pullAll.ready span {
+.pullPill.ready span {
   color: var(--ink);
   font-weight: 600;
+}
+.pullPill.spin svg {
+  animation: pullSpin 0.7s linear infinite;
+}
+.pullPill.spin .pa {
+  stroke-dashoffset: 40 !important;
+}
+@keyframes pullSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Waiting reviews on Home: a grey "pending" clock. */
@@ -11142,6 +11189,8 @@ async function openSettings(pending) {
         Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent("Pocket Log"))
       } else if (action === "openIosSettings") {
         Safari.open("App-prefs:")
+      } else if (action === "listDrafts") {
+        await reply({ drafts: listDrafts() })
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)

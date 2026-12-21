@@ -4564,7 +4564,7 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
-#pullAll {
+.pullPill {
   position: fixed;
   left: 50%;
   z-index: 15;
@@ -4577,16 +4577,28 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
   color: var(--muted);
   font-size: 14px;
+  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 16px);
 }
-#pullAll.ready {
+.pullPill.ready {
   color: var(--accent);
 }
-#pullAll.ready span {
+.pullPill.ready span {
   color: var(--ink);
   font-weight: 600;
+}
+.pullPill.spin svg {
+  animation: pullSpin 0.7s linear infinite;
+}
+.pullPill.spin .pa {
+  stroke-dashoffset: 40 !important;
+}
+@keyframes pullSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Waiting reviews on Home: a grey "pending" clock. */
