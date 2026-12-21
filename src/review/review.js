@@ -230,6 +230,7 @@ function runUI(s, cfg, makeFile, classic = false) {
     $("grid").hidden = false
     $("picker").hidden = true
     $("form").classList.remove("picking")
+    $("form").style.paddingBottom = ""
     for (let k of ["category", "account", "amount", "date"]) $(k).setAttribute("aria-expanded", "false")
   }
   function changed() {
@@ -356,7 +357,7 @@ function runUI(s, cfg, makeFile, classic = false) {
       $("grid").append(b)
     }
     $("grid").scrollTop = 0
-    $("picker").scrollIntoView({ block: "nearest" })
+    reveal()
   }
   for (let k of ["account", "category"]) {
     $(k).onclick = () => ($(k).getAttribute("aria-expanded") === "true" ? closePicker() : picker(k))
@@ -391,8 +392,26 @@ function runUI(s, cfg, makeFile, classic = false) {
     $("calc").hidden = $("world").hidden = name !== "amount"
     $("error").textContent = ""
   }
+  // Show the chooser without losing the field being edited: move only as far as needed so
+  // the chooser fits, and never past that field (it stays just below the top).
   function reveal() {
-    $("picker").scrollIntoView({ block: "nearest" })
+    const sheet = document.documentElement.classList.contains("sheet"),
+      sc = sheet ? document.body : document.scrollingElement,
+      field = document.querySelector(".field[aria-expanded=true]")
+    if (!field) return
+    const base = sheet ? document.body.getBoundingClientRect().top : 0,
+      view = sheet ? document.body.clientHeight : innerHeight,
+      cap = sheet ? 34 : 8,
+      at = el => el.getBoundingClientRect().top - base + sc.scrollTop
+    const row = field.closest(".row") || field,
+      rowTop = at(row),
+      pickEnd = at($("picker")) + $("picker").offsetHeight
+    let target = Math.max(0, Math.min(pickEnd - view, rowTop - cap))
+    if (target <= sc.scrollTop && rowTop - sc.scrollTop >= cap) return
+    // Room to scroll that far, even near the end of the page.
+    const short = target + view - sc.scrollHeight
+    if (short > 0) $("form").style.paddingBottom = short + "px"
+    sc.scrollTo({ top: target, behavior: "smooth" })
   }
   let month
   function selectDate(d) {

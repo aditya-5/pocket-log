@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.56"
+const VERSION = "1.0.57"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -953,6 +953,7 @@ function runUI(s, cfg, makeFile, classic = false) {
     $("grid").hidden = false
     $("picker").hidden = true
     $("form").classList.remove("picking")
+    $("form").style.paddingBottom = ""
     for (let k of ["category", "account", "amount", "date"]) $(k).setAttribute("aria-expanded", "false")
   }
   function changed() {
@@ -1107,7 +1108,7 @@ function findDuplicate(row, others) {
       $("grid").append(b)
     }
     $("grid").scrollTop = 0
-    $("picker").scrollIntoView({ block: "nearest" })
+    reveal()
   }
   for (let k of ["account", "category"]) {
     $(k).onclick = () => ($(k).getAttribute("aria-expanded") === "true" ? closePicker() : picker(k))
@@ -1142,8 +1143,26 @@ function findDuplicate(row, others) {
     $("calc").hidden = $("world").hidden = name !== "amount"
     $("error").textContent = ""
   }
+  // Show the chooser without losing the field being edited: move only as far as needed so
+  // the chooser fits, and never past that field (it stays just below the top).
   function reveal() {
-    $("picker").scrollIntoView({ block: "nearest" })
+    const sheet = document.documentElement.classList.contains("sheet"),
+      sc = sheet ? document.body : document.scrollingElement,
+      field = document.querySelector(".field[aria-expanded=true]")
+    if (!field) return
+    const base = sheet ? document.body.getBoundingClientRect().top : 0,
+      view = sheet ? document.body.clientHeight : innerHeight,
+      cap = sheet ? 34 : 8,
+      at = el => el.getBoundingClientRect().top - base + sc.scrollTop
+    const row = field.closest(".row") || field,
+      rowTop = at(row),
+      pickEnd = at($("picker")) + $("picker").offsetHeight
+    let target = Math.max(0, Math.min(pickEnd - view, rowTop - cap))
+    if (target <= sc.scrollTop && rowTop - sc.scrollTop >= cap) return
+    // Room to scroll that far, even near the end of the page.
+    const short = target + view - sc.scrollHeight
+    if (short > 0) $("form").style.paddingBottom = short + "px"
+    sc.scrollTo({ top: target, behavior: "smooth" })
   }
   let month
   function selectDate(d) {
@@ -3936,6 +3955,26 @@ html.locked #toggleTag {
 }
 #dupBtn[hidden] {
   display: none;
+}
+
+/* While a chooser is open, notes under the fields step aside so nothing jumps around,
+   and the chooser rises in. */
+.picking #dup,
+.picking #nib {
+  display: none;
+}
+#picker:not([hidden]) {
+  animation: pickerIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pickerIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.picking #picker {
+  margin-top: 8px;
+  border-top-width: 0;
 }
 #upright {
   display: none;

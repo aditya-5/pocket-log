@@ -1,13 +1,13 @@
 {
-  "version": "1.0.56",
+  "version": "1.0.57",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Editing an entry: the field you tap stays in view while the chooser opens",
     "Reviews in See all open again (both tabs)",
     "Waiting | Shared tabs restyled",
     "The review closes by itself after a share",
-    "Approved reviews stay as Ready to share until you share them",
-    "See all: Waiting and Shared tabs; shared reviews are locked"
+    "Approved reviews stay as Ready to share until you share them"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

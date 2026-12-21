@@ -1442,3 +1442,23 @@ html.locked #toggleTag {
 #dupBtn[hidden] {
   display: none;
 }
+
+/* While a chooser is open, notes under the fields step aside so nothing jumps around,
+   and the chooser rises in. */
+.picking #dup,
+.picking #nib {
+  display: none;
+}
+#picker:not([hidden]) {
+  animation: pickerIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pickerIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.picking #picker {
+  margin-top: 8px;
+  border-top-width: 0;
+}
