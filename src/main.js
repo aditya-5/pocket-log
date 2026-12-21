@@ -1002,7 +1002,8 @@ async function main() {
     Script.complete()
     return
   }
-  const input = String(args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || "")
+  const raw = args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || ""
+  const input = typeof raw === "string" ? raw : JSON.stringify(raw)
 
   // 1. Silent call from a shortcut: build the AI prompt and hand it back.
   const pm = /^PROMPT:(voice|receipt|statement)\s*\n?([\s\S]*)$/i.exec(input)
@@ -1043,7 +1044,7 @@ async function main() {
   }
 
   // 0. The shortcut asks which AI to use: "chatgpt" or "device" (Apple's on-device model).
-  if (/^MODEL\?/.test(input)) {
+  if (input.length < 60 && /MODEL\?/.test(input)) {
     Script.setShortcutOutput(await pickModel())
     Script.complete()
     return
@@ -1080,7 +1081,14 @@ async function main() {
   if (bm) return await startReview(bm[2], bm[1], S)
   if (/^\s*\d{4}-\d\d-\d\d\|/.test(input)) return await startReview(input, "", S)
 
-  // 3. Opened by hand: the home page.
+  // 3. Opened by hand: the home page. A shortcut can't show it, so say what arrived instead
+  //    of opening a screen nobody sees.
+  if (!config.runsInApp) {
+    fm.writeString(P("last-unknown.txt"), new Date().toISOString() + "\n" + typeof raw + "\n" + input.slice(0, 500))
+    Script.setShortcutOutput("UNKNOWN")
+    Script.complete()
+    return
+  }
   await openSettings()
 }
 

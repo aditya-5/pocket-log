@@ -173,9 +173,12 @@ DEVICE_MODEL = os.environ.get("POCKET_DEVICE_MODEL", "On-Device")
 def ask_ai():
     """Asks Pocket Core which AI to use (Settings → AI model; Auto picks on-device when offline),
     then asks ChatGPT or Apple's on-device model. Either way the answer ends up in 'response'."""
-    u_m, u_gpt, u_dev, g = U(), U(), U(), U()
+    u_q, u_m, u_gpt, u_dev, g = U(), U(), U(), U(), U()
     return [
-        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_m, fileName="Pocket Core", parameter=tokens(["MODEL?"]), runInApp=False, ShowWhenRun=False),
+        # Passed through a variable, like every other call to Pocket Core.
+        A("is.workflow.actions.gettext", CustomOutputName="Model Question", UUID=u_q, WFTextActionText=tokens(["MODEL?"])),
+        setvar("modelq", out("Model Question", u_q)),
+        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_m, fileName="Pocket Core", parameter=var("modelq"), runInApp=False, ShowWhenRun=False),
         setvar("model", out("Output", u_m)),
         A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="device", WFInput={"Type": "Variable", "Variable": var("model")}),
         A("is.workflow.actions.askllm", CustomOutputName="AskOnDevice", FollowUp=False, UUID=u_dev, WFGenerativeResultType="Text", WFLLMModel=DEVICE_MODEL, WFLLMPrompt=tokens([("var", "prompt")])),
