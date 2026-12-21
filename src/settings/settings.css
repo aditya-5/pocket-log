@@ -4469,8 +4469,13 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   text-transform: uppercase;
 }
 
-/* Both AI buttons share one width. */
+/* Both AI buttons fill the width beside their step number. */
 #aiWrap .aiSteps .g-btn.wide {
-  width: 210px;
+  width: 100%;
+  justify-self: stretch;
   justify-content: center;
+  box-sizing: border-box;
+}
+#aiWrap .aiSteps li.btnStep > .g-btn {
+  flex: 1;
 }

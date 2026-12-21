@@ -1,13 +1,13 @@
 {
-  "version": "1.0.44",
+  "version": "1.0.45",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Use another AI: buttons fill the width",
     "Use another AI: both buttons the same width",
     "Backup drawer: Set up manually and Choose backup side by side",
     "ChatGPT limits: Default label on the no-account option",
-    "Finishing setup: the two rows drop out from under Setup & extras",
-    "First-entry guide shows what goes to ChatGPT and what comes back"
+    "Finishing setup: the two rows drop out from under Setup & extras"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
