@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.31"
+const VERSION = "1.0.32"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -9753,7 +9753,9 @@ html.noBackup #draftsBox {
 }
 .freshManual {
   display: block;
-  margin: 14px auto 0;
+  margin: 10px auto 0;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 /* Last row of the setup card: no line of its own above the card's edge. */
@@ -10160,6 +10162,24 @@ html.homeOpen #draftsBox {
 #guideWrap .gRun {
   width: 100%;
   margin-top: 6px;
+}
+
+/* Drawer guides: progress dots sit right under the phones, then the step, then the button. */
+.g-sheet .ex {
+  display: flex;
+  flex-direction: column;
+}
+.g-sheet .ex > * {
+  min-width: 0;
+}
+.g-sheet .ex .exDots {
+  order: 1;
+  margin: 10px 0 0;
+}
+.g-sheet .ex .exCap {
+  order: 2;
+  margin-top: 12px;
+  margin-bottom: 4px;
 }
 #upright {
   display: none;
