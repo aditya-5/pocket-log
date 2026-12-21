@@ -3498,3 +3498,79 @@ html.noAnim::before {
   color: #8e8e93;
   font-size: 13px;
 }
+.exPh .apSel {
+  padding: 10px 20px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #e5e5ea;
+  font-size: 18px;
+  color: #111;
+}
+.exPh .apSel.hl {
+  box-shadow: 0 0 0 5px rgba(255, 87, 61, 0.4);
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exPh .apBig {
+  display: block;
+  padding: 18px 20px 10px;
+  font-size: 34px;
+  font-weight: 800;
+}
+.apTiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 6px 16px;
+}
+.apTile {
+  position: relative;
+  height: 112px;
+  border-radius: 24px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-end;
+}
+.exPh .apTile b {
+  color: #fff;
+  font-size: 18px;
+}
+.exPh .apTile i,
+.exPh .apSum i {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-style: normal;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+}
+.apTile.hl {
+  box-shadow: 0 0 0 4px #ff573d;
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.apSum {
+  position: relative;
+  margin: 30px 22px;
+  padding: 70px 26px 30px;
+  border-radius: 40px;
+  background: linear-gradient(160deg, #7fdc7a, #5cc65a);
+  color: #fff;
+}
+.exPh .apSum p,
+.exPh .apSum li {
+  color: #fff;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.exPh .apSum ul {
+  margin: 14px 0 0;
+  padding-left: 22px;
+}
+.exPh .apSum li {
+  margin-bottom: 10px;
+}
