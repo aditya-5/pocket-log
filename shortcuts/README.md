@@ -38,7 +38,7 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 5. **Text**: `PROMPT:receipt`, then a new line, then the joined text
 6. Steps 5 to 9 from Pocket Log, unchanged
 
-**Bank statement** picks one or more PDF or CSV statements from Files, pulls their text with **Get Text from PDF** (joined with `---NEXT FILE---`), sends `PROMPT:statement` plus the text to Pocket Core, and finishes the same way. Rows you've already imported, or that are waiting in another draft, arrive excluded and marked **Logged**, so only what you missed is left to approve.
+**Bank statement** picks one or more PDF or CSV statements from Files, pulls their text with **Get Text from PDF** (joined with `---NEXT FILE---`), sends `PROMPT:statement` plus the text to Pocket Core and asks ChatGPT. Because a statement reply is long, Pocket Core saves it in the background (`SAVE|id|reply`) and then opens with just the id (`OPEN|id`). Rows you've already imported, or that are waiting in another draft, arrive excluded and marked **Logged**, so only what you missed is left to approve.
 
 Only the text read on your iPhone goes to ChatGPT, never the pictures or files. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
 

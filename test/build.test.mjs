@@ -152,3 +152,14 @@ test("a statement prompt request returns the statement prompt and remembers it",
   assert.match(out, /Statement text:\n01\/12 TESCO 12\.30$/)
   assert.equal(JSON.parse(files.get("/docs/Pocket Core/last-prompt.json")).mode, "statement")
 })
+
+test("a long reply is saved in the background (SAVE) and opened by id later", async () => {
+  const files = new Map()
+  const S = example()
+  const reply = "2026-12-01|Expense|12.30|GBP|-|-|-|Tesco|-\nEND|1"
+  assert.equal(await runScript({ input: "SAVE|20261221100000000|" + reply, settings: S, files }), "OK")
+  const draft = JSON.parse(files.get("/docs/Pocket Core/Drafts/20261221100000000.json"))
+  assert.equal(draft.rows[0].amount, "12.30")
+  assert.equal(await runScript({ input: "SAVE|20261221100000001|nothing useful", settings: S, files }), "ERROR")
+  assert.equal(files.get("/docs/Pocket Core/last-error.txt"), "No transactions could be found.")
+})

@@ -158,6 +158,24 @@ def finish(head):
         setvar("encoded", out("UrlEncode", u_enc)),
         A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base, ("var", "encoded")])}),
     ]
+def finish_saved(head):
+    """Like finish, for long replies: Pocket Core saves the reply in the background,
+    then opens with only the draft's id, so nothing big goes through a link."""
+    u_req, u_run, u_ai, u_date, u_save, u_run2 = (U() for _ in range(6))
+    return [
+        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head, ("var", "transcript")])),
+        setvar("request", out("Request", u_req)),
+        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run, fileName="Pocket Core", parameter=var("request"), runInApp=False, ShowWhenRun=False),
+        setvar("prompt", out("Output", u_run)),
+        A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=tokens([("var", "prompt")])),
+        setvar("response", out("AskChatGPT", u_ai)),
+        A("is.workflow.actions.format.date", CustomOutputName="Draft ID", UUID=u_date, WFDate={"Value": {"attachmentsByRange": {"{0, 1}": {"Type": "CurrentDate"}}, "string": OBJ}, "WFSerializationType": "WFTextTokenString"}, WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
+        setvar("draftid", out("Draft ID", u_date)),
+        A("is.workflow.actions.gettext", CustomOutputName="Save", UUID=u_save, WFTextActionText=tokens(["SAVE|", ("var", "draftid"), "|", ("var", "response")])),
+        setvar("save", out("Save", u_save)),
+        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run2, fileName="Pocket Core", parameter=var("save"), runInApp=False, ShowWhenRun=False),
+        A("is.workflow.actions.openurl", **{"Show-WFInput": True, "WFInput": tokens([base + "OPEN%7C", ("var", "draftid")])}),
+    ]
 actions += finish(head)
 if kind == "receipt":
     # Bank statement: pick PDF or CSV files, pull their text, and finish here with the
@@ -181,7 +199,7 @@ if kind == "receipt":
         A("is.workflow.actions.gettext", CustomOutputName="Divider F", UUID=u_fd, WFTextActionText="\n---NEXT FILE---\n"),
         setvar("divider", out("Divider F", u_fd)),
         A("is.workflow.actions.repeat.each", GroupingIdentifier=g_files, WFControlFlowMode=2),
-    ] + finish("PROMPT:statement\n") + [A("is.workflow.actions.exit")]
+    ] + finish_saved("PROMPT:statement\n") + [A("is.workflow.actions.exit")]
     i = next(k for k, x in enumerate(actions) if x is STATEMENT)
     actions[i:i + 1] = branch
 shortcut = {

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.91"
+const VERSION = "0.1.92"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -9435,18 +9435,10 @@ function stamp() {
   )
 }
 
-async function startReview(packet, id, S, host) {
-  const file = (id || stamp()) + ".json"
-  const existing = fm.joinPath(draftsDir, file)
-  if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S, host)
-  let rows
-  try {
-    rows = parsePacket(packet, S.base)
-  } catch (e) {
-    await tell("Pocket Core", String(e.message || e))
-    return
-  }
-  rows = freshRows(applyRules(loadLearning(), rows), S.base)
+// A new review from the AI's reply: rules applied, and for a statement, what's already
+// logged left out. Throws when the reply has no transactions.
+function newDraft(packet, file, S, host) {
+  const rows = freshRows(applyRules(loadLearning(), parsePacket(packet, S.base)), S.base)
   bumpStats(st => {
     st[host ? "ai" : "siri"]++
     st.received += rows.length
@@ -9461,7 +9453,41 @@ async function startReview(packet, id, S, host) {
         r.dupAuto = true
       }
   }
-  return await review({ i: 0, rows, newReview: true, statement }, file, S, host)
+  return { i: 0, rows, newReview: true, statement }
+}
+
+async function startReview(packet, id, S, host) {
+  const file = (id || stamp()) + ".json"
+  const existing = fm.joinPath(draftsDir, file)
+  if (id && fm.fileExists(existing)) return await review(JSON.parse(fm.readString(existing)), file, S, host)
+  let state
+  try {
+    state = newDraft(packet, file, S, host)
+  } catch (e) {
+    await tell("Pocket Core", String(e.message || e))
+    return
+  }
+  return await review(state, file, S, host)
+}
+
+// Long replies (bank statements) are too big to pass in a link, so the shortcut saves
+// them in the background first (SAVE), then opens Pocket Core with just the id (OPEN).
+function saveReply(id, packet, S) {
+  const file = id + ".json"
+  try {
+    fm.writeString(fm.joinPath(draftsDir, file), JSON.stringify(newDraft(packet, file, S, false)))
+    return "OK"
+  } catch (e) {
+    fm.writeString(P("last-error.txt"), String(e.message || e))
+    return "ERROR"
+  }
+}
+async function openSaved(id, S) {
+  const f = fm.joinPath(draftsDir, id + ".json")
+  if (fm.fileExists(f)) return await review(JSON.parse(fm.readString(f)), id + ".json", S)
+  const err = P("last-error.txt")
+  await tell("Pocket Core", fm.fileExists(err) ? fm.readString(err) : "No transactions could be found.")
+  if (fm.fileExists(err)) fm.remove(err)
 }
 
 // ---- Apple Pay: the Wallet trigger calls in twice per payment, without opening anything ----
@@ -9557,6 +9583,14 @@ async function main() {
     return
   }
 
+  const sv = /^SAVE\|(\d{17})\|([\s\S]*)$/.exec(input)
+  if (sv) {
+    const S = loadSettings()
+    Script.setShortcutOutput(S ? saveReply(sv[1], sv[2], S) : "SETUP")
+    Script.complete()
+    return
+  }
+
   if (/^APPLEPAY\n/.test(input) || /^APPLEPAY-AI\|/.test(input)) {
     const m = /^APPLEPAY-AI\|(\d{17})\|([\s\S]*)$/.exec(input)
     Script.setShortcutOutput(m ? applePayAi(m[1], m[2]) : applePayIn(input))
@@ -9575,6 +9609,8 @@ async function main() {
   }
 
   // 2. The AI's batch, opened from a shortcut: PL1|<17-digit id>|<batch>  (LV6 also accepted)
+  const om = /^OPEN\|(\d{17})$/.exec(input.trim())
+  if (om) return await openSaved(om[1], S)
   const bm = /^(?:PL1|LV6)\|(?:(\d{17})\|)?([\s\S]*)$/.exec(input)
   if (bm) return await startReview(bm[2], bm[1], S)
   if (/^\s*\d{4}-\d\d-\d\d\|/.test(input)) return await startReview(input, "", S)
