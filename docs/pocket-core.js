@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.94"
+const VERSION = "0.1.95"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -9210,27 +9210,26 @@ function recentLogged(file, base) {
   const out = [],
     since = Date.now() - 45 * 864e5
   const folder = P("Exports")
-  if (fm.fileExists(folder))
-    for (const f of fm.listContents(folder).filter(x => x.endsWith(".tsv"))) {
-      const m = /^import-(\d{4}-\d\d-\d\d)/.exec(f)
-      if (!m || Date.parse(m[1]) < since) continue
-      try {
-        const [head, ...lines] = fm.readString(fm.joinPath(folder, f)).trim().split("\n")
-        const multi = head.split("\t").length > 9
-        for (const l of lines) {
-          const c = l.split("\t"),
-            [mm, dd, yy] = c[0].split("/")
-          const foreign = multi && c[10]
-          out.push({
-            date: yy + "-" + mm + "-" + dd,
-            note: c[4],
-            amount: foreign ? c[9] : c[5],
-            currency: foreign ? c[10] : base,
-            where: "imported"
-          })
-        }
-      } catch (e) {}
-    }
+  for (const f of filesIn("Exports", ".tsv")) {
+    const m = /^import-(\d{4}-\d\d-\d\d)/.exec(f)
+    if (!m || Date.parse(m[1]) < since) continue
+    try {
+      const [head, ...lines] = fm.readString(fm.joinPath(folder, f)).trim().split("\n")
+      const multi = head.split("\t").length > 9
+      for (const l of lines) {
+        const c = l.split("\t"),
+          [mm, dd, yy] = c[0].split("/")
+        const foreign = multi && c[10]
+        out.push({
+          date: yy + "-" + mm + "-" + dd,
+          note: c[4],
+          amount: foreign ? c[9] : c[5],
+          currency: foreign ? c[10] : base,
+          where: "imported"
+        })
+      }
+    } catch (e) {}
+  }
   for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json") && x !== file)) {
     try {
       for (const r of JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || [])
@@ -9570,8 +9569,95 @@ function applePayAi(id, reply) {
   return "GONE"
 }
 
+// Files in a folder of Pocket Core's, or none if the folder doesn't exist yet.
+function filesIn(name, ext) {
+  try {
+    return fm.listContents(P(name)).filter(x => x.endsWith(ext))
+  } catch (e) {
+    return []
+  }
+}
+
+// ---- Home screen widget ----
+// What's waiting (pending entries across drafts, Apple Pay ones counted apart) and what
+// went into import files for today's date. Read from files only: no network, no AI.
+function widgetSummary(base) {
+  const today = todayISO(),
+    out = { pending: 0, applePay: 0, drafts: 0, today: 0, todayCount: 0 }
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json"))) {
+    try {
+      const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f)))
+      const n = (d.rows || []).filter(r => r.status === "Pending").length
+      if (!n) continue
+      out.drafts++
+      out.pending += n
+      if (d.applePay) out.applePay += n
+    } catch (e) {}
+  }
+  const folder = P("Exports")
+  for (const f of filesIn("Exports", ".tsv")) {
+    try {
+      for (const l of fm.readString(fm.joinPath(folder, f)).trim().split("\n").slice(1)) {
+        const c = l.split("\t"),
+          [mm, dd, yy] = c[0].split("/")
+        if (yy + "-" + mm + "-" + dd !== today || c[6] !== "Expense") continue
+        out.today += Number(c[5]) || 0
+        out.todayCount++
+      }
+    } catch (e) {}
+  }
+  return out
+}
+
+function buildWidget(S) {
+  const w = new ListWidget(),
+    accent = new Color("#ff573d"),
+    ink = Color.dynamic(new Color("#1c1c1e"), Color.white()),
+    muted = Color.dynamic(new Color("#747474"), new Color("#98989d"))
+  w.backgroundColor = Color.dynamic(Color.white(), new Color("#1c1c1e"))
+  w.url = URLScheme.forRunningScript()
+  w.setPadding(14, 14, 14, 14)
+  const head = w.addText("Pocket Log")
+  head.font = Font.semiboldSystemFont(13)
+  head.textColor = accent
+  w.addSpacer()
+  if (!S) {
+    const t = w.addText("Open to set up")
+    t.font = Font.systemFont(14)
+    t.textColor = muted
+    return w
+  }
+  const sum = widgetSummary(S.base)
+  const big = w.addText(sum.pending ? String(sum.pending) : "✓")
+  big.font = Font.boldSystemFont(sum.pending ? 34 : 30)
+  big.textColor = sum.pending ? ink : accent
+  const sub = w.addText(sum.pending ? (sum.pending === 1 ? "entry to review" : "entries to review") : "All reviewed")
+  sub.font = Font.systemFont(12)
+  sub.textColor = muted
+  if (sum.applePay) {
+    const ap = w.addText(sum.applePay + " from Apple Pay")
+    ap.font = Font.systemFont(11)
+    ap.textColor = accent
+  }
+  w.addSpacer(6)
+  const t = w.addText("Today " + symbolFor(S.base) + sum.today.toFixed(2))
+  t.font = Font.mediumSystemFont(12)
+  t.textColor = ink
+  if (config.widgetFamily === "medium" && sum.drafts) {
+    const d = w.addText(sum.drafts === 1 ? "in 1 draft" : "in " + sum.drafts + " drafts")
+    d.font = Font.systemFont(11)
+    d.textColor = muted
+  }
+  return w
+}
+
 // ---- Entry point ----
 async function main() {
+  if (config.runsInWidget) {
+    Script.setWidget(buildWidget(loadSettings()))
+    Script.complete()
+    return
+  }
   const input = String(args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || "")
 
   // 1. Silent call from a shortcut: build the AI prompt and hand it back.

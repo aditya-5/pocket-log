@@ -25,7 +25,7 @@ test("the version matches docs/version.json", () => {
 })
 
 // Minimal Scriptable: an in-memory file system and the calls used on the Shortcut path.
-async function runScript({ input, settings, inApp = false, files: start }) {
+async function runScript({ input, settings, inApp = false, files: start, widget = false }) {
   const files = start || new Map(),
     dirs = new Set()
   const fm = {
@@ -46,9 +46,24 @@ async function runScript({ input, settings, inApp = false, files: start }) {
   const env = {
     FileManager: { local: () => fm, iCloud: () => fm },
     args: { queryParameters: {}, shortcutParameter: input, plainTexts: [] },
-    config: { runsInApp: inApp },
+    config: { runsInApp: inApp, runsInWidget: widget, widgetFamily: "small" },
     module: { filename: "/docs/Pocket Core.js" },
-    Script: { setShortcutOutput: v => (output = v), complete: () => {} },
+    Script: { setShortcutOutput: v => (output = v), setWidget: w => (output = w), complete: () => {} },
+    ListWidget: class {
+      constructor() {
+        this.texts = []
+      }
+      addText(t) {
+        const x = { text: t }
+        this.texts.push(x)
+        return x
+      }
+      addSpacer() {}
+      setPadding() {}
+    },
+    Color: Object.assign(class {}, { dynamic: () => ({}), white: () => ({}) }),
+    Font: new Proxy({}, { get: () => () => ({}) }),
+    URLScheme: { forRunningScript: () => "scriptable:///run/Pocket%20Core" },
     Alert: class {
       addAction() {}
       async presentAlert() {
@@ -170,4 +185,29 @@ test("an empty statement explains that no text was read from the file", async ()
   await runScript({ input: "PROMPT:statement\n", settings: S, files })
   assert.equal(await runScript({ input: "SAVE|20261221100000002|CHECK", settings: S, files }), "ERROR")
   assert.match(files.get("/docs/Pocket Core/last-error.txt"), /^No text could be read from that file \(0 characters\)/)
+})
+
+test("the widget shows entries to review and today's logged spend", async () => {
+  const files = new Map()
+  const S = example()
+  const now = new Date(),
+    pad = n => String(n).padStart(2, "0")
+  const us = pad(now.getMonth() + 1) + "/" + pad(now.getDate()) + "/" + now.getFullYear()
+  files.set(
+    "/docs/Pocket Core/Exports/import-2026-12-21.tsv",
+    "Date\tAccount\tCategory\tSubcategory\tNote\tAmount\tIncome/Expense\tTag\tDescription\n" +
+      us +
+      "\tCash\tFood\t\tCoffee\t3.40\tExpense\t\t\n" +
+      us +
+      "\tCash\tSalary\t\tPay\t900.00\tIncome\t\t\n"
+  )
+  files.set(
+    "/docs/Pocket Core/Drafts/20261221100000000.json",
+    JSON.stringify({ applePay: true, rows: [{ status: "Pending" }, { status: "Pending" }, { status: "Approved" }] })
+  )
+  const w = await runScript({ input: "", settings: S, files, widget: true })
+  const texts = w.texts.map(t => t.text)
+  assert.deepEqual(texts.slice(1, 4), ["2", "entries to review", "2 from Apple Pay"])
+  assert.ok(texts.includes("Today £3.40"), JSON.stringify(texts))
+  assert.equal(w.url, "scriptable:///run/Pocket%20Core")
 })
