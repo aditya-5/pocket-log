@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.62"
+const VERSION = "1.0.63"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -12396,7 +12396,10 @@ async function main() {
   logCall(input)
 
   // 1. Silent call from a shortcut: build the AI prompt and hand it back.
-  const pm = /^PROMPT:(voice|receipt|statement)\s*\n?([\s\S]*)$/i.exec(input)
+  // "PROMPT:voice+" also picks the AI model in the same call (Settings → AI model): the prompt
+  // then starts with "@device" when Apple's on-device model should answer. One call instead of
+  // two, because a second Pocket Core call straight after the first never returns.
+  const pm = /^PROMPT:(voice|receipt|statement)(\+?)\s*\n?([\s\S]*)$/i.exec(input)
   if (pm) {
     const S = loadSettings()
     if (!S) {
@@ -12405,7 +12408,7 @@ async function main() {
       return
     }
     const L = loadLearning(),
-      text = pm[2].trim()
+      text = pm[3].trim()
     const mode = pm[1].toLowerCase()
     // The reply comes back separately (PL1), so remember what was asked for.
     if (mode === "statement")
@@ -12422,13 +12425,14 @@ async function main() {
         })
       )
     }
-    Script.setShortcutOutput(
+    const prompt =
       mode === "voice"
         ? voicePrompt(S, L, text, todayISO())
         : mode === "statement"
           ? statementPrompt(S, L, text, todayISO())
           : receiptPrompt(S, L, text, todayISO())
-    )
+    const device = pm[2] === "+" && (await pickModel()) === "device"
+    Script.setShortcutOutput((device ? "@device\n" : "") + prompt)
     Script.complete()
     return
   }

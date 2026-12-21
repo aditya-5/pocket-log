@@ -171,17 +171,14 @@ base = "scriptable:///run?scriptName=Pocket%20Core&data="
 import os
 DEVICE_MODEL = os.environ.get("POCKET_DEVICE_MODEL", "On-Device")
 def ask_ai():
-    """Asks Pocket Core which AI to use (Settings → AI model; Auto picks on-device when offline),
-    then asks ChatGPT or Apple's on-device model. Either way the answer ends up in 'response'."""
-    u_q, u_m, u_gpt, u_dev, g = U(), U(), U(), U(), U()
+    """Pocket Core's prompt starts with "@device" when Apple's on-device model should answer
+    (Settings → AI model; Auto picks it when offline). Otherwise ChatGPT answers.
+    Either way the answer ends up in 'response'. No second Pocket Core call: it never returns."""
+    u_rep, u_gpt, u_dev, g = U(), U(), U(), U()
     return [
-        # Passed through a variable, like every other call to Pocket Core.
-        A("is.workflow.actions.gettext", CustomOutputName="Model Question", UUID=u_q, WFTextActionText=tokens(["MODEL?"])),
-        setvar("modelq", out("Model Question", u_q)),
-        A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_m, fileName="Pocket Core", parameter=var("modelq"), runInApp=False, ShowWhenRun=False),
-        setvar("model", out("Output", u_m)),
-        A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="device", WFInput={"Type": "Variable", "Variable": var("model")}),
-        A("is.workflow.actions.askllm", CustomOutputName="AskOnDevice", FollowUp=False, UUID=u_dev, WFGenerativeResultType="Text", WFLLMModel=DEVICE_MODEL, WFLLMPrompt=tokens([("var", "prompt")])),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=99, WFConditionalActionString="@device", WFInput={"Type": "Variable", "Variable": var("prompt")}),
+        A("is.workflow.actions.text.replace", CustomOutputName="Device Prompt", UUID=u_rep, WFInput=tokens([("var", "prompt")]), WFReplaceTextFind="@device\n", WFReplaceTextReplace="", WFReplaceTextCaseSensitive=True),
+        A("is.workflow.actions.askllm", CustomOutputName="AskOnDevice", FollowUp=False, UUID=u_dev, WFGenerativeResultType="Text", WFLLMModel=DEVICE_MODEL, WFLLMPrompt=tokens([("out", "Device Prompt", u_rep)])),
         setvar("response", out("AskOnDevice", u_dev)),
         A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=1),
         A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_gpt, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=tokens([("var", "prompt")])),
@@ -192,7 +189,7 @@ def finish(head):
     """Pocket Core builds the prompt, ChatGPT answers, the review opens in Scriptable."""
     u_req, u_run, u_ai, u_date, u_pay, u_enc = (U() for _ in range(6))
     return [
-        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head, ("var", "transcript")])),
+        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head.replace("\n", "+\n", 1), ("var", "transcript")])),
         setvar("request", out("Request", u_req)),
         A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run, fileName="Pocket Core", parameter=var("request"), runInApp=False, ShowWhenRun=False),
         setvar("prompt", out("Output", u_run)),
@@ -209,7 +206,7 @@ def finish_saved(head):
     then opens with only the draft's id, so nothing big goes through a link."""
     u_req, u_run, u_ai, u_date, u_save, u_run2 = (U() for _ in range(6))
     return [
-        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head, ("var", "transcript")])),
+        A("is.workflow.actions.gettext", CustomOutputName="Request", UUID=u_req, WFTextActionText=tokens([head.replace("\n", "+\n", 1), ("var", "transcript")])),
         setvar("request", out("Request", u_req)),
         A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u_run, fileName="Pocket Core", parameter=var("request"), runInApp=False, ShowWhenRun=False),
         setvar("prompt", out("Output", u_run)),
