@@ -1,13 +1,13 @@
 {
-  "version": "1.0.26",
+  "version": "1.0.27",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Apple Pay drawer: removed the 'Once only' note",
     "Before import, only the extras' text is softly blurred",
     "Use another AI: the buttons speak for themselves",
     "Import file names always sort first",
-    "Simpler Home: one list, with Setup & extras in a drawer",
-    "Calmer 'All caught up' when nothing is waiting"
+    "Simpler Home: one list, with Setup & extras in a drawer"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
