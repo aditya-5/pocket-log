@@ -67,6 +67,11 @@ export function pages() {
     }))
     state.saved = "2.json"
   }
+  // PV=empty: set up, with nothing waiting for review.
+  if (process.env.PV === "empty") {
+    state.settings = Object.assign({}, S, { setup: { shortcut: true, tried: true, seen: {} } })
+    state.drafts = []
+  }
 
   // Same start-up calls Pocket Core makes inside Scriptable's web view.
   const run = (html, js) =>

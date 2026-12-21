@@ -4030,64 +4030,61 @@ html.homeOpen #draftsBox {
   padding-left: 16px;
 }
 
-/* Optional extras before Money Manager is imported: grey placeholder rows. */
-.setupCard .skel .skRow {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
+/* Optional extras before Money Manager is imported: the real rows, blurred. */
+.setupLocked {
+  filter: blur(2.5px);
+  opacity: 0.75;
+  pointer-events: none;
+  user-select: none;
 }
-.setupCard .skel .skRow:last-child {
-  border-bottom: 0;
+
+/* Setup & extras drawer: the same rows as the checklist, inside a drawer. */
+#setupWrap .setupCard.inSheet {
+  width: 100%;
+  margin: 6px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
 }
-.skRow i,
-.skRow b,
-.skRow small {
-  display: block;
-  border-radius: 6px;
-  background: linear-gradient(90deg, #ececf0 0%, #f6f6f8 50%, #ececf0 100%);
-  background-size: 200% 100%;
-  animation: skShine 1.6s ease-in-out infinite;
+#setupWrap .g-sheet {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
-.skRow i {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-}
-.skRow span {
-  flex: 1;
+/* Empty waiting list: a calm centred message, not a stray line of grey text. */
+#settings .homeEmpty {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 56px 32px 0;
+  color: var(--muted);
 }
-.skRow b {
-  width: 55%;
-  height: 13px;
+#settings .homeEmpty b {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
 }
-.skRow small {
-  width: 38%;
-  height: 10px;
+#settings .homeEmpty small {
+  font-size: 14px;
 }
-.skRow:nth-child(2) b {
-  width: 48%;
+.homeEmptyIc {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: #eef9f1;
+  color: #34a853;
 }
-.skRow:nth-child(3) b {
-  width: 62%;
+.homeEmptyIc svg {
+  width: 22px;
+  height: 22px;
 }
-@keyframes skShine {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
+.homeEmptyIc svg * {
+  stroke: #34a853;
 }
-@media (prefers-color-scheme: dark) {
-  .skRow i,
-  .skRow b,
-  .skRow small {
-    background-image: linear-gradient(90deg, #2c2c2e 0%, #3a3a3c 50%, #2c2c2e 100%);
-  }
+#settings .homeWaitHd + .homeEmpty {
+  border-top: 0;
 }

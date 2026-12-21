@@ -417,28 +417,16 @@ function settingsUI(state) {
     document.documentElement.classList.toggle("homeOpen", ready && setupOpen)
     const n = core.filter(x => isDone(x.k)).length
     const list = xs => '<div class="g-list setupList">' + xs.map(stepRow).join("") + "</div>"
+    // Once set up, Home is one plain list; the steps and extras live in a drawer.
+    $("setupList").innerHTML = list(core) + '<div class="setupSub">Optional</div>' + list(extras)
+    $("setupList")
+      .querySelectorAll("[data-setup]")
+      .forEach(b => (b.onclick = () => (($("setupWrap").hidden = true), setupStep(b.dataset.setup))))
     $("setupBox").innerHTML = ready
-      ? '<div class="g-card setupCard done' +
-        (setupOpen ? " open" : "") +
-        '"><button class="setupDone" id="setupFold"><span class="setupTick ok">' +
-        TICK +
-        '</span><span class="g-txt">All set up<small>' +
-        (setupOpen ? "Your steps and extras" : "Tap for Apple Pay, the widget and limits") +
-        '</small></span><span class="setupChev' +
-        (setupOpen ? " open" : "") +
-        '"></span></button>' +
-        (setupOpen
-          ? '<div class="setupMore' +
-            (setupAnim ? " in" : "") +
-            '"><div>' +
-            list(core) +
-            '<div class="setupSub">Optional</div>' +
-            list(extras) +
-            "</div></div>"
-          : "") +
-        '</div><div class="g-list homeActs">' +
+      ? '<div class="g-list homeActs">' +
         actRow("cardRun", "micIc", "Open Pocket Log Shortcut", "“Hey Siri, Pocket Log”") +
         actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
+        actRow("cardSetup", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits") +
         "</div>"
       : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +
         n +
@@ -447,18 +435,15 @@ function settingsUI(state) {
         " done</small></div>" +
         list(core) +
         '<div class="setupSub">Optional</div>' +
-        // Until Money Manager is imported the extras are only placeholders: real rows appear after.
-        (S.empty
-          ? '<div class="g-list setupList skel" aria-hidden="true">' +
-            extras.map(() => '<div class="skRow"><i></i><span><b></b><small></small></span></div>').join("") +
-            "</div>"
-          : list(extras)) +
+        // Until Money Manager is imported the extras show blurred, as a preview, and can't be tapped.
+        (S.empty ? '<div class="setupLocked" aria-hidden="true" inert>' + list(extras) + "</div>" : list(extras)) +
         "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
     if ($("cardRun")) $("cardRun").onclick = () => send("runShortcut")
     if ($("cardAi")) $("cardAi").onclick = () => ($("aiWrap").hidden = false)
+    if ($("cardSetup")) $("cardSetup").onclick = () => ($("setupWrap").hidden = false)
     if ($("setupFold"))
       $("setupFold").onclick = () => {
         // Slide the steps open, or closed before redrawing without them.
@@ -556,7 +541,7 @@ function settingsUI(state) {
     $("pickWrap").hidden = true
   }
   // Tap outside a sheet to close it.
-  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap"])
+  for (const id of ["pickWrap", "sheetWrap", "apWrap", "wgWrap", "aiWrap", "limWrap", "setupWrap"])
     $(id).addEventListener("click", e => {
       if (e.target.id === id) $(id).hidden = true
     })
@@ -710,7 +695,9 @@ function settingsUI(state) {
             .map(d => waitingRow(d, true))
             .join("") +
           "</div>"
-        : '<div class="homeEmpty">All caught up</div>')
+        : '<div class="homeEmpty"><span class="homeEmptyIc">' +
+          TICK +
+          "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
     requestAnimationFrame(fitWait)
     box.querySelectorAll("[data-home]").forEach(
@@ -955,6 +942,8 @@ function settingsUI(state) {
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
     micIc:
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>',
+    setIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>',
     aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
     minus:
       '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
