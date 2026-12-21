@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.25"
+const VERSION = "1.0.26"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -9931,10 +9931,12 @@ html.homeOpen #draftsBox {
 
 /* Optional extras before Money Manager is imported: the real rows, blurred. */
 .setupLocked {
-  filter: blur(2.5px);
-  opacity: 0.75;
   pointer-events: none;
   user-select: none;
+}
+/* Only the words are softened (still readable); icons, chevrons and lines stay sharp. */
+.setupLocked .g-txt {
+  filter: blur(1.4px);
 }
 
 /* Setup & extras drawer: the same rows as the checklist, inside a drawer. */
