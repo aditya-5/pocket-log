@@ -1,8 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
     <title>Expense Review</title>
     <style>
       {{include shared/export-guide.css}}
@@ -13,9 +16,18 @@
   </head>
   <body>
     <div id="upright" aria-live="polite">
-      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <rect width="14" height="20" x="5" y="2" rx="2" ry="2"/>
-        <path d="M12 18h.01"/>
+      <svg
+        width="44"
+        height="44"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+        <path d="M12 18h.01" />
       </svg>
       <b>Turn your phone upright</b>
       <small>Pocket Log works in portrait</small>
@@ -26,8 +38,16 @@
           <button class="chevron" id="prev" aria-label="Back to transactions">Back</button>
           <h1 id="position">Expense</h1>
           <button id="batch" aria-hidden="true" tabindex="-1">
-            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            >
+              <path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12" />
             </svg>
             List
           </button>
@@ -53,7 +73,9 @@
             <span>Account</span>
             <button class="field" id="account" aria-controls="picker"></button>
           </label>
-          <label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label>
+          <label class="row"
+            ><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note" /></span
+          ></label>
         </div>
         <div id="why" hidden>
           <span id="whyText"></span>
@@ -67,9 +89,9 @@
             <button id="today">Today</button>
             <button id="world" aria-label="Change currency">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                <circle cx="12" cy="12" r="10"/>
-                <ellipse cx="12" cy="12" rx="4.5" ry="10"/>
-                <path d="M2 12H22M4 6.5H20M4 17.5H20"/>
+                <circle cx="12" cy="12" r="10" />
+                <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+                <path d="M2 12H22M4 6.5H20M4 17.5H20" />
               </svg>
             </button>
             <button id="close" aria-label="Close chooser">×</button>
@@ -101,7 +123,7 @@
               </div>
               <div id="fx" hidden>
                 <button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button>
-                <input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput">
+                <input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput" />
                 <small id="fxResult"></small>
               </div>
               <div id="calcError" role="alert"></div>
@@ -111,7 +133,9 @@
         </section>
         <div id="extra">
           <button id="toggleTag">＋ Tag</button>
-          <label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label>
+          <label id="tagLine" class="row" hidden
+            ><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag" /></span
+          ></label>
           <textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea>
         </div>
         <div id="actions">

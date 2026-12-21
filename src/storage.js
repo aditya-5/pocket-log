@@ -69,6 +69,7 @@ function markClip(t) {
 const loadLearning = () => {
   const L = readJSON("learning.json", null) || emptyLearning()
   L.seen = L.seen || []
+  L.cards = L.cards || {}
   return L
 }
 const todayISO = () => {

@@ -1,14 +1,14 @@
 {
-  "version": "0.1.83",
+  "version": "0.1.84",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Apple Pay logging (Settings): each Apple Pay tap is saved to a draft in the background, ready to review",
     "Photo shortcut: gets the currency from the receipt (e.g. Turkish lira), writes a proper note, keeps descriptions short",
     "Tidier code under the hood. Nothing changes on screen",
     "New photo shortcut on Home: receipts and bank screenshots",
     "Ready for the photo shortcut: several pictures, receipts and bank screenshots in one go",
-    "Currency list: Back and search stay fixed; old currencies removed",
-    "Tap elsewhere or swipe right to hide Delete; swipe left to show it"
+    "Currency list: Back and search stay fixed; old currencies removed"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075",
   "photo": "https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c"

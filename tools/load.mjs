@@ -28,7 +28,14 @@ const NAMES = [
   "receiptPrompt",
   "chatPrompt",
   "extractBackup",
-  "PROMPT_MARK"
+  "PROMPT_MARK",
+  "walletAmount",
+  "cleanMerchant",
+  "cardAccount",
+  "applePayFacts",
+  "applePayRow",
+  "applePayPrompt",
+  "mergeApplePay"
 ]
 
 export function load() {

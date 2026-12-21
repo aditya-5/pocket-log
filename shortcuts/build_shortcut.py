@@ -2,6 +2,7 @@
 
     python shortcuts/build_shortcut.py voice   [out.shortcut]   -> the Siri shortcut
     python shortcuts/build_shortcut.py receipt [out.shortcut]   -> the photo shortcut
+    python shortcuts/build_shortcut.py applepay [out.shortcut]  -> Apple Pay logging (runs on each Wallet tap)
 
 iPhones only import signed shortcuts. Without a Mac, sign it with the free
 Shortcuty service:
@@ -30,6 +31,55 @@ def A(ident, **params): return {"WFWorkflowActionIdentifier": ident, "WFWorkflow
 def setvar(name, value): return A("is.workflow.actions.setvariable", WFInput=value, WFSerializationType="WFTextTokenAttachment", WFVariableName=name)
 
 kind = sys.argv[1] if len(sys.argv) > 1 else "voice"
+
+if kind == "applepay":
+    # Runs by itself on every Apple Pay tap (the Wallet trigger is saved in the file; iOS imports
+    # it switched off, so people turn on Automation once). Nothing opens on screen:
+    #   1. Pocket Core saves the payment to a draft straight away and returns the AI prompt,
+    #      or SKIP when it isn't set up or Apple Pay logging is off in Settings.
+    #   2. ChatGPT picks the category and writes the note.
+    #   3. Pocket Core adds that to the saved payment. If ChatGPT isn't available the shortcut
+    #      stops at step 2 and the payment is still in the draft, filled from your rules.
+    def tx(prop):
+        return {"Type": "ExtensionInput", "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement", "PropertyName": prop}]}
+    def text(parts):
+        s, att = "", {}
+        for p in parts:
+            if isinstance(p, str): s += p; continue
+            att["{%d, 1}" % (len(s.encode("utf-16-le")) // 2)] = p; s += OBJ
+        return {"Value": {"attachmentsByRange": att, "string": s}, "WFSerializationType": "WFTextTokenString"}
+    ref = lambda n, u: {"OutputName": n, "OutputUUID": u, "Type": "ActionOutput"}
+    u_id, u_in, u_p, u_ai, u_back, g_skip = (U() for _ in range(6))
+    run = lambda u, inp: A("dk.simonbs.Scriptable.ParameterizedRunScriptIntent", UUID=u, fileName="Pocket Core", parameter=inp, runInApp=False, ShowWhenRun=False)
+    actions = [
+        A("is.workflow.actions.format.date", CustomOutputName="Payment ID", UUID=u_id, WFDate=text([{"Type": "CurrentDate"}]), WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
+        A("is.workflow.actions.gettext", CustomOutputName="Payment", UUID=u_in, WFTextActionText=text(["APPLEPAY\n", ref("Payment ID", u_id), "\n", tx("Amount"), "\n", tx("Merchant"), "\n", tx("Card or Pass")])),
+        run(u_p, out("Payment", u_in)),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="SKIP", WFInput={"Type": "Variable", "Variable": out("Output", u_p)}),
+        A("is.workflow.actions.exit"),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=2),
+        A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=text([ref("Output", u_p)])),
+        A("is.workflow.actions.gettext", CustomOutputName="Answer", UUID=u_back, WFTextActionText=text(["APPLEPAY-AI|", ref("Payment ID", u_id), "|", ref("AskChatGPT", u_ai)])),
+        run(U(), out("Answer", u_back)),
+    ]
+    any_in = ["WFAppContentItem", "WFAppStoreAppContentItem", "WFArticleContentItem", "WFContactContentItem", "WFDateContentItem",
+              "WFEmailAddressContentItem", "WFFolderContentItem", "WFGenericFileContentItem", "WFImageContentItem", "WFiTunesProductContentItem",
+              "WFLocationContentItem", "WFDCMapsLinkContentItem", "WFAVAssetContentItem", "WFPDFContentItem", "WFPhoneNumberContentItem",
+              "WFRichTextContentItem", "WFSafariWebPageContentItem", "WFStringContentItem", "WFURLContentItem"]
+    shortcut = {
+        "WFQuickActionSurfaces": [], "WFWorkflowClientVersion": "5114.0.8.3", "WFWorkflowHasOutputFallback": False,
+        "WFWorkflowHasShortcutInputVariables": True,
+        "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59511, "WFWorkflowIconStartColor": 4292093695},
+        "WFWorkflowImportQuestions": [], "WFWorkflowInputContentItemClasses": any_in,
+        "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900", "WFWorkflowNoInputBehavior": {},
+        "WFWorkflowOutputContentItemClasses": [], "WFWorkflowTypes": [],
+        "WFWorkflowTriggers": [{"WFTriggerIdentifier": "WFWalletTransactionTrigger", "WFTriggerUUID": U(), "WFTriggerSerializedParameters": {}}],
+        "WFWorkflowActions": actions,
+    }
+    with open(sys.argv[2] if len(sys.argv) > 2 else "Apple Pay Log.shortcut", "wb") as f:
+        plistlib.dump(shortcut, f, fmt=plistlib.FMT_BINARY)
+    print("wrote Apple Pay Log", len(actions), "actions")
+    sys.exit(0)
 u_listen, u_req, u_run, u_ai, u_date, u_pay, u_enc = (U() for _ in range(7))
 actions = []
 if kind == "voice":

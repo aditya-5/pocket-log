@@ -40,6 +40,18 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 
 Only the text read on your iPhone goes to ChatGPT, never the pictures. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
 
+## Apple Pay Log
+
+Runs by itself on every Apple Pay tap. The Wallet trigger ("When any card is tapped") is saved inside the shortcut, so it can be shared as a link, but **iOS adds it switched off**: open the shortcut and turn on **Automation** at the top, once.
+
+1. **Format Date**: current date as `yyyyMMddHHmmssSSS` (the payment's ID)
+2. **Text**: `APPLEPAY`, the ID, then the trigger's **Amount**, **Merchant** and **Card or Pass**, one per line
+3. **Run Script** (Pocket Core, in the background): saves the payment to an "Apple Pay" draft straight away, filled from your rules, and returns the AI prompt. It returns `SKIP` if Pocket Core isn't set up or Apple Pay logging is off in Settings, and the shortcut stops
+4. **Use Model** (ChatGPT): picks the category and writes the note
+5. **Run Script** again with `APPLEPAY-AI|<ID>|<answer>`: adds that to the saved payment. Amount, currency and date always stay as paid
+
+If ChatGPT isn't available (no signal, daily limit), the shortcut stops at step 4 and the payment is still in the draft. Only Apple Pay taps are seen, on cards whose bank sends transactions to Wallet. After you approve a payment, Pocket Core remembers which account that card belongs to.
+
 ## First run: allow the permissions
 
 Turn on ChatGPT first: **Settings → Apple Intelligence & Siri → ChatGPT** (on newer iOS, **Settings → Siri → ChatGPT**). You don't need a ChatGPT account.

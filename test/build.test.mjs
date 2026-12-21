@@ -25,8 +25,8 @@ test("the version matches docs/version.json", () => {
 })
 
 // Minimal Scriptable: an in-memory file system and the calls used on the Shortcut path.
-async function runScript({ input, settings, inApp = false }) {
-  const files = new Map(),
+async function runScript({ input, settings, inApp = false, files: start }) {
+  const files = start || new Map(),
     dirs = new Set()
   const fm = {
     documentsDirectory: () => "/docs",
@@ -37,17 +37,24 @@ async function runScript({ input, settings, inApp = false }) {
     readString: p => files.get(p),
     writeString: (p, s) => files.set(p, s),
     listContents: d => [...files.keys()].filter(f => f.startsWith(d + "/")).map(f => f.slice(d.length + 1)),
-    remove: p => files.delete(p)
+    remove: p => files.delete(p),
+    move: (a, b) => (files.set(b, files.get(a)), files.delete(a))
   }
   if (settings) files.set("/docs/Pocket Core/settings.json", JSON.stringify(settings))
   let output = null
+  globalThis.__files = files
   const env = {
     FileManager: { local: () => fm, iCloud: () => fm },
     args: { queryParameters: {}, shortcutParameter: input, plainTexts: [] },
     config: { runsInApp: inApp },
     module: { filename: "/docs/Pocket Core.js" },
     Script: { setShortcutOutput: v => (output = v), complete: () => {} },
-    Alert: class { addAction() {} async presentAlert() { return 0 } },
+    Alert: class {
+      addAction() {}
+      async presentAlert() {
+        return 0
+      }
+    },
     console
   }
   const AsyncFunction = (async () => {}).constructor
@@ -71,4 +78,41 @@ test("a photo prompt request returns the picture prompt", async () => {
 test("before setup, the shortcut is told to set up first", async () => {
   assert.equal(await runScript({ input: "PROMPT:voice\nCoffee" }), "SETUP")
   assert.equal(await runScript({ input: "PL1|20261221101500123|2026-12-21|Expense|3|GBP|-|-|-|x|-" }), "SETUP")
+})
+
+test("Apple Pay: a payment is saved to a draft at once, then the AI's answer is added", async () => {
+  const files = new Map()
+  const S = example()
+  const prompt = await runScript({
+    input: "APPLEPAY\n20261221140700123\n£3.40\nSumUp *Cafe Roma\nNorthbank Visa",
+    settings: S,
+    files
+  })
+  assert.match(prompt, /amount 3\.40, currency GBP/)
+  const draftPath = [...files.keys()].find(f => f.includes("/Drafts/"))
+  let d = JSON.parse(files.get(draftPath))
+  assert.equal(d.applePay, true)
+  assert.equal(d.rows.length, 1)
+  assert.equal(d.rows[0].note, "Cafe Roma")
+  assert.equal(d.rows[0].status, "Pending")
+
+  const again = await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nSumUp *Cafe Roma\nNorthbank Visa", files })
+  assert.match(again, /amount 3\.40/)
+  assert.equal(JSON.parse(files.get(draftPath)).rows.length, 1, "the same payment isn't added twice")
+
+  const ok = await runScript({
+    input: "APPLEPAY-AI|20261221140700123|2026-12-21|Expense|3.40|GBP|-|Food|Coffee|Coffee @ Cafe Roma|-\nEND|1",
+    files
+  })
+  assert.equal(ok, "OK")
+  d = JSON.parse(files.get(draftPath))
+  assert.equal(d.rows[0].category, "Food")
+  assert.equal(d.rows[0].note, "Coffee @ Cafe Roma")
+})
+
+test("Apple Pay: switched off in Settings, or not set up, the shortcut is told to stop", async () => {
+  const S = example()
+  S.applePayOff = true
+  assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY", settings: S }), "SKIP")
+  assert.equal(await runScript({ input: "APPLEPAY\n20261221140700123\n£3.40\nX\nY" }), "SKIP")
 })

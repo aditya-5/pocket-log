@@ -44,7 +44,10 @@ test("extractBackup finds accounts, categories and usage, unused ones included",
   const x = extractBackup(fakeBackup())
   assert.equal(x.base, "GBP")
   assert.deepEqual(x.currencies, ["EUR", "GBP"])
-  assert.deepEqual(x.accounts, [{ name: "Wallet", group: "Cash" }, { name: "Credit Card", group: "Card" }])
+  assert.deepEqual(x.accounts, [
+    { name: "Wallet", group: "Cash" },
+    { name: "Credit Card", group: "Card" }
+  ])
   assert.deepEqual(x.tree.Expense, [
     { name: "Food", subs: [{ name: "Coffee" }, { name: "Lunch" }] },
     { name: "Health", subs: [] }
@@ -54,7 +57,13 @@ test("extractBackup finds accounts, categories and usage, unused ones included",
   assert.equal(x.used["Expense|Food"], 2)
   assert.equal(x.used["Expense|Health"], 0, "never-used categories are still listed")
   assert.equal(x.used["Expense|Food|Lunch"], 0, "deleted entries don't count")
-  assert.deepEqual(x.history[0], { note: "Coffee @ Pret", type: "Expense", category: "Food", subcategory: "Coffee", account: "Credit Card" })
+  assert.deepEqual(x.history[0], {
+    note: "Coffee @ Pret",
+    type: "Expense",
+    category: "Food",
+    subcategory: "Coffee",
+    account: "Credit Card"
+  })
   assert.equal(x.history.length, 3)
 })
 

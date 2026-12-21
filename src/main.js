@@ -230,6 +230,10 @@ async function openSettings(pending) {
         }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
+      } else if (action === "getApplePayShortcut") {
+        const url = (LATEST && LATEST.applepay) || APPLEPAY_URL
+        if (url) Safari.open(url)
+        else await reply({ toast: { title: "Coming soon", sub: "The Apple Pay shortcut isn't published yet." } })
       } else if (action === "getPhotoShortcut") {
         Safari.open((LATEST && LATEST.photo) || PHOTO_URL)
       } else if (action === "openIosSettings") {
@@ -325,6 +329,7 @@ function learnApproved(L, file, rows) {
     const id = file + "#" + i
     if (r.status !== "Approved" || L.seen.includes(id)) return
     learnOne(L, r)
+    if (r.card && r.account) L.cards[r.card] = r.account
     const t = L.tallies[merchantKey(r.note)]
     if (t) t.rev = (t.rev || 0) + 1
     L.seen.push(id)
@@ -490,7 +495,13 @@ function listDrafts() {
     try {
       const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
       const left = rows.filter(r => r.status === "Pending").length
-      if (left) out.push({ file: f, label: draftLabel(f), detail: rows.length + " entries · " + left + " to review" })
+      const ap = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).applePay
+      if (left)
+        out.push({
+          file: f,
+          label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
+          detail: rows.length + (ap ? " payments · " : " entries · ") + left + " to review"
+        })
     } catch (e) {}
     if (out.length >= 8) break
   }
@@ -535,6 +546,64 @@ async function startReview(packet, id, S, host) {
   return await review({ i: 0, rows: freshRows(rows, S.base), newReview: true }, file, S, host)
 }
 
+// ---- Apple Pay: the Wallet trigger calls in twice per payment, without opening anything ----
+// The newest Apple Pay draft that still has payments to review; a new one if none.
+function applePayDraft() {
+  for (const f of fm
+    .listContents(draftsDir)
+    .filter(x => x.endsWith(".json"))
+    .sort()
+    .reverse()) {
+    try {
+      const s = JSON.parse(fm.readString(fm.joinPath(draftsDir, f)))
+      if (s.applePay && s.rows.some(r => r.status === "Pending")) return { file: f, s }
+    } catch (e) {}
+  }
+  return { file: stamp() + ".json", s: { i: 0, rows: [], newReview: true, applePay: true } }
+}
+// 1. APPLEPAY / id / amount / merchant / card: save the payment straight away (rules only), then
+//    return the AI prompt. "SKIP" tells the shortcut to stop (not set up, or switched off).
+function applePayIn(input) {
+  const [, id, amount, merchant, card] = input.split("\n").map(x => x.trim())
+  const S = loadSettings()
+  if (!S || S.applePayOff || !/^\d{17}$/.test(id || "")) return "SKIP"
+  const L = loadLearning(),
+    pay = applePayFacts(S, L, { id, amount, merchant, card })
+  const d = applePayDraft()
+  if (!d.s.rows.some(r => r.payId === id)) {
+    d.s.rows.push(freshRows([applePayRow(L, pay)], S.base)[0])
+    fm.writeString(fm.joinPath(draftsDir, d.file), JSON.stringify(d.s))
+    bumpStats(st => {
+      st.applePay = (st.applePay || 0) + 1
+      st.received++
+    })
+  }
+  return applePayPrompt(S, L, pay)
+}
+// 2. APPLEPAY-AI|id|reply: put the AI's category and note on the saved payment.
+function applePayAi(id, reply) {
+  const S = loadSettings()
+  if (!S) return "SKIP"
+  const L = loadLearning()
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json"))) {
+    const path = fm.joinPath(draftsDir, f)
+    let s
+    try {
+      s = JSON.parse(fm.readString(path))
+    } catch (e) {
+      continue
+    }
+    const i = s.applePay ? s.rows.findIndex(r => r.payId === id && r.status === "Pending") : -1
+    if (i < 0) continue
+    const next = mergeApplePay(s.rows[i], reply, S, L)
+    if (!next) return "KEPT"
+    s.rows[i] = freshRows([next], S.base)[0]
+    fm.writeString(path, JSON.stringify(s))
+    return "OK"
+  }
+  return "GONE"
+}
+
 // ---- Entry point ----
 async function main() {
   const input = String(args.queryParameters.data || args.shortcutParameter || (args.plainTexts || [])[0] || "")
@@ -553,6 +622,13 @@ async function main() {
     Script.setShortcutOutput(
       pm[1].toLowerCase() === "voice" ? voicePrompt(S, L, text, todayISO()) : receiptPrompt(S, L, text, todayISO())
     )
+    Script.complete()
+    return
+  }
+
+  if (/^APPLEPAY\n/.test(input) || /^APPLEPAY-AI\|/.test(input)) {
+    const m = /^APPLEPAY-AI\|(\d{17})\|([\s\S]*)$/.exec(input)
+    Script.setShortcutOutput(m ? applePayAi(m[1], m[2]) : applePayIn(input))
     Script.complete()
     return
   }
