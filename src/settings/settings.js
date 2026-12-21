@@ -370,24 +370,24 @@ function settingsUI(state) {
       "<small>" +
       esc(x.d) +
       "</small></div>" +
-      (ok ? (x.k === "shortcut" ? '<span class="setupAgain">Get again</span>' : "") : '<span class="g-chev"></span>') +
+      (ok && x.k !== "shortcut" ? "" : '<span class="g-chev"></span>') +
       "</button>"
     )
   }
   function renderSetup() {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
-      ready = core.every(x => isDone(x.k)),
-      visible = !ready || !SETUP().hidden
-    $("homeHero").hidden = !ready
-    $("runShortcut").textContent = "Open Pocket Log"
-    if (!visible) return ($("setupBox").innerHTML = "")
+      ready = core.every(x => isDone(x.k))
+    // One card on Home: the checklist while setting up; once set up, Open Pocket Log on
+    // top, the finished steps folded into one line, then the optional extras.
+    $("homeHero").hidden = true
     const n = core.filter(x => isDone(x.k)).length
     // Once the main steps are done they fold into one line (tap to see them again).
     $("setupBox").innerHTML =
       '<div class="g-card setupCard">' +
       (ready
-        ? '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
+        ? '<div class="setupRun"><b>“Hey Siri, Pocket Log”</b><button class="g-btn fill g-main wide" id="cardRun">Open Pocket Log</button></div>' +
+          '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
           TICK +
           "</span><b>Set up · " +
           n +
@@ -401,22 +401,16 @@ function settingsUI(state) {
       '<div class="setupSub">Optional</div><div class="g-list setupList">' +
       extras.map(stepRow).join("") +
       "</div>" +
-      '<div class="setupFoot"><button class="g-link" id="setupGuide">Guide ›</button>' +
-      (ready ? '<button class="g-link" id="setupHide">Hide</button>' : "") +
-      "</div></div>"
+      '<div class="setupFoot"><button class="g-link" id="setupGuide">Guide ›</button></div>' +
+      "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
     $("setupGuide").onclick = () => show("about")
+    if ($("cardRun")) $("cardRun").onclick = () => send("runShortcut")
     if ($("setupFold"))
       $("setupFold").onclick = () => {
         setupOpen = !setupOpen
-        renderSetup()
-      }
-    if ($("setupHide"))
-      $("setupHide").onclick = () => {
-        SETUP().hidden = true
-        send("saveSettings", S)
         renderSetup()
       }
   }
@@ -435,14 +429,6 @@ function settingsUI(state) {
     else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
     else if (k === "ai") $("aiWrap").hidden = false
-  }
-  // Settings → Setup checklist brings the card back after Hide, opened up.
-  $("openSetup").onclick = () => {
-    SETUP().hidden = false
-    setupOpen = true
-    send("saveSettings", S)
-    renderSetup()
-    document.querySelector('#tabbar [data-tab="settings"]').click()
   }
   $("runShortcut").onclick = () => send("runShortcut")
   $("apOn").onchange = () => {
