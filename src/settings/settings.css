@@ -4093,3 +4093,15 @@ html.homeOpen #draftsBox {
 #settings .homeWaitHd + .homeEmpty {
   border-top: 0;
 }
+
+/* Small lock in place of the chevron on steps that open later. */
+.setupLock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #aeaeb2;
+  margin-left: 6px;
+}
+.setupLocked .setupLock {
+  filter: none;
+}

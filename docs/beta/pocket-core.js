@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.27"
+const VERSION = "1.0.28"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4233,8 +4233,12 @@ function initEx(root) {
   const TICK =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
   const seen = () => (SETUP().seen = SETUP().seen || {})
+  // Steps unlock in order: import first, then the shortcut, then everything else.
+  const isLocked = k => (k === "backup" ? false : k === "shortcut" ? !!S.empty : !!S.empty || !SETUP().shortcut)
+  const LOCK =
+    '<span class="setupLock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>'
   function stepRow(x) {
-    const later = S.empty && x.k !== "backup" ? " disabled" : ""
+    const later = isLocked(x.k) ? " disabled" : ""
     if (x.extra)
       return (
         '<button class="g-row setupRow" data-setup="' +
@@ -4249,7 +4253,9 @@ function initEx(root) {
         esc(x.t) +
         "<small>" +
         esc(x.k === "applePay" ? (S.applePayOn ? "On · each tap waits for review" : "Off") : x.d) +
-        '</small></div><span class="g-chev"></span></button>'
+        "</small></div>" +
+        (later ? LOCK : '<span class="g-chev"></span>') +
+        "</button>"
       )
     const ok = isDone(x.k)
     return (
@@ -4266,7 +4272,7 @@ function initEx(root) {
       "<small>" +
       esc(x.d) +
       "</small></div>" +
-      (ok && x.k === "backup" ? "" : '<span class="g-chev"></span>') +
+      (ok && x.k === "backup" ? "" : later && !ok ? LOCK : '<span class="g-chev"></span>') +
       "</button>"
     )
   }
@@ -4314,7 +4320,9 @@ function initEx(root) {
         list(core) +
         '<div class="setupSub">Optional</div>' +
         // Until Money Manager is imported the extras show blurred, as a preview, and can't be tapped.
-        (S.empty ? '<div class="setupLocked" aria-hidden="true" inert>' + list(extras) + "</div>" : list(extras)) +
+        (isLocked("applePay")
+          ? '<div class="setupLocked" aria-hidden="true" inert>' + list(extras) + "</div>"
+          : list(extras)) +
         "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
@@ -9988,6 +9996,18 @@ html.homeOpen #draftsBox {
 }
 #settings .homeWaitHd + .homeEmpty {
   border-top: 0;
+}
+
+/* Small lock in place of the chevron on steps that open later. */
+.setupLock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #aeaeb2;
+  margin-left: 6px;
+}
+.setupLocked .setupLock {
+  filter: none;
 }
 #upright {
   display: none;
