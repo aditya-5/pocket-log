@@ -55,10 +55,12 @@ if kind == "applepay":
         A("is.workflow.actions.format.date", CustomOutputName="Payment ID", UUID=u_id, WFDate=text([{"Type": "CurrentDate"}]), WFDateFormat="yyyyMMddHHmmssSSS", WFDateFormatStyle="Custom", WFTimeFormatStyle="None"),
         A("is.workflow.actions.gettext", CustomOutputName="Payment", UUID=u_in, WFTextActionText=text(["APPLEPAY\n", ref("Payment ID", u_id), "\n", tx("Amount"), "\n", tx("Merchant"), "\n", tx("Card or Pass")])),
         run(u_p, out("Payment", u_in)),
-        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="SKIP", WFInput={"Type": "Variable", "Variable": out("Output", u_p)}),
+        # As text, so the If below can compare it with a typed word.
+        setvar("prompt", out("Output", u_p)),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=0, WFCondition=4, WFConditionalActionString="SKIP", WFInput={"Type": "Variable", "Variable": var("prompt")}),
         A("is.workflow.actions.exit"),
         A("is.workflow.actions.conditional", GroupingIdentifier=g_skip, WFControlFlowMode=2),
-        A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=text([ref("Output", u_p)])),
+        A("is.workflow.actions.askllm", CustomOutputName="AskChatGPT", FollowUp=False, UUID=u_ai, WFGenerativeResultType="Text", WFLLMModel="ChatGPT", WFLLMPrompt=text([{"Type": "Variable", "VariableName": "prompt"}])),
         A("is.workflow.actions.gettext", CustomOutputName="Answer", UUID=u_back, WFTextActionText=text(["APPLEPAY-AI|", ref("Payment ID", u_id), "|", ref("AskChatGPT", u_ai)])),
         run(U(), out("Answer", u_back)),
     ]

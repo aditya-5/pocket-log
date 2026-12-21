@@ -500,7 +500,11 @@ function listDrafts() {
         out.push({
           file: f,
           label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
-          detail: rows.length + (ap ? " payments · " : " entries · ") + left + " to review"
+          detail:
+            rows.length +
+            (ap ? (rows.length === 1 ? " payment · " : " payments · ") : rows.length === 1 ? " entry · " : " entries · ") +
+            left +
+            " to review"
         })
     } catch (e) {}
     if (out.length >= 8) break
