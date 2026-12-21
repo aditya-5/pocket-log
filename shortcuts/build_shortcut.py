@@ -181,7 +181,7 @@ if kind == "receipt":
     # Bank statement: pick PDF or CSV files, pull their text, and finish here with the
     # statement prompt. Each file goes in by itself (Get Variable), so Get Text from PDF
     # takes it as its input without naming a parameter.
-    g_files = U()
+    g_files, g_scan, u_ocr2 = U(), U(), U()
     u_pick, u_item, u_pdf, u_ft, u_fj, u_fd, u_f0, u_f1 = (U() for _ in range(8))
     branch = [
         A("is.workflow.actions.file.select", CustomOutputName="Statements", UUID=u_pick, SelectMultiple=True),
@@ -192,9 +192,16 @@ if kind == "receipt":
         setvar("divider", out("Empty F2", u_f1)),
         A("is.workflow.actions.repeat.each", GroupingIdentifier=g_files, WFControlFlowMode=0, WFInput=var("files")),
         A("is.workflow.actions.getvariable", CustomOutputName="File", UUID=u_item, WFVariable=var("Repeat Item")),
-        A("is.workflow.actions.gettextfrompdf", CustomOutputName="File Text", UUID=u_pdf),
+        A("is.workflow.actions.gettextfrompdf", CustomOutputName="File Text", UUID=u_pdf, WFInput=var("Repeat Item")),
         A("is.workflow.actions.text.trimwhitespace", CustomOutputName="File Clean", UUID=u_ft, WFInput=tokens([("out", "File Text", u_pdf)])),
-        A("is.workflow.actions.gettext", CustomOutputName="Joined F", UUID=u_fj, WFTextActionText=tokens([("var", "transcript"), ("var", "divider"), ("out", "File Clean", u_ft)])),
+        setvar("filetext", out("File Clean", u_ft)),
+        # Nothing read (a scanned PDF, or the PDF step got no file): read the pages as
+        # pictures instead, with the same text recognition the photo options use.
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_scan, WFControlFlowMode=0, WFCondition=101, WFInput={"Type": "Variable", "Variable": var("filetext")}),
+        A("is.workflow.actions.extracttextfromimage", CustomOutputName="Page Text", UUID=u_ocr2, WFImage=var("Repeat Item")),
+        setvar("filetext", out("Page Text", u_ocr2)),
+        A("is.workflow.actions.conditional", GroupingIdentifier=g_scan, WFControlFlowMode=2),
+        A("is.workflow.actions.gettext", CustomOutputName="Joined F", UUID=u_fj, WFTextActionText=tokens([("var", "transcript"), ("var", "divider"), ("var", "filetext")])),
         setvar("transcript", out("Joined F", u_fj)),
         A("is.workflow.actions.gettext", CustomOutputName="Divider F", UUID=u_fd, WFTextActionText="\n---NEXT FILE---\n"),
         setvar("divider", out("Divider F", u_fd)),
