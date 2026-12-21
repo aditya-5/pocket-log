@@ -247,8 +247,6 @@ async function openSettings(pending) {
         Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent("Pocket Log"))
       } else if (action === "openIosSettings") {
         Safari.open("App-prefs:")
-      } else if (action === "listDrafts") {
-        await reply({ drafts: listDrafts() })
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)

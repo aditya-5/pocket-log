@@ -742,115 +742,77 @@ function settingsUI(state) {
   }
   // The bottom fade shows only while there's more list below.
   const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
-  // Home's pull gestures, anywhere on the page (the list scrolls first when it can):
-  // pull up past the end opens See all; pull down checks for new entries. Each shows a
-  // ring that fills as you pull, like a browser's pull-to-refresh.
+  // Home's review list: pulling up past its end opens See all, when some reviews aren't
+  // on Home. A ring fills as you pull, like a browser's pull-to-refresh. The page itself
+  // never moves.
   const PULL = 64
-  function pullPill(id, text) {
-    const el = document.createElement("div")
-    el.id = id
-    el.className = "pullPill"
-    el.innerHTML =
-      '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span>' +
-      text +
-      "</span>"
-    document.body.appendChild(el)
-    return el
-  }
-  const pullUp = pullPill("pullAll", ""),
-    pullDown = pullPill("pullNew", "")
-  function paintPull(el, p, at, txt, ready) {
-    const k = Math.min(p / PULL, 1)
-    el.style.top = at + "px"
-    el.style.opacity = Math.min(p / 20, 1)
-    el.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * (el === pullUp ? 16 : -16) + "px)"
-    el.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
-    el.classList.toggle("ready", k >= 1)
-    el.querySelector("span").textContent = k >= 1 ? ready : txt
-  }
+  const pullUp = document.createElement("div")
+  pullUp.id = "pullAll"
+  pullUp.className = "pullPill"
+  pullUp.innerHTML =
+    '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span></span>'
+  document.body.appendChild(pullUp)
   ;(() => {
     const home = $("settings")
     let y0 = 0,
       p = 0,
-      dir = 0,
-      w = null,
-      inList = false
-    const atEnd = () => !w || w.scrollTop + w.clientHeight >= w.scrollHeight - 2
-    const atTop = () => !w || w.scrollTop <= 0
+      on = false,
+      w = null
+    const atEnd = () => w.scrollTop + w.clientHeight >= w.scrollHeight - 2
     const hidden = () => Number($("draftsBox").dataset.hidden || 0)
     const paint = () => {
       const bar = $("tabbar"),
-        bottom = bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight
-      const n = hidden()
-      paintPull(pullUp, dir < 0 ? p : 0, bottom - 52, "Pull up for " + n + " more", "Release for all reviews")
-      paintPull(pullDown, dir > 0 ? p : 0, 74, "Pull to check for new entries", "Release to check")
-      home.querySelector(".g-wrap").style.transform = dir > 0 && p ? "translateY(" + p * 0.4 + "px)" : ""
+        k = Math.min(p / PULL, 1)
+      pullUp.style.top = (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - 52 + "px"
+      pullUp.style.opacity = Math.min(p / 20, 1)
+      pullUp.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * 16 + "px)"
+      pullUp.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
+      pullUp.classList.toggle("ready", k >= 1)
+      pullUp.querySelector("span").textContent =
+        k >= 1 ? "Release for all reviews" : "Pull up for " + hidden() + " more"
+    }
+    const reset = () => {
+      pullUp.style.transition = "opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1)"
+      p = 0
+      paint()
+      on = false
     }
     home.addEventListener(
       "touchstart",
       e => {
         w = home.querySelector(".homeWait")
-        inList = !!(w && w.contains(e.target))
-        y0 = e.touches[0].clientY
+        on = false
         p = 0
-        dir = 0
-        ;[pullUp, pullDown, home.querySelector(".g-wrap")].forEach(x => (x.style.transition = ""))
+        pullUp.style.transition = ""
+        if (!w || !w.contains(e.target) || !(hidden() > 0)) w = null
+        y0 = e.touches[0].clientY
       },
       { passive: true }
     )
     home.addEventListener(
       "touchmove",
       e => {
-        if (CUR !== "settings" || document.querySelector(".g-scrim:not([hidden])")) return
-        const y = e.touches[0].clientY,
-          dy = y - y0
-        if (!dir) {
-          // Let the list scroll until it reaches its end, then start pulling from there.
-          if (dy < 0 && inList && !atEnd()) return ((y0 = y), undefined)
-          if (dy > 0 && inList && !atTop()) return ((y0 = y), undefined)
-          if (Math.abs(dy) < 4) return
-          // Pulling up only means something when some reviews aren't on Home.
-          if (dy < 0 && !(hidden() > 0)) return
-          dir = dy < 0 ? -1 : 1
+        if (!w || CUR !== "settings") return
+        const y = e.touches[0].clientY
+        // The list scrolls first; the pull starts once it reaches its end.
+        if (!on) {
+          if (!atEnd() || y >= y0) return ((y0 = Math.max(y0, y)), undefined)
+          on = true
+          y0 = y
         }
         e.preventDefault()
-        p = Math.max(0, Math.min(Math.abs(dy) * 0.5, PULL + 26))
-        if ((dir < 0 && dy > 0) || (dir > 0 && dy < 0)) p = 0
+        p = Math.max(0, Math.min((y0 - y) * 0.5, PULL + 26))
         paint()
       },
       { passive: false }
     )
-    // iOS cancels the touch when it takes over scrolling: put everything back.
-    home.addEventListener("touchcancel", () => {
-      if (!dir) return
-      p = 0
-      paint()
-      dir = 0
-    })
+    // iOS cancels the touch when it takes over scrolling: put the pill away.
+    home.addEventListener("touchcancel", () => on && reset())
     home.addEventListener("touchend", () => {
-      if (!dir) return
-      const go = p >= PULL,
-        d = dir
-      ;[pullUp, pullDown, home.querySelector(".g-wrap")].forEach(
-        x => (x.style.transition = "opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1)")
-      )
-      if (go && d > 0) {
-        // Spin while the list is fetched again, then tuck the ring away.
-        pullDown.classList.add("spin")
-        pullDown.querySelector("span").textContent = "Checking…"
-        home.querySelector(".g-wrap").style.transform = ""
-        send("listDrafts")
-        setTimeout(() => {
-          pullDown.classList.remove("spin", "ready")
-          p = 0
-          paint()
-        }, 800)
-      } else {
-        p = 0
-        paint()
-      }
-      dir = 0
-      if (go && d < 0) show("draftsPage")
+      if (!on) return
+      const go = p >= PULL
+      reset()
+      if (go) show("draftsPage")
     })
   })()
   addEventListener("resize", () => fitWait())

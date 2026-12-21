@@ -4601,19 +4601,14 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   color: var(--ink);
   font-weight: 600;
 }
-.pullPill.spin svg {
-  animation: pullSpin 0.7s linear infinite;
-}
-.pullPill.spin .pa {
-  stroke-dashoffset: 40 !important;
-}
-@keyframes pullSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 /* Waiting reviews on Home: a grey "pending" clock. */
 .g-ic.pendIc {
   color: #8e8e93;
+}
+
+/* No rubber-band bounce on the page itself; only the review list scrolls on Home. */
+html,
+body {
+  overscroll-behavior-y: none;
 }
