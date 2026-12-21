@@ -1,13 +1,13 @@
 {
-  "version": "1.0.52",
+  "version": "1.0.53",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Check your setup: full-size Looks right button; drawer stays below the top buttons",
     "Pull up for See all only when Home can't hold every review",
     "Pull pill stays on one line and never gets stuck",
     "Pull down anywhere on Home to check for new entries; pull up for all reviews",
-    "Backup drawer: 'Set Up Later' button",
-    "Pull up past the end of Home's waiting list to open See all"
+    "Backup drawer: 'Set Up Later' button"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

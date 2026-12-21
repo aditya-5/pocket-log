@@ -4523,7 +4523,18 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   margin: 12px 18px;
 }
 #checkWrap #looksRight {
+  flex: none;
+  height: 50px;
+  min-height: 50px;
   margin-top: 14px;
+}
+/* Stays below the close and share buttons at the top of the screen. */
+.checkSheet {
+  max-height: calc(100vh - 130px);
+  max-height: calc(100dvh - 130px);
+}
+.checkSheet > b {
+  flex: none;
 }
 
 /* Fold step 1: the Setup & extras row grows in at the very top of the card. */

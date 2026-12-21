@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.52"
+const VERSION = "1.0.53"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -10672,7 +10672,18 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   margin: 12px 18px;
 }
 #checkWrap #looksRight {
+  flex: none;
+  height: 50px;
+  min-height: 50px;
   margin-top: 14px;
+}
+/* Stays below the close and share buttons at the top of the screen. */
+.checkSheet {
+  max-height: calc(100vh - 130px);
+  max-height: calc(100dvh - 130px);
+}
+.checkSheet > b {
+  flex: none;
 }
 
 /* Fold step 1: the Setup & extras row grows in at the very top of the card. */
