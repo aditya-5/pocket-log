@@ -1,9 +1,9 @@
 {
-  "version": "0.1.97",
+  "version": "0.1.98",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
-    "Redesigned home screen widget, with a guide to add it (Settings → Home screen widget)",
+    "Redesigned home screen widget, with a step-by-step guide to add it (Settings → Home screen widget)",
     "Apple Pay logging: switch it on in Settings, and a step-by-step guide to set up the shortcut",
     "Home screen widget: entries to review and today's spend (add a Scriptable widget, choose Pocket Core)",
     "Photo shortcut now includes Bank statement",

@@ -3396,3 +3396,105 @@ html.noAnim::before {
   color: #ff573d;
   font-weight: 600;
 }
+.wgGrid.dim i {
+  animation: none;
+  opacity: 0.45;
+  filter: blur(1px);
+}
+.wgGrid.short {
+  padding-top: 30px;
+}
+.wgIconRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 30px 0 0 40px;
+}
+.exPh .wgSc.big {
+  width: 70px;
+  height: 70px;
+  border-radius: 17px;
+  font-size: 26px;
+}
+.exPh .wgIconRow small {
+  color: #fff;
+  font-size: 14px;
+}
+.exPh .wgMenu {
+  margin: 16px 0 0 30px;
+  width: 270px;
+}
+.wgSizesRow {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.wgSizesRow span {
+  border: 2.5px solid #333;
+  border-radius: 7px;
+}
+.wgSizesRow .sq4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 5px;
+  border: none;
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 9px;
+}
+.wgSizesRow .sq4 i {
+  width: 11px;
+  height: 11px;
+  border: 2.5px solid #333;
+  border-radius: 4px;
+}
+.wgSizesRow .sz.s {
+  width: 30px;
+  height: 30px;
+}
+.wgSizesRow .sz.w {
+  width: 50px;
+  height: 26px;
+}
+.wgSizesRow .sz.l {
+  width: 36px;
+  height: 40px;
+}
+.wgSizesRow .sz.hl {
+  border-color: #ff573d;
+  background: rgba(255, 87, 61, 0.18);
+  box-shadow: 0 0 0 4px rgba(255, 87, 61, 0.3);
+  animation: exRing 1.6s ease-in-out infinite;
+}
+.exPh .wgMenu span.red {
+  color: #ff3b30;
+}
+.wgChoose {
+  margin: 26px 0 0 30px;
+  width: 190px;
+  height: 190px;
+  border-radius: 30px;
+  background: #fff;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: #111;
+}
+.exPh .wgBraces {
+  font-size: 28px;
+  color: #8e8e93;
+  font-weight: 700;
+}
+.exPh .wgChoose b {
+  font-size: 19px;
+  color: #111;
+  margin-top: 6px;
+}
+.exPh .wgChoose small {
+  color: #8e8e93;
+  font-size: 13px;
+}
