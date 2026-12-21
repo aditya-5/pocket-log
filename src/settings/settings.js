@@ -341,6 +341,7 @@ function settingsUI(state) {
     $("edit").innerHTML = ICON.gPencil
     $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     $("apOn").checked = !!S.applePayOn
+    modelView()
     apView()
     renderSetup()
   }
@@ -616,6 +617,7 @@ function settingsUI(state) {
     "wgWrap",
     "aiWrap",
     "limWrap",
+    "modelWrap",
     "setupWrap",
     "guideWrap",
     "checkWrap"
@@ -707,10 +709,30 @@ function settingsUI(state) {
   }
   $("openAbout").onclick = openGuide
   $("openIosSettings").onclick = () => send("openIosSettings")
+  // AI model: Auto (ChatGPT, on-device when offline), always ChatGPT, or always on-device.
+  const MODEL_NAMES = { auto: "Auto · on-device when offline", chatgpt: "ChatGPT", device: "On-device" }
+  function modelView() {
+    const m = (S && S.aiModel) || "auto"
+    $("modelSummary").textContent = MODEL_NAMES[m]
+    document.querySelectorAll("#modelWrap [data-model]").forEach(b => b.classList.toggle("on", b.dataset.model === m))
+  }
+  $("openModel").onclick = () => {
+    modelView()
+    $("modelWrap").hidden = false
+  }
+  document.querySelectorAll("#modelWrap [data-model]").forEach(
+    b =>
+      (b.onclick = () => {
+        S.aiModel = b.dataset.model
+        send("saveSettings", S)
+        modelView()
+        setTimeout(() => ($("modelWrap").hidden = true), 250)
+      })
+  )
   $("resetAll").onclick = () =>
     confirmSheet(
       "Reset Pocket Log?",
-      "Your settings, learned rules and waiting reviews are deleted, and setup starts again. Money Manager isn't touched.",
+      "Your settings, learned rules, reviews and Pocket Log's copies of import files are deleted, and setup starts again. Money Manager isn't touched.",
       "Reset Everything",
       () => send("resetAll")
     )

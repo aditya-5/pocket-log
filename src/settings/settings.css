@@ -4668,3 +4668,35 @@ body {
 .g-seg button.on::after {
   transform: scaleX(1);
 }
+
+/* AI model choices: whole cards are buttons, the chosen one ticked. */
+.modelOpts {
+  gap: 10px;
+}
+.modelOpts .opt {
+  width: 100%;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+.modelOpts .opt.on {
+  background: #fff8f6;
+}
+.optTick {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #d1d1d6;
+}
+.opt.on .optTick {
+  border-color: var(--accent);
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+}
+.pickHow.small {
+  font-size: 12.5px;
+  margin-top: 12px;
+}

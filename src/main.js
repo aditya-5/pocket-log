@@ -257,6 +257,9 @@ async function openSettings(pending) {
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
+        // Old import files too, or entries logged before the reset come back as duplicates.
+        if (fm.fileExists(P("Exports")))
+          for (const f of fm.listContents(P("Exports"))) fm.remove(fm.joinPath(P("Exports"), f))
         S = null
         L = emptyLearning()
         await reply({ fresh: true, toast: "Pocket Log was reset" })
@@ -348,6 +351,37 @@ function lastPrompt() {
     return Date.now() - p.at < 15 * 60e3 ? p : null
   } catch (e) {
     return null
+  }
+}
+// Which AI the shortcut should ask. Auto uses ChatGPT, and Apple's on-device model when
+// there's no internet. Remembered for 15 minutes so the review can say how it was made.
+async function pickModel() {
+  const S = loadSettings() || {},
+    pref = S.aiModel || "auto"
+  let model = pref === "device" ? "device" : "chatgpt"
+  if (pref === "auto") {
+    try {
+      const r = new Request("https://www.apple.com/library/test/success.html")
+      r.timeoutInterval = 4
+      await r.loadString()
+      if (!r.response || r.response.statusCode >= 400) model = "device"
+    } catch (e) {
+      model = "device"
+    }
+  }
+  fm.writeString(P("last-model.json"), JSON.stringify({ model, at: Date.now() }))
+  return model
+}
+// True when the reply now arriving was made by the on-device model. Forgets it after.
+function madeOnDevice() {
+  const f = P("last-model.json")
+  if (!fm.fileExists(f)) return false
+  try {
+    const m = JSON.parse(fm.readString(f))
+    fm.remove(f)
+    return m.model === "device" && Date.now() - m.at < 15 * 60e3
+  } catch (e) {
+    return false
   }
 }
 // "2 pictures · 1 entry found": said on the review when pictures gave fewer entries.
@@ -687,7 +721,13 @@ function newDraft(packet, file, S, host) {
   })
   const lp = host ? null : lastPrompt(),
     statement = !!lp && lp.mode === "statement",
-    notice = picturesNotice(lp, rows.length)
+    device = !host && madeOnDevice(),
+    notice = [
+      device ? "Made with Apple's on-device model. Check each entry closely." : "",
+      picturesNotice(lp, rows.length)
+    ]
+      .filter(Boolean)
+      .join(" · ")
   // A statement repeats what's already imported: leave those rows out (they can be put back).
   // A match still waiting in another draft only gets the Duplicate? warning, since that
   // draft may never be shared.
@@ -998,6 +1038,13 @@ async function main() {
           ? statementPrompt(S, L, text, todayISO())
           : receiptPrompt(S, L, text, todayISO())
     )
+    Script.complete()
+    return
+  }
+
+  // 0. The shortcut asks which AI to use: "chatgpt" or "device" (Apple's on-device model).
+  if (/^MODEL\?/.test(input)) {
+    Script.setShortcutOutput(await pickModel())
     Script.complete()
     return
   }
