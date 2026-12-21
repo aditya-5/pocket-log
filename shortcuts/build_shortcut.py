@@ -46,9 +46,13 @@ else:
     u_shot, u_cam, u_sel, u_t0, u_t1, u_ocr, u_trim, u_ph, u_join, u_div = (U() for _ in range(10))
     cond = lambda g, mode, name=None: A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=mode, **({"WFCondition": 101, "WFInput": {"Type": "Variable", "Variable": var(name)}} if mode == 0 else {}))
     item = lambda title: A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=1, WFMenuItemTitle=title)
+    # Siri's panel stays on screen while the shortcut runs. A screenshot can't be taken
+    # under it and the shortcut hangs, so close it first, as the personal Pocket Log did.
     actions += [
+        A("is.workflow.actions.dismisssiri"),
         A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Cancel"], WFMenuPrompt="Add pictures"),
         item("Scan screen"),
+        A("is.workflow.actions.dismisssiri"),
         A("is.workflow.actions.delay", WFDelayTime=2),
         A("is.workflow.actions.takescreenshot", CustomOutputName="Screenshot", UUID=u_shot, WFTakeScreenshotScreenshotType="Full Screen"),
         setvar("photos", out("Screenshot", u_shot)),

@@ -31,11 +31,12 @@ If step 5 returns `SETUP`, open Pocket Core in Scriptable once and import your b
 
 ## Receipt Log (Receipt Test)
 
-1. **Choose from Menu** "Add pictures": **Scan screen** (waits 2 s, then takes a screenshot of whatever is on screen), **Take photo**, **Choose from Photos** (several at once), Cancel
-2. If nothing was picked, stop
-3. **Repeat with Each** picture: **Extract Text from Image**, trim it, and join the pictures with a `---NEXT RECEIPT---` line. An unreadable picture becomes `[Unreadable picture]`
-4. **Text**: `PROMPT:receipt`, then a new line, then the joined text
-5. Steps 5 to 9 from Spend Test, unchanged
+1. **Dismiss Siri** (a screenshot can't be taken while Siri's panel is showing)
+2. **Choose from Menu** "Add pictures": **Scan screen** (closes Siri again, waits 2 s, then takes a screenshot of whatever is on screen), **Take photo**, **Choose from Photos** (several at once), Cancel
+3. If nothing was picked, stop
+4. **Repeat with Each** picture: **Extract Text from Image**, trim it, and join the pictures with a `---NEXT RECEIPT---` line. An unreadable picture becomes `[Unreadable picture]`
+5. **Text**: `PROMPT:receipt`, then a new line, then the joined text
+6. Steps 5 to 9 from Pocket Log, unchanged
 
 Only the text read on your iPhone goes to ChatGPT, never the pictures. One run can mix receipts and bank-app screenshots: each receipt is one transaction, each bank screenshot can be several, and a purchase that shows up twice is listed once.
 
