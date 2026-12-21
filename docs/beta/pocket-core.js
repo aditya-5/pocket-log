@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.46"
+const VERSION = "1.0.47"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -10480,6 +10480,19 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 }
 #aiWrap .aiSteps li.btnStep > .g-btn {
   flex: 1;
+}
+
+/* The two backup buttons share one height and line. */
+#pickWrap .pickBtns {
+  align-items: stretch;
+  margin-top: 6px;
+}
+#pickWrap .pickBtns .g-btn,
+#pickWrap .pickBtns #pickGo {
+  margin: 0;
+  height: 50px;
+  min-height: 0;
+  padding: 0 10px;
 }
 #upright {
   display: none;

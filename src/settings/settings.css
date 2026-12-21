@@ -4479,3 +4479,16 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 #aiWrap .aiSteps li.btnStep > .g-btn {
   flex: 1;
 }
+
+/* The two backup buttons share one height and line. */
+#pickWrap .pickBtns {
+  align-items: stretch;
+  margin-top: 6px;
+}
+#pickWrap .pickBtns .g-btn,
+#pickWrap .pickBtns #pickGo {
+  margin: 0;
+  height: 50px;
+  min-height: 0;
+  padding: 0 10px;
+}
