@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.37"
+const VERSION = "1.0.38"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4146,19 +4146,49 @@ function initEx(root) {
   new MutationObserver(() => {
     if (!homeSwapPending || !$("guideWrap").hidden) return
     homeSwapPending = false
-    const boxes = [$("setupBox"), $("draftsBox")]
-    boxes.forEach(b => b.classList.add("swapOut"))
-    setTimeout(() => {
+    foldSetup()
+  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
+  // Setup finished: the checklist squeezes up into one row, which lands as Setup & extras
+  // with a soft green flash; the other rows and the waiting list slide in under it.
+  function foldSetup() {
+    const card = document.querySelector("#setupBox .setupCard"),
+      drafts = $("draftsBox")
+    const land = () => {
       renderSetup()
       fitLock()
       requestAnimationFrame(fitWait)
-      boxes.forEach(b => {
-        b.classList.remove("swapOut")
-        b.classList.add("swapIn")
+      const acts = [...document.querySelectorAll("#setupBox .homeActs .g-row")]
+      if (acts[0]) acts[0].classList.add("landed")
+      acts.slice(1).forEach((r, i) => {
+        r.style.animationDelay = 120 + i * 80 + "ms"
+        r.classList.add("slideIn")
       })
-      setTimeout(() => boxes.forEach(b => b.classList.remove("swapIn")), 360)
-    }, 220)
-  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
+      drafts.style.animationDelay = 120 + acts.length * 80 + "ms"
+      drafts.classList.add("slideIn")
+      setTimeout(() => {
+        acts.forEach(r => {
+          r.classList.remove("landed", "slideIn")
+          r.style.animationDelay = ""
+        })
+        drafts.classList.remove("slideIn")
+        drafts.style.animationDelay = ""
+      }, 1200)
+    }
+    if (!card) return land()
+    drafts.classList.add("foldAway")
+    card.style.height = card.offsetHeight + "px"
+    card.classList.add("folding")
+    void card.offsetHeight
+    ;[...card.querySelectorAll(".setupHd, .setupSub, .g-row")].reverse().forEach((r, i) => {
+      r.style.transitionDelay = i * 40 + "ms"
+      r.classList.add("squeeze")
+    })
+    card.style.height = "64px"
+    setTimeout(() => {
+      drafts.classList.remove("foldAway")
+      land()
+    }, 560)
+  }
   function openGuide() {
     $("guideWrap").hidden = false
     const g = document.querySelector("#guideWrap .gRun")
@@ -10370,6 +10400,56 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   from {
     opacity: 0;
     transform: translateY(-6px);
+  }
+}
+
+/* Setup finishing: the checklist folds up into the Setup & extras row. */
+#settings .setupCard.folding {
+  overflow: hidden;
+  transition: height 0.52s cubic-bezier(0.6, 0, 0.2, 1);
+}
+.setupCard.folding .squeeze {
+  transition:
+    transform 0.34s ease,
+    opacity 0.28s ease;
+  transform-origin: 50% 0;
+  transform: translateY(-14px) scaleY(0.5);
+  opacity: 0;
+}
+#draftsBox.foldAway {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.g-row.landed {
+  animation: landed 1.1s ease;
+}
+.g-row.landed .g-ic {
+  animation: landPop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes landed {
+  0%,
+  30% {
+    background: #eef9f1;
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes landPop {
+  0% {
+    transform: scale(0.5);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.slideIn {
+  animation: slideIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
 }
 #upright {

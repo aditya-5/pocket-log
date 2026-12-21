@@ -268,19 +268,49 @@ function settingsUI(state) {
   new MutationObserver(() => {
     if (!homeSwapPending || !$("guideWrap").hidden) return
     homeSwapPending = false
-    const boxes = [$("setupBox"), $("draftsBox")]
-    boxes.forEach(b => b.classList.add("swapOut"))
-    setTimeout(() => {
+    foldSetup()
+  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
+  // Setup finished: the checklist squeezes up into one row, which lands as Setup & extras
+  // with a soft green flash; the other rows and the waiting list slide in under it.
+  function foldSetup() {
+    const card = document.querySelector("#setupBox .setupCard"),
+      drafts = $("draftsBox")
+    const land = () => {
       renderSetup()
       fitLock()
       requestAnimationFrame(fitWait)
-      boxes.forEach(b => {
-        b.classList.remove("swapOut")
-        b.classList.add("swapIn")
+      const acts = [...document.querySelectorAll("#setupBox .homeActs .g-row")]
+      if (acts[0]) acts[0].classList.add("landed")
+      acts.slice(1).forEach((r, i) => {
+        r.style.animationDelay = 120 + i * 80 + "ms"
+        r.classList.add("slideIn")
       })
-      setTimeout(() => boxes.forEach(b => b.classList.remove("swapIn")), 360)
-    }, 220)
-  }).observe($("guideWrap"), { attributes: true, attributeFilter: ["hidden"] })
+      drafts.style.animationDelay = 120 + acts.length * 80 + "ms"
+      drafts.classList.add("slideIn")
+      setTimeout(() => {
+        acts.forEach(r => {
+          r.classList.remove("landed", "slideIn")
+          r.style.animationDelay = ""
+        })
+        drafts.classList.remove("slideIn")
+        drafts.style.animationDelay = ""
+      }, 1200)
+    }
+    if (!card) return land()
+    drafts.classList.add("foldAway")
+    card.style.height = card.offsetHeight + "px"
+    card.classList.add("folding")
+    void card.offsetHeight
+    ;[...card.querySelectorAll(".setupHd, .setupSub, .g-row")].reverse().forEach((r, i) => {
+      r.style.transitionDelay = i * 40 + "ms"
+      r.classList.add("squeeze")
+    })
+    card.style.height = "64px"
+    setTimeout(() => {
+      drafts.classList.remove("foldAway")
+      land()
+    }, 560)
+  }
   function openGuide() {
     $("guideWrap").hidden = false
     const g = document.querySelector("#guideWrap .gRun")
