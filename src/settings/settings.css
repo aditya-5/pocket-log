@@ -3019,3 +3019,20 @@ html.noAnim::before {
   vertical-align: 2px;
   color: var(--accent);
 }
+
+/* New Apple Pay payments since the draft was last opened */
+.newBadge {
+  flex: none;
+  display: inline-block;
+  min-width: 22px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  font-style: normal;
+}

@@ -1,14 +1,14 @@
 {
-  "version": "0.1.87",
+  "version": "0.1.88",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Drafts show +N when Apple Pay adds new payments",
     "Apple Pay: one draft per day, and an AUTO tag on what it logged",
     "Drafts say 1 payment / 1 entry",
     "Apple Pay logging (Settings): each Apple Pay tap is saved to a draft in the background, ready to review",
     "Photo shortcut: gets the currency from the receipt (e.g. Turkish lira), writes a proper note, keeps descriptions short",
-    "Tidier code under the hood. Nothing changes on screen",
-    "New photo shortcut on Home: receipts and bank screenshots"
+    "Tidier code under the hood. Nothing changes on screen"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075",
   "photo": "https://www.icloud.com/shortcuts/43caf89472c0499181977e617edd858c"

@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.87"
+const VERSION = "0.1.88"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -4190,10 +4190,13 @@ function initEx(root) {
     const box = $("draftsBox"),
       page = $("draftsList")
     list = list || []
+    const fresh = list.reduce((n, d) => n + (d.fresh || 0), 0)
     box.innerHTML = list.length
       ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
         ICON.clock +
-        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' +
+        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div>' +
+        (fresh ? '<span class="newBadge" aria-label="' + fresh + ' new">+' + fresh + "</span>" : "") +
+        '<span class="g-count">' +
         list.length +
         '</span><span class="g-chev"></span></button></div>'
       : ""
@@ -4206,6 +4209,7 @@ function initEx(root) {
           '">' +
           esc(d.label) +
           (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
+          (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
           "<small>" +
           esc(d.detail) +
           '</small></button><button class="g-icon-btn danger" data-deldraft="' +
@@ -8518,6 +8522,23 @@ html.noAnim::before {
   vertical-align: 2px;
   color: var(--accent);
 }
+
+/* New Apple Pay payments since the draft was last opened */
+.newBadge {
+  flex: none;
+  display: inline-block;
+  min-width: 22px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  font-style: normal;
+}
 #upright {
   display: none;
 }
@@ -9044,6 +9065,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
+  delete s.fresh // opened, so its new payments have been seen
   const cfg = {
     accounts: accountNames(S),
     expense: catMap(S, "Expense"),
@@ -9197,25 +9219,18 @@ function listDrafts() {
     .sort()
     .reverse()) {
     try {
-      const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
+      const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))),
+        rows = d.rows || [],
+        ap = !!d.applePay
       const left = rows.filter(r => r.status === "Pending").length
-      const ap = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).applePay
+      const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
       if (left)
         out.push({
           file: f,
-          auto: !!ap,
+          auto: ap,
+          fresh: (ap && d.fresh) || 0,
           label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
-          detail:
-            rows.length +
-            (ap
-              ? rows.length === 1
-                ? " payment · "
-                : " payments · "
-              : rows.length === 1
-                ? " entry · "
-                : " entries · ") +
-            left +
-            " to review"
+          detail: rows.length + unit + " · " + left + " to review"
         })
     } catch (e) {}
     if (out.length >= 8) break
@@ -9292,6 +9307,7 @@ function applePayIn(input) {
   const d = applePayDraft(pay.date)
   if (!d.s.rows.some(r => r.payId === id)) {
     d.s.rows.push(freshRows([applePayRow(L, pay)], S.base)[0])
+    d.s.fresh = (d.s.fresh || 0) + 1
     fm.writeString(fm.joinPath(draftsDir, d.file), JSON.stringify(d.s))
     bumpStats(st => {
       st.applePay = (st.applePay || 0) + 1

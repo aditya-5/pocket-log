@@ -135,3 +135,12 @@ test("Apple Pay: payments on the same day share one draft; the next day starts a
   )
   assert.match(drafts[1], /\/20261222/)
 })
+
+test("Apple Pay: new payments are counted until the draft is opened", async () => {
+  const files = new Map()
+  const S = example()
+  for (const id of ["20261221090000000", "20261221100000000"])
+    await runScript({ input: `APPLEPAY\n${id}\n£1.00\nShop\nCard`, settings: S, files })
+  const draft = [...files.keys()].find(f => f.includes("/Drafts/"))
+  assert.equal(JSON.parse(files.get(draft)).fresh, 2)
+})

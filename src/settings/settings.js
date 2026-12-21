@@ -431,10 +431,13 @@ function settingsUI(state) {
     const box = $("draftsBox"),
       page = $("draftsList")
     list = list || []
+    const fresh = list.reduce((n, d) => n + (d.fresh || 0), 0)
     box.innerHTML = list.length
       ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
         ICON.clock +
-        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div><span class="g-count">' +
+        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div>' +
+        (fresh ? '<span class="newBadge" aria-label="' + fresh + ' new">+' + fresh + "</span>" : "") +
+        '<span class="g-count">' +
         list.length +
         '</span><span class="g-chev"></span></button></div>'
       : ""
@@ -447,6 +450,7 @@ function settingsUI(state) {
           '">' +
           esc(d.label) +
           (d.auto ? '<span class="autoTag">AUTO</span>' : "") +
+          (d.fresh ? '<span class="newBadge">+' + d.fresh + "</span>" : "") +
           "<small>" +
           esc(d.detail) +
           '</small></button><button class="g-icon-btn danger" data-deldraft="' +

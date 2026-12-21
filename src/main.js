@@ -340,6 +340,7 @@ function learnApproved(L, file, rows) {
 }
 
 async function review(s, file, S, host) {
+  delete s.fresh // opened, so its new payments have been seen
   const cfg = {
     accounts: accountNames(S),
     expense: catMap(S, "Expense"),
@@ -493,25 +494,18 @@ function listDrafts() {
     .sort()
     .reverse()) {
     try {
-      const rows = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || []
+      const d = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))),
+        rows = d.rows || [],
+        ap = !!d.applePay
       const left = rows.filter(r => r.status === "Pending").length
-      const ap = JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).applePay
+      const unit = ap ? (rows.length === 1 ? " payment" : " payments") : rows.length === 1 ? " entry" : " entries"
       if (left)
         out.push({
           file: f,
-          auto: !!ap,
+          auto: ap,
+          fresh: (ap && d.fresh) || 0,
           label: ap ? "Apple Pay · " + draftLabel(f).slice(0, 10) : draftLabel(f),
-          detail:
-            rows.length +
-            (ap
-              ? rows.length === 1
-                ? " payment · "
-                : " payments · "
-              : rows.length === 1
-                ? " entry · "
-                : " entries · ") +
-            left +
-            " to review"
+          detail: rows.length + unit + " · " + left + " to review"
         })
     } catch (e) {}
     if (out.length >= 8) break
@@ -588,6 +582,7 @@ function applePayIn(input) {
   const d = applePayDraft(pay.date)
   if (!d.s.rows.some(r => r.payId === id)) {
     d.s.rows.push(freshRows([applePayRow(L, pay)], S.base)[0])
+    d.s.fresh = (d.s.fresh || 0) + 1
     fm.writeString(fm.joinPath(draftsDir, d.file), JSON.stringify(d.s))
     bumpStats(st => {
       st.applePay = (st.applePay || 0) + 1
