@@ -28,11 +28,44 @@ if kind == "voice":
     ]
     head = "PROMPT:voice\n"
 else:
-    u_sel, u_ocr = U(), U()
+    # Same three choices as the personal Image Pocket Log: Scan screen, Take photo, Choose from Photos (several).
+    g_menu, g_none, g_loop, g_empty = U(), U(), U(), U()
+    u_shot, u_cam, u_sel, u_t0, u_t1, u_ocr, u_trim, u_ph, u_join, u_div = (U() for _ in range(10))
+    cond = lambda g, mode, name=None: A("is.workflow.actions.conditional", GroupingIdentifier=g, WFControlFlowMode=mode, **({"WFCondition": 101, "WFInput": {"Type": "Variable", "Variable": var(name)}} if mode == 0 else {}))
+    item = lambda title: A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=1, WFMenuItemTitle=title)
     actions += [
-        A("is.workflow.actions.selectphoto", CustomOutputName="Photo", UUID=u_sel),
-        A("is.workflow.actions.extracttextfromimage", CustomOutputName="ReceiptText", UUID=u_ocr, WFImage=out("Photo", u_sel)),
-        setvar("transcript", out("ReceiptText", u_ocr)),
+        A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=0, WFMenuItems=["Scan screen", "Take photo", "Choose from Photos", "Cancel"], WFMenuPrompt="Add pictures"),
+        item("Scan screen"),
+        A("is.workflow.actions.delay", WFDelayTime=2),
+        A("is.workflow.actions.takescreenshot", CustomOutputName="Screenshot", UUID=u_shot, WFTakeScreenshotScreenshotType="Full Screen"),
+        setvar("photos", out("Screenshot", u_shot)),
+        item("Take photo"),
+        A("is.workflow.actions.takephoto", CustomOutputName="Photo", UUID=u_cam),
+        setvar("photos", out("Photo", u_cam)),
+        item("Choose from Photos"),
+        A("is.workflow.actions.selectphoto", CustomOutputName="Photos", UUID=u_sel, WFSelectMultiplePhotos=True),
+        setvar("photos", out("Photos", u_sel)),
+        item("Cancel"),
+        A("is.workflow.actions.exit"),
+        A("is.workflow.actions.choosefrommenu", GroupingIdentifier=g_menu, WFControlFlowMode=2),
+        cond(g_none, 0, "photos"), A("is.workflow.actions.exit"), cond(g_none, 2),
+        A("is.workflow.actions.gettext", CustomOutputName="Empty", UUID=u_t0, WFTextActionText=""),
+        setvar("transcript", out("Empty", u_t0)),
+        A("is.workflow.actions.gettext", CustomOutputName="Empty 2", UUID=u_t1, WFTextActionText=""),
+        setvar("divider", out("Empty 2", u_t1)),
+        A("is.workflow.actions.repeat.each", GroupingIdentifier=g_loop, WFControlFlowMode=0, WFInput=var("photos")),
+        A("is.workflow.actions.extracttextfromimage", CustomOutputName="Picture Text", UUID=u_ocr, WFImage=var("Repeat Item")),
+        A("is.workflow.actions.text.trimwhitespace", CustomOutputName="Clean", UUID=u_trim, WFInput=tokens([("out", "Picture Text", u_ocr)])),
+        setvar("clean", out("Clean", u_trim)),
+        cond(g_empty, 0, "clean"),
+        A("is.workflow.actions.gettext", CustomOutputName="Unreadable", UUID=u_ph, WFTextActionText="[Unreadable picture]"),
+        setvar("clean", out("Unreadable", u_ph)),
+        cond(g_empty, 2),
+        A("is.workflow.actions.gettext", CustomOutputName="Joined", UUID=u_join, WFTextActionText=tokens([("var", "transcript"), ("var", "divider"), ("var", "clean")])),
+        setvar("transcript", out("Joined", u_join)),
+        A("is.workflow.actions.gettext", CustomOutputName="Divider", UUID=u_div, WFTextActionText="\n---NEXT RECEIPT---\n"),
+        setvar("divider", out("Divider", u_div)),
+        A("is.workflow.actions.repeat.each", GroupingIdentifier=g_loop, WFControlFlowMode=2),
     ]
     head = "PROMPT:receipt\n"
 base = "scriptable:///run?scriptName=Pocket%20Core&data="

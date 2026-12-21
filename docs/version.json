@@ -1,14 +1,14 @@
 {
-  "version": "0.1.79",
+  "version": "0.1.80",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
+    "Ready for the photo shortcut: several pictures, receipts and bank screenshots in one go",
     "Currency list: Back and search stay fixed; old currencies removed",
     "Tap elsewhere or swipe right to hide Delete; swipe left to show it",
     "Currency list keeps Back and search pinned at the top",
     "Accounts grouped like Money Manager",
-    "Add opens a page where you pick the group",
-    "Account Edit page like Money Manager: Group, Name, delete and Save"
+    "Add opens a page where you pick the group"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 }
