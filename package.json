@@ -7,7 +7,7 @@
     "build": "node tools/build.mjs",
     "preview": "node tools/preview.mjs",
     "test": "node --test",
-    "format": "npx prettier@3 --write src tools test"
+    "format": "npx prettier@3 --write \"src/**/*.{js,mjs,css}\" tools test"
   },
   "engines": {
     "node": ">=22.13"
