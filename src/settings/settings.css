@@ -3930,3 +3930,17 @@ html.homeOpen #draftsBox {
 #apWrap .g-sheet {
   padding-bottom: calc(28px + env(safe-area-inset-bottom));
 }
+
+/* Drawer guides: the step number and caption always start at the same left edge,
+   whether the caption takes one line or two. */
+.g-sheet .exCap {
+  justify-content: flex-start;
+  text-align: left;
+  width: calc(100% - 16px);
+  margin-left: 8px;
+  margin-right: 8px;
+  box-sizing: border-box;
+}
+.g-sheet .exCap .exC {
+  flex: 1;
+}

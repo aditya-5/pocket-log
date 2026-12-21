@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.14"
+const VERSION = "1.0.15"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -9817,6 +9817,20 @@ html.homeOpen #draftsBox {
 #aiWrap .g-sheet,
 #apWrap .g-sheet {
   padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+/* Drawer guides: the step number and caption always start at the same left edge,
+   whether the caption takes one line or two. */
+.g-sheet .exCap {
+  justify-content: flex-start;
+  text-align: left;
+  width: calc(100% - 16px);
+  margin-left: 8px;
+  margin-right: 8px;
+  box-sizing: border-box;
+}
+.g-sheet .exCap .exC {
+  flex: 1;
 }
 #upright {
   display: none;
