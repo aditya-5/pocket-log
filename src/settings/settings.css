@@ -3960,3 +3960,36 @@ html.homeOpen #draftsBox {
 .g-sheet .exCap .exC {
   flex: 1;
 }
+
+/* Apple Pay drawer: the guide and button appear once the switch is on. */
+.apMore {
+  display: grid;
+  grid-template-rows: 1fr;
+  /* Reaches the drawer's edges so the guide's slides aren't clipped while it opens. */
+  width: calc(100% + 40px);
+  margin: 0 -20px;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.32s ease,
+    opacity 0.32s ease;
+}
+.apMore > div {
+  overflow: hidden;
+  min-width: 0;
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.apMore .ex {
+  width: 100%;
+  min-width: 0;
+}
+.apMore.shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.apMore.still {
+  transition: none;
+}

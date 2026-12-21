@@ -1,13 +1,13 @@
 {
-  "version": "1.0.16",
+  "version": "1.0.17",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Apple Pay: the setup guide slides in when you turn logging on",
+    "Widget drawer: removed the extra note",
     "Roomier ChatGPT limits drawer, with a sign-in button",
     "Drawer guide steps line up on the left",
-    "The Apple Pay switch lives in its drawer, above the setup guide",
-    "More room under drawer buttons",
-    "Open Pocket Log Shortcut, lined up with the waiting list"
+    "The Apple Pay switch lives in its drawer, above the setup guide"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

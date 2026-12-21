@@ -305,9 +305,13 @@
             <label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label>
           </div>
         </div>
-        <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
-        <p class="pickHow">Once only: Pocket Log arrives with its Wallet automation off.</p>
-        <button class="g-btn wide fill" id="apGo">Open Shortcuts</button>
+        <div class="apMore" id="apMore">
+          <div>
+            <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
+            <p class="pickHow">Once only: Pocket Log arrives with its Wallet automation off.</p>
+            <button class="g-btn wide fill" id="apGo">Open Shortcuts</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="aiWrap" class="g-scrim" hidden>
@@ -386,7 +390,6 @@
         <span class="pickIc">{{icon layout-grid size=28}}</span>
         <b>Add the Pocket Log widget</b>
         <div class="ex" data-ex="wg">{{include settings/widget-guide.html}}</div>
-        <p class="pickHow">Tapping the widget opens Pocket Core.</p>
         <button class="g-btn wide fill" id="wgGo">Done</button>
       </div>
     </div>

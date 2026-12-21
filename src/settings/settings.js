@@ -505,8 +505,13 @@ function settingsUI(state) {
     else if (k === "tried") {
       markSetup("tried")
       show("about")
-    } else if (k === "applePay") $("apWrap").hidden = false
-    else if (k === "widget") $("wgWrap").hidden = false
+    } else if (k === "applePay") {
+      // The setup guide only matters once logging is on; it slides in with the switch.
+      $("apMore").classList.add("still")
+      $("apMore").classList.toggle("shut", !S.applePayOn)
+      $("apWrap").hidden = false
+      requestAnimationFrame(() => requestAnimationFrame(() => $("apMore").classList.remove("still")))
+    } else if (k === "widget") $("wgWrap").hidden = false
     else if (k === "limits") $("limWrap").hidden = false
     else if (k === "ai") $("aiWrap").hidden = false
   }
@@ -515,6 +520,7 @@ function settingsUI(state) {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
+    $("apMore").classList.toggle("shut", !S.applePayOn)
     renderSetup()
   }
   $("wgGo").onclick = () => ($("wgWrap").hidden = true)
