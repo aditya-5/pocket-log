@@ -1,13 +1,13 @@
 {
-  "version": "1.0.48",
+  "version": "1.0.49",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Pull up past the end of Home's waiting list to open See all",
+    "Waiting reviews show a grey pending clock",
     "Check your setup is a drawer; Looks right closes both drawers",
     "Finishing setup: Setup & extras grows in, the checklist squeezes into it, new rows drop out and blink",
-    "Backup drawer: the two buttons line up",
-    "Waiting reviews on Home have an icon and line up with the rows above",
-    "Use another AI: buttons fill the width"
+    "Backup drawer: the two buttons line up"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

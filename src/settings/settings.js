@@ -738,14 +738,83 @@ function settingsUI(state) {
     if (document.documentElement.classList.contains("homeOpen")) return
     const room = (bar ? bar.getBoundingClientRect().top : innerHeight) - w.getBoundingClientRect().top - 6
     w.style.maxHeight = Math.max(room, 64) + "px"
-    w.classList.toggle("more", w.scrollHeight > w.clientHeight + 2)
+    fadeWait(w)
+  }
+  // The bottom fade shows only while there's more list below.
+  const fadeWait = w => w.classList.toggle("more", w.scrollTop + w.clientHeight < w.scrollHeight - 2)
+  // Home's waiting list scrolls; pulling up past its end opens See all, with a loader
+  // that fills as you pull (like pull-to-refresh, upside down).
+  function pullToAll(w) {
+    const PULL = 64
+    let ind = $("pullAll")
+    if (!ind) {
+      ind = document.createElement("div")
+      ind.id = "pullAll"
+      ind.innerHTML =
+        '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#e5e5ea" stroke-width="2.4"/><circle class="pa" cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/></svg><span></span>'
+      document.body.appendChild(ind)
+    }
+    let y0 = 0,
+      atEnd = false,
+      p = 0
+    const end = () => w.scrollTop + w.clientHeight >= w.scrollHeight - 2
+    const paint = () => {
+      const k = Math.min(p / PULL, 1),
+        bar = $("tabbar")
+      ind.style.top = (bar && !bar.hidden ? bar.getBoundingClientRect().top : innerHeight) - 52 + "px"
+      ind.style.opacity = Math.min(p / 20, 1)
+      ind.style.transform = "translate(-50%, " + (1 - Math.min(p / 30, 1)) * 16 + "px)"
+      ind.querySelector(".pa").style.strokeDashoffset = 56.5 * (1 - k)
+      ind.classList.toggle("ready", k >= 1)
+      ind.querySelector("span").textContent = k >= 1 ? "Release for all reviews" : "Pull up for all reviews"
+    }
+    w.addEventListener("scroll", () => fadeWait(w), { passive: true })
+    w.addEventListener(
+      "touchstart",
+      e => {
+        y0 = e.touches[0].clientY
+        atEnd = end()
+        p = 0
+        w.style.transition = ""
+        ind.style.transition = ""
+      },
+      { passive: true }
+    )
+    w.addEventListener(
+      "touchmove",
+      e => {
+        const y = e.touches[0].clientY
+        if (!atEnd) {
+          if (end()) {
+            atEnd = true
+            y0 = y
+          }
+          return
+        }
+        const dy = y0 - y
+        if (dy <= 0 && !p) return
+        e.preventDefault()
+        p = Math.max(0, Math.min(dy * 0.5, PULL + 26))
+        paint()
+      },
+      { passive: false }
+    )
+    w.addEventListener("touchend", () => {
+      if (!p) return
+      const go = p >= PULL
+      w.style.transition = "transform .3s cubic-bezier(.2,.8,.2,1)"
+      ind.style.transition = "opacity .25s, transform .25s"
+      p = 0
+      paint()
+      if (go) show("draftsPage")
+    })
   }
   addEventListener("resize", () => fitWait())
   function waitingRow(d, home) {
     return (
       '<div class="g-row g-draft">' +
       // On Home, an icon lines the text up with the rows above (a card for Apple Pay drafts).
-      (home ? '<span class="g-ic setupIc">' + ICON[d.auto ? "apIc" : "drIc"] + "</span>" : "") +
+      (home ? '<span class="g-ic setupIc pendIc">' + ICON[d.auto ? "apIc" : "drIc"] + "</span>" : "") +
       '<button class="g-txt g-open" data-' +
       (home ? "home" : "draft") +
       '="' +
@@ -788,6 +857,7 @@ function settingsUI(state) {
           TICK +
           "</span><b>All caught up</b><small>New entries wait here for you to check.</small></div>")
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    if (box.querySelector(".homeWait")) pullToAll(box.querySelector(".homeWait"))
     requestAnimationFrame(fitWait)
     box.querySelectorAll("[data-home]").forEach(
       b =>
@@ -1078,7 +1148,7 @@ function settingsUI(state) {
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>',
     setIc:
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>',
-    drIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>',
+    drIc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21A9 9 0 1 1 17.6 4.9"/><path d="M14.2 2.6 17.9 4.8 15.6 8.4"/><path d="M20.6 9.5a9 9 0 0 1-5.1 10.8" stroke-dasharray="2.2 3"/><path d="M12 7.5V12l3 2"/></svg>',
     aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
     minus:
       '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',

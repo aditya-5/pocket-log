@@ -4557,3 +4557,39 @@ html.setupOn #draftsBox:has(.homeEmpty) {
     background: #fdece7;
   }
 }
+
+/* Home's waiting list scrolls inside its space; pulling past the end opens See all. */
+#settings .homeWait {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#pullAll {
+  position: fixed;
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  color: var(--muted);
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+}
+#pullAll.ready {
+  color: var(--accent);
+}
+#pullAll.ready span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Waiting reviews on Home: a grey "pending" clock. */
+.g-ic.pendIc {
+  color: #8e8e93;
+}
