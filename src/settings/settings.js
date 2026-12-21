@@ -149,20 +149,22 @@ function settingsUI(state) {
       requestAnimationFrame(fitWait)
       const acts = [...document.querySelectorAll("#setupBox .homeActs .g-row")]
       if (acts[0]) acts[0].classList.add("landed")
+      // The other rows drop out from under Setup & extras, one after the other.
       acts.slice(1).forEach((r, i) => {
-        r.style.animationDelay = 120 + i * 80 + "ms"
-        r.classList.add("slideIn")
+        r.style.animationDelay = 260 + i * 220 + "ms"
+        r.style.setProperty("--n", i + 1)
+        r.classList.add("dropOut")
       })
-      drafts.style.animationDelay = 120 + acts.length * 80 + "ms"
+      drafts.style.animationDelay = 260 + acts.length * 220 + "ms"
       drafts.classList.add("slideIn")
       setTimeout(() => {
         acts.forEach(r => {
-          r.classList.remove("landed", "slideIn")
+          r.classList.remove("landed", "dropOut")
           r.style.animationDelay = ""
         })
         drafts.classList.remove("slideIn")
         drafts.style.animationDelay = ""
-      }, 1200)
+      }, 1600)
     }
     if (!card) return land()
     drafts.classList.add("foldAway")
