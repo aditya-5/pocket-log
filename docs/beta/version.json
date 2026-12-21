@@ -1,13 +1,12 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
-    "Log your first entry opens a walkthrough of the one Pocket Log menu",
-    "Walkthrough cut to 7 steps",
-    "Home is one card: the setup checklist, then Open Pocket Log once you're set up",
-    "Optional extras always stay on Home; reviews fill the rest",
-    "Tap the ticked shortcut step to get it again"
+    "Import is step 1 of the checklist: no separate first-time screen",
+    "Once everything's set up it folds into one line, with Open Pocket Log and Use another AI below",
+    "The review you saved for later lights up on Home",
+    "Long waiting lists fade at the bottom: See all shows them all"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

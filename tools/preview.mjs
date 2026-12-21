@@ -54,6 +54,19 @@ export function pages() {
     check: null,
     diff: null
   }
+  // PV=new (no backup yet) or PV=done (everything set up, a long waiting list).
+  if (process.env.PV === "new") Object.assign(state, { settings: null, drafts: [] })
+  if (process.env.PV === "done") {
+    state.settings = Object.assign({}, S, {
+      setup: { shortcut: true, tried: true, seen: { applePay: true, widget: true, ai: true } }
+    })
+    state.drafts = Array.from({ length: 9 }, (_, i) => ({
+      file: i + 1 + ".json",
+      label: "Sat 20 Dec, 0" + (9 - i) + ":52",
+      detail: i + 2 + " entries · 1 to review"
+    }))
+    state.saved = "2.json"
+  }
 
   // Same start-up calls Pocket Core makes inside Scriptable's web view.
   const run = (html, js) =>

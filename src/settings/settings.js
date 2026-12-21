@@ -5,13 +5,23 @@ function settingsUI(state) {
   const $ = id => document.getElementById(id)
   const esc = v =>
     String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-  let S = state.settings,
+  // Before a backup is imported there are no settings: Home shows the checklist only.
+  const EMPTY = () => ({
+    empty: true,
+    base: "",
+    currencies: [],
+    accounts: [],
+    cats: { Expense: [], Income: [] },
+    setup: {}
+  })
+  let S = state.settings || EMPTY(),
     R = state.rules,
     W = state.watching,
     info = state.info || {}
   window.reqQ = []
   const send = (action, data) => {
     // Queued, so two actions sent together (open a link, then save) both arrive.
+    if (action === "saveSettings" && S.empty) return
     window.reqQ.push(JSON.stringify({ action, data, t: Date.now() }))
   }
   function toast(msg) {
@@ -303,7 +313,7 @@ function settingsUI(state) {
   // ---- Settings home ----
   function renderSettings() {
     const k = S.cats.Expense.length + S.cats.Income.length
-    $("lastUpdated").textContent = "Updated " + ago(S.updated)
+    $("lastUpdated").textContent = S.empty ? "Not imported yet" : "Updated " + ago(S.updated)
     $("learnSummary").textContent = "Note style · " + R.length + " working rules · " + W.length + " watching"
     $("refresh").innerHTML =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
@@ -330,7 +340,7 @@ function settingsUI(state) {
     { k: "widget", t: "Home screen widget", d: "What's waiting, at a glance", extra: "wgIc" },
     { k: "ai", t: "Use another AI", d: "ChatGPT, Claude, Gemini, Muse…", extra: "aiIc" }
   ]
-  const isDone = k => k === "backup" || !!SETUP()[k]
+  const isDone = k => (k === "backup" ? !S.empty : !!SETUP()[k])
   let setupOpen = false
   function markSetup(k) {
     if (SETUP()[k]) return
@@ -342,11 +352,14 @@ function settingsUI(state) {
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
   const seen = () => (SETUP().seen = SETUP().seen || {})
   function stepRow(x) {
+    const later = S.empty && x.k !== "backup" ? " disabled" : ""
     if (x.extra)
       return (
         '<button class="g-row setupRow" data-setup="' +
         x.k +
-        '">' +
+        '"' +
+        later +
+        ">" +
         (seen()[x.k]
           ? '<span class="setupTick ok">' + TICK + "</span>"
           : '<span class="g-ic setupIc">' + ICON[x.extra] + "</span>") +
@@ -363,7 +376,7 @@ function settingsUI(state) {
       '" data-setup="' +
       x.k +
       '"' +
-      (ok && x.k === "backup" ? " disabled" : "") +
+      (ok && x.k === "backup" ? " disabled" : later) +
       '><span class="setupTick">' +
       (ok ? TICK : "") +
       '</span><div class="g-txt">' +
@@ -375,43 +388,68 @@ function settingsUI(state) {
       "</button>"
     )
   }
+  function actRow(id, ic, t, d) {
+    return (
+      '<button class="g-row" id="' +
+      id +
+      '"><span class="g-ic setupIc">' +
+      ICON[ic] +
+      '</span><div class="g-txt">' +
+      t +
+      "<small>" +
+      d +
+      '</small></div><span class="g-chev"></span></button>'
+    )
+  }
   function renderSetup() {
     const core = STEPS.filter(x => !x.extra),
       extras = STEPS.filter(x => x.extra),
-      ready = core.every(x => isDone(x.k))
-    // One card on Home: the checklist while setting up; once set up, Open Pocket Log on
-    // top, the finished steps folded into one line, then the optional extras.
+      ready = core.every(x => isDone(x.k)),
+      all = ready && extras.every(x => seen()[x.k])
+    // While setting up: the checklist. Once the three steps are done they fold into one
+    // line, with the extras still below; once the extras have been opened too, everything
+    // folds into that line. Open Pocket Log (and then Use another AI) sit under it as rows.
     $("homeHero").hidden = true
+    document.documentElement.classList.toggle("noBackup", !!S.empty)
+    const fold =
+      '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
+      TICK +
+      "</span><b>" +
+      (all ? "All set up" : "Set up · 3 of 3") +
+      '</b><span class="setupChev' +
+      (setupOpen ? " open" : "") +
+      '"></span></button>'
     const n = core.filter(x => isDone(x.k)).length
-    // Once the main steps are done they fold into one line (tap to see them again).
     $("setupBox").innerHTML =
-      '<div class="g-card setupCard">' +
+      '<div class="g-card setupCard' +
+      (ready && !setupOpen && all ? " folded" : "") +
+      '">' +
       (ready
-        ? '<div class="setupRun"><b>“Hey Siri, Pocket Log”</b><button class="g-btn fill g-main wide" id="cardRun">Open Pocket Log</button></div>' +
-          '<button class="setupDone" id="setupFold"><span class="setupTick ok">' +
-          TICK +
-          "</span><b>Set up · " +
-          n +
-          " of " +
-          core.length +
-          '</b><span class="setupChev' +
-          (setupOpen ? " open" : "") +
-          '"></span></button>'
+        ? fold
         : '<div class="setupHd"><b>Set up Pocket Log</b><small>' + n + " of " + core.length + " done</small></div>") +
       (!ready || setupOpen ? '<div class="g-list setupList">' + core.map(stepRow).join("") + "</div>" : "") +
-      '<div class="setupSub">Optional</div><div class="g-list setupList">' +
-      extras.map(stepRow).join("") +
+      (!all || setupOpen
+        ? '<div class="setupSub">Optional</div><div class="g-list setupList">' + extras.map(stepRow).join("") + "</div>"
+        : "") +
       "</div>" +
-      "</div>"
+      (ready
+        ? '<div class="g-list homeActs">' +
+          actRow("cardRun", "micIc", "Open Pocket Log", "“Hey Siri, Pocket Log”") +
+          (all ? actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") : "") +
+          "</div>"
+        : "")
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
     if ($("cardRun")) $("cardRun").onclick = () => send("runShortcut")
+    if ($("cardAi")) $("cardAi").onclick = () => ($("aiWrap").hidden = false)
     if ($("setupFold"))
       $("setupFold").onclick = () => {
         setupOpen = !setupOpen
         renderSetup()
+        fitWait()
       }
+    fitWait()
   }
   function getShortcut() {
     send("getShortcut")
@@ -423,7 +461,8 @@ function settingsUI(state) {
       send("saveSettings", S)
       setTimeout(renderSetup, 400)
     }
-    if (k === "shortcut") getShortcut()
+    if (k === "backup") show("fresh")
+    else if (k === "shortcut") getShortcut()
     else if (k === "tried") show("about")
     else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
@@ -559,8 +598,20 @@ function settingsUI(state) {
       () => send("resetAll")
     )
   $("freshPick").onclick = () => send("refresh")
+  $("freshManual").onclick = () => send("manualSetup")
   // Home lists the newest waiting reviews (three fit); the rest are one tap away.
-  const HOME_MAX = 3
+  // Home doesn't scroll: the waiting list fills the space left and fades out at the
+  // bottom when there's more (See all shows everything).
+  function fitWait() {
+    const w = document.querySelector("#draftsBox .homeWait"),
+      bar = $("tabbar")
+    if (!w || CUR !== "settings") return
+    w.style.maxHeight = ""
+    const room = (bar ? bar.getBoundingClientRect().top : innerHeight) - w.getBoundingClientRect().top - 6
+    w.style.maxHeight = Math.max(room, 64) + "px"
+    w.classList.toggle("more", w.scrollHeight > w.clientHeight + 2)
+  }
+  addEventListener("resize", () => fitWait())
   function waitingRow(d, home) {
     return (
       '<div class="g-row g-draft"><button class="g-txt g-open" data-' +
@@ -595,14 +646,15 @@ function settingsUI(state) {
       (list.length ? '<button class="g-link" id="openDrafts">See all</button>' : "") +
       "</div>" +
       (list.length
-        ? '<div class="g-list">' +
+        ? '<div class="g-list homeWait">' +
           list
-            .slice(0, HOME_MAX)
+            .slice(0, 20)
             .map(d => waitingRow(d, true))
             .join("") +
           "</div>"
         : '<div class="homeEmpty">All caught up</div>')
     if ($("openDrafts")) $("openDrafts").onclick = () => show("draftsPage")
+    requestAnimationFrame(fitWait)
     box.querySelectorAll("[data-home]").forEach(
       b =>
         (b.onclick = () => {
@@ -841,6 +893,8 @@ function settingsUI(state) {
   var ICON = {
     apIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>',
     wgIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+    micIc:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>',
     aiIc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
     minus:
       '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#f23d3d"/><rect x="7" y="11.6" width="12" height="2.8" rx="1.4" fill="#fff"/></svg>',
@@ -1275,10 +1329,12 @@ function settingsUI(state) {
       fitLock()
     }
     if (msg.fresh) {
+      S = EMPTY()
       R = []
       W = []
+      renderSettings()
       renderDrafts([])
-      show("fresh")
+      show("settings")
     }
     if (typeof msg.beta === "boolean") {
       info.beta = msg.beta
@@ -1318,7 +1374,8 @@ function settingsUI(state) {
       const el =
         CUR === "draftsPage"
           ? [...document.querySelectorAll("#draftsList [data-draft]")].find(b => b.dataset.draft === state.saved)
-          : $("openDrafts")
+          : [...document.querySelectorAll("#draftsBox [data-home]")].find(b => b.dataset.home === state.saved) ||
+            $("openDrafts")
       const row = el && (el.closest(".g-row") || el)
       if (row) {
         row.classList.remove("flash")

@@ -173,7 +173,7 @@ async function openSettings(pending) {
           settings: S,
           rules: l.rules,
           watching: l.watching,
-          toast: { title: "Settings saved", sub: "Next: tap Get shortcut to add Pocket Log to Siri." }
+          toast: { title: "Settings imported", sub: "Next: get the Pocket Log shortcut." }
         })
       } else if (action === "refresh") {
         let x
@@ -189,6 +189,17 @@ async function openSettings(pending) {
         }
         waiting = buildFromBackup(x, S)
         await reply({ check: waiting.settings, diff: S ? diffSettings(S, waiting.settings) : null, info: waiting.info })
+      } else if (action === "manualSetup") {
+        S = manualSettings()
+        L = emptyLearning()
+        writeJSON("settings.json", S)
+        writeJSON("learning.json", L)
+        await reply({
+          settings: S,
+          rules: [],
+          watching: [],
+          toast: { title: "Set up by hand", sub: "Add your accounts and categories in Settings → Edit." }
+        })
       } else if (action === "saveSettings") {
         S = data
         S.updated = S.updated || new Date().toISOString()
@@ -279,49 +290,21 @@ async function openSettings(pending) {
 }
 
 // ---- First run ----
-async function setup() {
-  const a = new Alert()
-  a.title = "Import your Money Manager settings"
-  a.message =
-    "Nothing leaves your device.\n\n1. Money Manager → Settings → Backup → Export backup files to e-mail.\n2. Open the email, tap the .mmbak attachment → Save to Files.\n3. Choose that .mmbak file next."
-  a.addAction("Choose backup file (.mmbak)")
-  a.addAction("Set up manually")
-  a.addCancelAction("Cancel")
-  const c = await a.presentAlert()
-  if (c === 0) {
-    let x
-    try {
-      x = await readBackupFile()
-    } catch (e) {
-      await tell("Couldn't read the backup", String(e.message || e))
-      return null
-    }
-    if (!x) return null
-    return await openSettings(buildFromBackup(x, null))
+// No backup: a bare start the user fills in under Settings → Edit.
+function manualSettings() {
+  return {
+    schema: SCHEMA,
+    source: "manual",
+    updated: new Date().toISOString(),
+    base: "GBP",
+    currencies: ["GBP"],
+    accounts: [{ name: "Cash", group: "", verified: false }],
+    cats: {
+      Expense: [{ name: "Other", verified: false, subs: [] }],
+      Income: [{ name: "Other", verified: false, subs: [] }]
+    },
+    ai: { noteExamples: [] }
   }
-  if (c === 1) {
-    const s = {
-      schema: SCHEMA,
-      source: "manual",
-      updated: new Date().toISOString(),
-      base: "GBP",
-      currencies: ["GBP"],
-      accounts: [{ name: "Cash", group: "", verified: false }],
-      cats: {
-        Expense: [{ name: "Other", verified: false, subs: [] }],
-        Income: [{ name: "Other", verified: false, subs: [] }]
-      },
-      ai: { noteExamples: [] }
-    }
-    writeJSON("settings.json", s)
-    writeJSON("learning.json", emptyLearning())
-    await tell(
-      "Set up manually",
-      "Next: Settings → ✎ Edit to add your accounts and categories exactly as they're named in Money Manager."
-    )
-    return await openSettings()
-  }
-  return null
 }
 
 // ---- Review ----
@@ -971,12 +954,11 @@ async function main() {
 
   let S = loadSettings()
   if (!S) {
-    if (config.runsInApp) S = await setup()
-    else {
-      Script.setShortcutOutput("SETUP")
-      Script.complete()
-    }
-    if (!S) return
+    // Not set up yet: Home's checklist starts with importing the backup.
+    if (config.runsInApp) return await openSettings()
+    Script.setShortcutOutput("SETUP")
+    Script.complete()
+    return
   }
 
   // 2. The AI's batch, opened from a shortcut: PL1|<17-digit id>|<batch>  (LV6 also accepted)
