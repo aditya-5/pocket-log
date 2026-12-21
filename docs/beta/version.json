@@ -1,13 +1,13 @@
 {
-  "version": "1.0.13",
+  "version": "1.0.14",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "The Apple Pay switch lives in its drawer, above the setup guide",
+    "More room under drawer buttons",
     "Open Pocket Log Shortcut, lined up with the waiting list",
     "Your ChatGPT limits is an optional step with its own drawer",
-    "Messages show above drawers, not under them",
-    "Home dims while All set up is open",
-    "Tidier Use another AI sheet"
+    "Messages show above drawers, not under them"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

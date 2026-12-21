@@ -3912,3 +3912,21 @@ html.homeOpen #setupBox .homeActs,
 html.homeOpen #draftsBox {
   opacity: 0.3;
 }
+
+/* Apple Pay drawer: the on/off switch sits above the setup guide. */
+#apWrap .apToggle {
+  width: 100%;
+  text-align: left;
+  margin: 8px 0 4px;
+  border: 1px solid var(--line, #e5e5ea);
+  border-radius: 12px;
+  overflow: hidden;
+}
+#apWrap .apToggle .g-row {
+  border-bottom: 0;
+}
+/* Room under the last button so its corners don't meet the drawer's curve. */
+#aiWrap .g-sheet,
+#apWrap .g-sheet {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}

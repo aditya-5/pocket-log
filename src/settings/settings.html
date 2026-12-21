@@ -57,11 +57,6 @@
             <button class="g-icon-btn" id="refresh" aria-label="Import a new backup"></button>
             <button class="g-icon-btn" id="edit" aria-label="Edit manually"></button>
           </div>
-          <div class="g-row">
-            <span class="g-ic">{{icon credit-card size=18 stroke=#fff}}</span>
-            <div class="g-txt">Apple Pay logging<small id="apSummary"></small></div>
-            <label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label>
-          </div>
           <button class="g-row" id="openLearned">
             <span class="g-ic amber">{{icon lightbulb size=18 stroke=#fff}}</span>
             <div class="g-txt">What I've learned<small id="learnSummary"></small></div>
@@ -303,9 +298,15 @@
     <div id="apWrap" class="g-scrim" hidden>
       <div class="g-sheet pick">
         <span class="pickIc">{{icon credit-card size=28}}</span>
-        <b>Set up Apple Pay logging</b>
+        <b>Apple Pay logging</b>
+        <div class="g-list apToggle">
+          <div class="g-row">
+            <div class="g-txt">Log Apple Pay taps<small id="apSummary"></small></div>
+            <label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label>
+          </div>
+        </div>
         <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
-        <p class="pickHow">Pocket Log arrives with Automation off, so this is needed once.</p>
+        <p class="pickHow">Once only: Pocket Log arrives with its Wallet automation off.</p>
         <button class="g-btn wide fill" id="apGo">Open Shortcuts</button>
       </div>
     </div>

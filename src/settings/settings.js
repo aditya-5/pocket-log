@@ -327,7 +327,7 @@ function settingsUI(state) {
     renderSetup()
   }
   function apView() {
-    $("apSummary").textContent = $("apOn").checked ? "Each tap waits for review" : "Off"
+    $("apSummary").textContent = $("apOn").checked ? "On · each tap waits for review" : "Off · taps are ignored"
   }
   // ---- Setup checklist on Home ----
   // Three steps to be set up; two optional extras. Each step is ticked only by doing it
@@ -370,7 +370,7 @@ function settingsUI(state) {
         '<div class="g-txt">' +
         esc(x.t) +
         "<small>" +
-        esc(x.d) +
+        esc(x.k === "applePay" ? (S.applePayOn ? "On · each tap waits for review" : "Off") : x.d) +
         '</small></div><span class="g-chev"></span></button>'
       )
     const ok = isDone(x.k)
@@ -515,8 +515,7 @@ function settingsUI(state) {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
-    // Switched on before Automation was set up: show how.
-    if (S.applePayOn && !SETUP().applePay) $("apWrap").hidden = false
+    renderSetup()
   }
   $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
@@ -525,6 +524,7 @@ function settingsUI(state) {
       S.applePayOn = true
       $("apOn").checked = true
       apView()
+      renderSetup()
     }
     // Remembered so turning the switch on later doesn't show the guide again.
     if (!SETUP().applePay) {
