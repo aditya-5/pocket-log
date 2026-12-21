@@ -3927,7 +3927,7 @@ html:has(.g-scrim:not([hidden])) #toast {
   font-size: inherit;
 }
 #limWrap .g-sheet {
-  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
 }
 
 /* All set up open: the rest of Home steps back so the card has the focus. */
@@ -4100,4 +4100,28 @@ html.homeOpen #draftsBox {
 }
 .setupLocked .setupLock {
   filter: none;
+}
+
+/* Every drawer has the grab bar at the top, like the review sheet; drag it down to close. */
+.g-scrim > .g-sheet {
+  position: relative;
+}
+.g-scrim > .g-sheet::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: #d1d1d6;
+}
+@media (prefers-color-scheme: dark) {
+  .g-scrim > .g-sheet::before {
+    background: #48484a;
+  }
+}
+#wgWrap .g-sheet {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
 }

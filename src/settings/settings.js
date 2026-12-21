@@ -430,9 +430,9 @@ function settingsUI(state) {
       .forEach(b => (b.onclick = () => (($("setupWrap").hidden = true), setupStep(b.dataset.setup))))
     $("setupBox").innerHTML = ready
       ? '<div class="g-list homeActs">' +
+        actRow("cardSetup", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits") +
         actRow("cardRun", "micIc", "Open Pocket Log Shortcut", "“Hey Siri, Pocket Log”") +
         actRow("cardAi", "aiIc", "Use another AI", "ChatGPT, Claude, Gemini, Muse…") +
-        actRow("cardSetup", "setIc", "Setup & extras", "Apple Pay, widget, ChatGPT limits") +
         "</div>"
       : '<div class="g-card setupCard"><div class="setupHd"><b>Set up Pocket Log</b><small>' +
         n +
@@ -521,7 +521,6 @@ function settingsUI(state) {
     $("apMore").classList.toggle("shut", !S.applePayOn)
     renderSetup()
   }
-  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
     if (!S.applePayOn) {
@@ -782,6 +781,51 @@ function settingsUI(state) {
         renderSettings()
         show(b.dataset.tab)
       })
+  )
+  // Drawers: drag the bar at the top (or the drawer's top edge) down to close.
+  let sd = null
+  document.addEventListener(
+    "touchstart",
+    e => {
+      const sheet = e.target.closest && e.target.closest(".g-scrim > .g-sheet")
+      if (!sheet) return
+      const t = e.touches[0]
+      if (t.clientY - sheet.getBoundingClientRect().top > 56) return
+      sd = { sheet, y: t.clientY, dy: 0, t0: Date.now() }
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchmove",
+    e => {
+      if (!sd) return
+      sd.dy = Math.max(0, e.touches[0].clientY - sd.y)
+      sd.sheet.style.transition = "none"
+      sd.sheet.style.transform = "translateY(" + sd.dy + "px)"
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    "touchend",
+    () => {
+      if (!sd) return
+      const { sheet, dy, t0 } = sd
+      sd = null
+      const fling = dy > 40 && dy / (Date.now() - t0) > 0.5
+      if (dy > 110 || fling) {
+        sheet.style.transition = "transform .22s ease-in"
+        sheet.style.transform = "translateY(100%)"
+        setTimeout(() => {
+          sheet.parentNode.hidden = true
+          sheet.style.transition = sheet.style.transform = ""
+        }, 210)
+      } else {
+        sheet.style.transition = "transform .28s cubic-bezier(.2,1.1,.3,1)"
+        sheet.style.transform = ""
+        setTimeout(() => (sheet.style.transition = ""), 290)
+      }
+    },
+    { passive: true }
   )
   // Swipe right from the left edge = back. The screen follows your finger.
   let sw = null

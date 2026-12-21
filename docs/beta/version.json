@@ -1,13 +1,13 @@
 {
-  "version": "1.0.29",
+  "version": "1.0.30",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
-    "Locked steps show just the lock, no blur",
-    "Shorter 'Set up by hand' message",
-    "Setup steps unlock in order, with a small lock until then",
-    "Apple Pay drawer: removed the 'Once only' note",
-    "Before import, only the extras' text is softly blurred"
+    "Drawers have a grab bar: drag down to close",
+    "Setup & extras is the first row on Home",
+    "Widget drawer: no Done button",
+    "Less space at the bottom of drawers",
+    "Locked steps show just the lock, no blur"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
