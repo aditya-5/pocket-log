@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.33"
+const VERSION = "1.0.34"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -10227,6 +10227,35 @@ html.homeOpen #draftsBox {
 }
 .setupRow:has(.setupLock.opening) {
   overflow: visible;
+}
+
+/* Use another AI: compact buttons that sit beside their step number, not full-width bars. */
+#aiWrap .aiSteps {
+  gap: 12px;
+  margin-top: 14px;
+}
+#aiWrap .aiSteps .g-btn.wide {
+  width: auto;
+  justify-self: start;
+  margin: 0;
+  min-height: 0;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 6px;
+}
+#aiWrap .aiSteps .g-btn svg {
+  width: 16px;
+  height: 16px;
+}
+#aiWrap .aiSteps b {
+  font-size: 15px;
+  font-weight: 500;
+}
+#aiWrap .g-sheet {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }
 #upright {
   display: none;
