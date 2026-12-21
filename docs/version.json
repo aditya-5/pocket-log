@@ -1,13 +1,13 @@
 {
-  "version": "1.0.64",
+  "version": "1.0.65",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Settings → AI model is here. The offline fallback needs a new shortcut, coming soon.",
   "changes": [
+    "The shortcut button points to the working Pocket Log again",
     "Settings → AI model: Auto, ChatGPT or On-device",
     "Reset also clears Pocket Log's copies of import files",
     "One Pocket Log shortcut: Speak, photos, bank statement and Apple Pay in one menu",
-    "Setup checklist and extras on Home",
-    "Reviews stay until shared; See all has Waiting and Shared tabs"
+    "Setup checklist and extras on Home"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

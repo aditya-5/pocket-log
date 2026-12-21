@@ -1,15 +1,15 @@
 {
-  "version": "1.0.64",
+  "version": "1.0.65",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "The shortcut button points to the working Pocket Log again",
     "Removed the beta-only Recent calls list from Settings",
     "Fix: the AI model is picked in the same step as the prompt, so the shortcut no longer stops",
     "Beta: recent calls show more detail",
-    "Beta: Settings lists Pocket Core's recent calls, to trace shortcut problems",
-    "Fix: the shortcut's AI model check no longer leaves Pocket Core stuck"
+    "Beta: Settings lists Pocket Core's recent calls, to trace shortcut problems"
   ],
-  "shortcut": "https://www.icloud.com/shortcuts/78f34ba802b74baa8649b8ffeb23a3ff",
-  "photo": "https://www.icloud.com/shortcuts/78f34ba802b74baa8649b8ffeb23a3ff",
-  "applepay": "https://www.icloud.com/shortcuts/78f34ba802b74baa8649b8ffeb23a3ff"
+  "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "applepay": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
 }

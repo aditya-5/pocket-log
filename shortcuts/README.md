@@ -4,7 +4,7 @@ One shortcut, **Pocket Log**, calls **Pocket Core** (the Scriptable script). It 
 
 | Shortcut | What it does | iCloud link |
 |---|---|---|
-| **Pocket Log** | A menu: Speak, Scan screen, Take photo, Choose photos, Bank statement. Apple Pay taps are saved with no menu (turn on Automation once) | <https://www.icloud.com/shortcuts/78f34ba802b74baa8649b8ffeb23a3ff> |
+| **Pocket Log** | A menu: Speak, Scan screen, Take photo, Choose photos, Bank statement. Apple Pay taps are saved with no menu (turn on Automation once) | <https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b> |
 
 Pocket Core's Home links to it (the link can be changed without an app update through `shortcut` in [`docs/version.json`](../docs/version.json)). Older versions of Pocket Core read `photo` and `applepay` too; they point at the same link.
 
