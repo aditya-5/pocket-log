@@ -59,9 +59,9 @@ test("Home starts without errors", { skip: !chrome && "Chrome not found" }, () =
   const r = inspect(
     p["settings.html"],
     `return { err: window.__err || null, home: !document.getElementById("settings").hidden,
-    siri: !!document.getElementById("getShortcut"), photo: !!document.getElementById("getPhotoShortcut") }`
+    setup: !!document.querySelector("#setupBox [data-setup=shortcut]"), run: !!document.getElementById("runShortcut") }`
   )
-  assert.deepEqual(r, { err: null, home: true, siri: true, photo: true })
+  assert.deepEqual(r, { err: null, home: true, setup: true, run: true })
 })
 
 test(

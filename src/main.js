@@ -64,7 +64,7 @@ async function openSettings(pending) {
     settings: S,
     rules: lists.rules,
     watching: lists.watching,
-    info: Object.assign({ version: VERSION }, pending ? pending.info : {}),
+    info: Object.assign({ version: VERSION, beta: onBeta() }, pending ? pending.info : {}),
     check: pending ? S : null,
     diff: pending && previous ? diffSettings(previous, S) : null
   }
@@ -112,13 +112,13 @@ async function openSettings(pending) {
         settings: S,
         rules: ls.rules,
         watching: ls.watching,
-        info: { version: VERSION },
+        info: { version: VERSION, beta: onBeta() },
         check: null,
         diff: null,
         tab: "settings",
         fromSheet: true,
         reopen: reopen || "",
-        toast: savedDraft(t0) ? "Draft saved" : "",
+        toast: savedDraft(t0) ? "Saved for later" : "",
         saved: savedDraft(t0)
       },
       true
@@ -230,18 +230,16 @@ async function openSettings(pending) {
         }
       } else if (action === "getShortcut") {
         Safari.open((LATEST && LATEST.shortcut) || SHORTCUT_URL)
-      } else if (action === "getApplePayShortcut") {
-        const url = (LATEST && LATEST.applepay) || APPLEPAY_URL
-        if (url) Safari.open(url)
-        else await reply({ toast: { title: "Coming soon", sub: "The Apple Pay shortcut isn't published yet." } })
-      } else if (action === "getPhotoShortcut") {
-        Safari.open((LATEST && LATEST.photo) || PHOTO_URL)
+      } else if (action === "openShortcuts") {
+        Safari.open("shortcuts://")
+      } else if (action === "runShortcut") {
+        Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent("Pocket Log"))
       } else if (action === "openIosSettings") {
         Safari.open("App-prefs:")
       } else if (action === "deleteDraft") {
         const f = fm.joinPath(draftsDir, String(data || "").replace(/[\/]/g, ""))
         if (fm.fileExists(f)) fm.remove(f)
-        await reply({ drafts: listDrafts(), toast: "Draft deleted" })
+        await reply({ drafts: listDrafts(), toast: "Review deleted" })
       } else if (action === "resetAll") {
         for (const n of ["settings.json", "learning.json"]) if (fm.fileExists(P(n))) fm.remove(P(n))
         for (const f of fm.listContents(draftsDir)) fm.remove(fm.joinPath(draftsDir, f))
@@ -252,6 +250,18 @@ async function openSettings(pending) {
         update = await latestUpdate()
         updateSent = true
         await reply({
+          update: update
+            ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
+            : update === null
+              ? "none"
+              : "offline"
+        })
+      } else if (action === "toggleBeta") {
+        setBeta(!onBeta())
+        update = await latestUpdate()
+        await reply({
+          beta: onBeta(),
+          toast: onBeta() ? "Beta updates on" : "Beta updates off",
           update: update
             ? { version: update.version, changes: Array.isArray(update.changes) ? update.changes.slice(0, 8) : [] }
             : update === null

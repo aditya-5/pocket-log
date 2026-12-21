@@ -306,28 +306,113 @@ function settingsUI(state) {
     $("refresh").innerHTML =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></svg>'
     $("edit").innerHTML = ICON.gPencil
-    $("version").textContent = "Version " + info.version
+    $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     $("apOn").checked = !!S.applePayOn
     apView()
+    renderSetup()
   }
   function apView() {
-    const on = $("apOn").checked
-    $("apSummary").textContent = on ? "Each tap goes into a draft for review" : "Off"
-    $("getApplePay").hidden = !on
+    $("apSummary").textContent = $("apOn").checked ? "Each tap waits for review" : "Off"
+  }
+  // ---- Setup checklist on Home ----
+  // The shortcut counts as set up once it has been fetched or has sent anything.
+  const SETUP = () => (S.setup = S.setup || {})
+  function setupDone(k) {
+    const st = SETUP()
+    if (k === "backup") return true
+    if (k === "shortcut") return !!(st.shortcut || ST.siri || ST.received)
+    if (k === "applePay") return !!(st.applePay || ST.applePay)
+    return !!st[k]
+  }
+  function markSetup(k) {
+    if (SETUP()[k]) return
+    SETUP()[k] = true
+    send("saveSettings", S)
+    renderSetup()
+  }
+  const STEPS = [
+    { k: "backup", t: "Money Manager settings", d: "Accounts and categories are in" },
+    { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Speak, scan, photos and statements" },
+    { k: "applePay", t: "Apple Pay logging", d: "Optional · each tap waits for review", extra: true },
+    { k: "widget", t: "Home screen widget", d: "Optional · what's waiting, at a glance", extra: true }
+  ]
+  function renderSetup() {
+    const box = $("setupBox"),
+      core = !STEPS.some(x => !x.extra && !setupDone(x.k)),
+      left = STEPS.filter(x => (core ? x.extra : true) && (!core || !setupDone(x.k)))
+    if (core && (SETUP().hideExtras || !left.length)) {
+      box.innerHTML = ""
+      return
+    }
+    const done = STEPS.filter(x => !x.extra && setupDone(x.k)).length
+    box.innerHTML =
+      '<div class="g-label setupHd"><span>' +
+      (core ? "Extras" : "Get set up · " + done + " of 2") +
+      "</span>" +
+      (core ? '<button class="g-link" id="setupHide">Hide</button>' : "") +
+      '</div><div class="g-list setupList">' +
+      left
+        .map(x => {
+          const ok = setupDone(x.k)
+          return (
+            '<button class="g-row setupRow' +
+            (ok ? " ok" : "") +
+            '" data-setup="' +
+            x.k +
+            '"' +
+            (ok ? " disabled" : "") +
+            '><span class="setupTick">' +
+            (ok
+              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+              : "") +
+            '</span><div class="g-txt">' +
+            esc(x.t) +
+            "<small>" +
+            esc(x.d) +
+            "</small></div>" +
+            (ok ? "" : '<span class="g-chev"></span>') +
+            "</button>"
+          )
+        })
+        .join("") +
+      "</div>"
+    box.querySelectorAll("[data-setup]").forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
+    if ($("setupHide"))
+      $("setupHide").onclick = () => {
+        SETUP().hideExtras = true
+        send("saveSettings", S)
+        renderSetup()
+      }
+  }
+  function setupStep(k) {
+    if (k === "shortcut") {
+      send("getShortcut")
+      markSetup("shortcut")
+    } else if (k === "applePay") $("apWrap").hidden = false
+    else if (k === "widget") $("wgWrap").hidden = false
   }
   $("apOn").onchange = () => {
     S.applePayOn = $("apOn").checked
     send("saveSettings", S)
     apView()
+    // Switched on before Automation was set up: show how.
+    if (S.applePayOn && !setupDone("applePay")) $("apWrap").hidden = false
   }
-  $("getApplePay").onclick = () => {
-    $("apWrap").hidden = false
+  $("guideApplePay").onclick = () => ($("apWrap").hidden = false)
+  $("guideWidget").onclick = () => ($("wgWrap").hidden = false)
+  $("wgGo").onclick = () => {
+    $("wgWrap").hidden = true
+    markSetup("widget")
   }
-  $("getWidget").onclick = () => ($("wgWrap").hidden = false)
-  $("wgGo").onclick = () => ($("wgWrap").hidden = true)
   $("apGo").onclick = () => {
     $("apWrap").hidden = true
-    send("getApplePayShortcut")
+    if (!S.applePayOn) {
+      S.applePayOn = true
+      $("apOn").checked = true
+      apView()
+    }
+    markSetup("applePay")
+    send("openShortcuts")
   }
   $("refresh").onclick = () => {
     $("pickWrap").hidden = false
@@ -422,14 +507,13 @@ function settingsUI(state) {
       setTimeout(() => send("paste", "pre"), 400)
     }
   }
-  $("getShortcut").onclick = () => send("getShortcut")
-  $("getPhotoShortcut").onclick = () => send("getPhotoShortcut")
+  $("runShortcut").onclick = () => send("runShortcut")
   $("openAbout").onclick = () => show("about")
   $("openIosSettings").onclick = () => send("openIosSettings")
   $("resetAll").onclick = () =>
     confirmSheet(
       "Reset Pocket Log?",
-      "Your settings, learned rules and drafts are deleted, and setup starts again. Money Manager isn't touched.",
+      "Your settings, learned rules and waiting reviews are deleted, and setup starts again. Money Manager isn't touched.",
       "Reset Everything",
       () => send("resetAll")
     )
@@ -442,7 +526,7 @@ function settingsUI(state) {
     box.innerHTML = list.length
       ? '<div class="g-list"><button class="g-row" id="openDrafts"><span class="g-ic amber">' +
         ICON.clock +
-        '</span><div class="g-txt">Drafts<small>Pick up where you left off</small></div>' +
+        '</span><div class="g-txt">Waiting for review<small>Pick up where you left off</small></div>' +
         (fresh ? '<span class="newBadge" aria-label="' + fresh + ' new">+' + fresh + "</span>" : "") +
         '<span class="g-count">' +
         list.length +
@@ -467,7 +551,7 @@ function settingsUI(state) {
           "</button></div>"
       )
       .join("")
-    $("draftsTitle").textContent = list.length === 1 ? "1 draft" : list.length + " drafts"
+    $("draftsTitle").textContent = list.length === 1 ? "1 review waiting" : list.length + " reviews waiting"
     page.querySelectorAll("[data-draft]").forEach(
       b =>
         (b.onclick = () => {
@@ -481,13 +565,23 @@ function settingsUI(state) {
         b =>
           (b.onclick = () =>
             confirmSheet(
-              "Delete this draft?",
+              "Delete this review?",
               "Entries you haven't shared to Money Manager yet will be lost.",
-              "Delete Draft",
+              "Delete Review",
               () => send("deleteDraft", b.dataset.deldraft)
             ))
       )
     if (!list.length && CUR === "draftsPage") show("settings")
+  }
+  // Five taps on the version switch between public and beta updates.
+  let betaTaps = 0,
+    betaTimer = 0
+  $("version").onclick = () => {
+    clearTimeout(betaTimer)
+    betaTimer = setTimeout(() => (betaTaps = 0), 1500)
+    if (++betaTaps < 5) return
+    betaTaps = 0
+    send("toggleBeta")
   }
   let UPD = null
   $("installUpdate").onclick = () => {
@@ -1122,6 +1216,10 @@ function settingsUI(state) {
       W = []
       renderDrafts([])
       show("fresh")
+    }
+    if (typeof msg.beta === "boolean") {
+      info.beta = msg.beta
+      $("version").textContent = "Version " + info.version + (info.beta ? " · Beta" : "")
     }
     if (msg.update) {
       const u = msg.update,

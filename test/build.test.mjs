@@ -9,8 +9,19 @@ import { root, example } from "./helpers.mjs"
 
 const code = build()
 
-test("docs/pocket-core.js is up to date with src/ (run node tools/build.mjs)", () => {
-  assert.equal(fs.readFileSync(path.join(root, "docs", "pocket-core.js"), "utf8"), code)
+// A version is published on the beta channel (docs/beta/) first, and copied to docs/
+// when it's released to everyone. The build must match whichever channel carries it.
+const VERSION_NOW = code.match(/const VERSION = "([^"]+)"/)[1]
+const readJSON = f => JSON.parse(fs.readFileSync(path.join(root, f), "utf8"))
+const channel =
+  fs.existsSync(path.join(root, "docs/beta/version.json")) &&
+  readJSON("docs/beta/version.json").version === VERSION_NOW &&
+  readJSON("docs/version.json").version !== VERSION_NOW
+    ? "docs/beta"
+    : "docs"
+
+test("the published script is up to date with src/ (run node tools/build.mjs)", () => {
+  assert.equal(fs.readFileSync(path.join(root, channel, "pocket-core.js"), "utf8"), code)
 })
 
 test("the build keeps the lines installed copies need to accept it as an update", () => {
@@ -19,9 +30,10 @@ test("the build keeps the lines installed copies need to accept it as an update"
   assert.match(code, /const VERSION = "\d+\.\d+\.\d+"/)
 })
 
-test("the version matches docs/version.json", () => {
-  const v = JSON.parse(fs.readFileSync(path.join(root, "docs", "version.json"), "utf8"))
-  assert.equal(code.match(/const VERSION = "([^"]+)"/)[1], v.version)
+test("the version matches its channel's version.json, and that points at its own script", () => {
+  const v = readJSON(channel + "/version.json")
+  assert.equal(v.version, VERSION_NOW)
+  assert.equal(v.url, "https://aditya-5.github.io/pocket-log/" + (channel === "docs" ? "" : "beta/") + "pocket-core.js")
 })
 
 // Minimal Scriptable: an in-memory file system and the calls used on the Shortcut path.

@@ -1,10 +1,16 @@
 // In-app updates: compare with docs/version.json on GitHub Pages and, when asked,
 // replace this script with the newer one. The old copy is kept as previous-version.js.
 let LATEST = null
+// On the beta channel (beta.txt in the Pocket Core folder), test builds come from /beta/.
+const onBeta = () => fm.fileExists(P("beta.txt"))
+function setBeta(on) {
+  if (on) fm.writeString(P("beta.txt"), "Pocket Core updates from the beta channel.\n")
+  else if (onBeta()) fm.remove(P("beta.txt"))
+}
 // Newest published version, or null when up to date / offline.
 async function latestUpdate() {
   try {
-    const r = new Request(UPDATE_URL + "?t=" + Date.now())
+    const r = new Request((onBeta() ? BETA_URL : UPDATE_URL) + "?t=" + Date.now())
     r.timeoutInterval = 10
     const v = await r.loadJSON()
     LATEST = v

@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
+  "notes": "Test build on the beta channel.",
+  "changes": [
+    "One Pocket Log shortcut for everything: speak, scan, photos, bank statements and Apple Pay",
+    "A setup checklist on Home",
+    "Open Pocket Log straight from Home",
+    "Unfinished reviews now wait under Waiting for review"
+  ],
+  "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
+  "applepay": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
+}

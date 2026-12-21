@@ -32,19 +32,17 @@
     <section id="settings" class="g" hidden>
       <div class="g-wrap">
         <h1 class="g-title">Pocket Log</h1>
+        <div id="setupBox"></div>
         <div class="g-stack">
           <div class="g-card">
             <div class="g-cardHead">
               <span class="g-ic big coral">{{icon mic size=22 stroke=#fff}}</span>
               <div class="g-txt">
                 <b>Use Siri</b>
-                <small>Say “Hey Siri, Pocket Log” and tell it what you spent. For receipts and screenshots, add the photo shortcut.</small>
+                <small>Say “Hey Siri, Pocket Log”, then speak, scan the screen, take a photo or pick a bank statement.</small>
               </div>
             </div>
-            <div class="g-two2">
-              <button class="g-btn fill g-main" id="getShortcut">Voice shortcut</button>
-              <button class="g-btn g-main g-alt" id="getPhotoShortcut">Photo shortcut</button>
-            </div>
+            <button class="g-btn fill g-main wide" id="runShortcut">Open Pocket Log</button>
             <button class="g-link" id="openAbout">Guide ›</button>
           </div>
           <div class="g-orline"><span>or</span></div>
@@ -88,13 +86,6 @@
             <div class="g-txt">Apple Pay logging<small id="apSummary"></small></div>
             <label class="g-switch"><input type="checkbox" id="apOn" aria-label="Apple Pay logging" /><span></span></label>
           </div>
-  <button class="g-row" id="getApplePay" hidden>
-            <span class="g-ic"></span>
-            <div class="g-txt">Set up the Apple Pay shortcut<small>Add it, then turn on Automation</small></div>
-            <span class="g-chev"></span>
-          </button>
-          <button class="g-row" id="getWidget"><span class="g-ic">{{icon layout-grid size=18 stroke=#fff}}</span>
-            <div class="g-txt">Home screen widget<small>What's waiting, at a glance</small></div><span class="g-chev"></span></button>
           <button class="g-row" id="openLearned">
             <span class="g-ic amber">{{icon lightbulb size=18 stroke=#fff}}</span>
             <div class="g-txt">What I've learned<small id="learnSummary"></small></div>
@@ -124,7 +115,7 @@
             <span class="g-ic red">{{icon rotate-ccw size=18 stroke=#fff}}</span>
             <div class="g-txt danger">
               Reset Pocket Log
-              <small>Deletes this app's settings, rules and drafts</small>
+              <small>Deletes this app's settings, rules and waiting reviews</small>
             </div>
           </button>
         </div>
@@ -148,6 +139,19 @@
       </header>
       <div class="g-wrap">
         {{include settings/guide.html}}
+        <div class="g-label">Extras</div>
+        <div class="g-list">
+          <button class="g-row" id="guideApplePay">
+            <span class="g-ic">{{icon credit-card size=18 stroke=#fff}}</span>
+            <div class="g-txt">Apple Pay logging<small>Each tap waits for review</small></div>
+            <span class="g-chev"></span>
+          </button>
+          <button class="g-row" id="guideWidget">
+            <span class="g-ic">{{icon layout-grid size=18 stroke=#fff}}</span>
+            <div class="g-txt">Home screen widget<small>What's waiting, at a glance</small></div>
+            <span class="g-chev"></span>
+          </button>
+        </div>
         <div class="g-label">Your ChatGPT limits</div>
         <div class="opts">
           <div class="opt">
@@ -206,14 +210,14 @@
     <section id="draftsPage" class="g" hidden>
       <header class="g-bar">
         <button class="g-back" data-back >‹ Home</button>
-        <h1>Drafts</h1>
+        <h1>Waiting</h1>
         <span></span>
       </header>
       <div class="g-wrap">
         <div class="g-label" id="draftsTitle"></div>
         <div class="g-list" id="draftsList"></div>
         <p class="g-hint quiet" style="margin:12px 16px 24px">
-          Drafts are reviews you haven't finished. Tap one to carry on.
+          Reviews you haven't finished. Tap one to carry on.
         </p>
       </div>
     </section>
@@ -392,8 +396,8 @@
         <span class="pickIc">{{icon credit-card size=28}}</span>
         <b>Set up Apple Pay logging</b>
         <div class="ex" data-ex="ap">{{include settings/applepay-guide.html}}</div>
-        <p class="pickHow">iOS adds the shortcut with Automation off, so step 3 is needed once.</p>
-        <button class="g-btn wide fill" id="apGo">Get the Apple Pay shortcut</button>
+        <p class="pickHow">Pocket Log arrives with Automation off, so this is needed once.</p>
+        <button class="g-btn wide fill" id="apGo">Open Shortcuts</button>
       </div>
     </div>
     <div id="wgWrap" class="g-scrim" hidden>
