@@ -4325,3 +4325,17 @@ html.setupOn #draftsBox:has(.homeEmpty) {
     transform: translateY(16px);
   }
 }
+
+/* Drawer guides: the peeking phones already say "swipe", so no dots row. */
+.g-sheet .ex .exDots {
+  display: none;
+}
+.g-sheet .ex .exCap {
+  margin-top: 8px;
+}
+/* "Set up by hand" sits under the backup drawer's title as its subtitle. */
+#pickWrap .freshManual {
+  margin: -4px auto 2px;
+  font-size: 14px;
+  padding: 2px 6px;
+}
