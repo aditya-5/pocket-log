@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.88"
+const VERSION = "0.1.89"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -8523,21 +8523,20 @@ html.noAnim::before {
   color: var(--accent);
 }
 
-/* New Apple Pay payments since the draft was last opened */
+/* New Apple Pay payments since the draft was last opened: quiet, like a count */
 .newBadge {
   flex: none;
   display: inline-block;
-  min-width: 22px;
   margin-left: 6px;
-  padding: 0 7px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 13px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(255, 87, 61, 0.1);
+  color: var(--accent);
+  font-size: 12px;
   font-weight: 600;
-  line-height: 22px;
-  text-align: center;
+  line-height: 18px;
   font-style: normal;
+  vertical-align: 1px;
 }
 #upright {
   display: none;

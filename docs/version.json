@@ -1,9 +1,9 @@
 {
-  "version": "0.1.88",
+  "version": "0.1.89",
   "url": "https://aditya-5.github.io/pocket-log/pocket-core.js",
   "notes": "Reviews open inside Pocket Log with a Home button. New Privacy illustrations.",
   "changes": [
-    "Drafts show +N when Apple Pay adds new payments",
+    "Drafts show a quiet +N when Apple Pay adds new payments",
     "Apple Pay: one draft per day, and an AUTO tag on what it logged",
     "Drafts say 1 payment / 1 entry",
     "Apple Pay logging (Settings): each Apple Pay tap is saved to a draft in the background, ready to review",
