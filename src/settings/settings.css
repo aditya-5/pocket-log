@@ -629,9 +629,6 @@ details.g-list > summary::after,
 details.g-list > summary::-webkit-details-marker {
   display: none;
 }
-.g-draft {
-  padding-left: 52px;
-}
 .g-open {
   background: none;
 }
