@@ -7,4 +7,4 @@ const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
 // One shortcut does it all: speak, scan, photos, bank statements, and Apple Pay taps.
-const SHORTCUT_URL = "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b"
+const SHORTCUT_URL = "https://www.icloud.com/shortcuts/78f34ba802b74baa8649b8ffeb23a3ff"
