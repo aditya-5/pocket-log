@@ -213,6 +213,35 @@ function runUI(s, cfg, makeFile, classic = false) {
     if (x.subcategory && UNV.cat.includes(t + "|" + x.category + "|" + x.subcategory)) out.push(x.subcategory)
     return out
   }
+  // {{include shared/duplicates.js}}
+  const LOGGED = cfg.logged || []
+  // Entries already in an import file or another draft, plus the rest of this review.
+  function dupOf(i) {
+    const r = rows[i]
+    if (!r || r.status === "Skipped") return null
+    const here = rows
+      .map((o, j) => Object.assign({ where: "batch" }, o, { j }))
+      .filter(o => o.j !== i && o.status !== "Skipped")
+    return findDuplicate(r, here.concat(LOGGED))
+  }
+  const WHERE = { imported: "already in an import file", draft: "also in another draft", batch: "also in this review" }
+  function updDup() {
+    const e = document.getElementById("dup")
+    if (!e || !rows[s.i]) return
+    const d = dupOf(s.i)
+    e.hidden = !d
+    e.textContent = d
+      ? "Possible duplicate: " +
+        (d.note || "an entry") +
+        ", " +
+        formatAmount(d) +
+        " on " +
+        new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+        ", " +
+        WHERE[d.where] +
+        ". Exclude this one if it's the same payment."
+      : ""
+  }
   function updNib() {
     const e = document.getElementById("nib")
     if (!e || !rows[s.i]) return
@@ -224,6 +253,7 @@ function runUI(s, cfg, makeFile, classic = false) {
   }
   function displayChoice() {
     setTimeout(updNib, 0)
+    setTimeout(updDup, 0)
     let r = rows[s.i]
     $("category").textContent = [r.category, r.subcategory].filter(Boolean).join(" / ") || "Select category"
     $("account").textContent = r.account || "Select account"
@@ -747,6 +777,7 @@ function runUI(s, cfg, makeFile, classic = false) {
         if (notInBackup(x).length) b.classList.add("nibRow")
         node(cat, "span", "", x.category || "Category")
         if (x.subcategory) node(cat, "span", "", x.subcategory)
+        if (dupOf(j)) node(cat, "small", "dupTag", "Duplicate?")
         let title = node(b, "span", "merchant", "")
         const nameEl = node(title, "span", "", name)
         if (x.payId) node(nameEl, "span", "autoTag", "AUTO")

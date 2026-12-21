@@ -339,6 +339,43 @@ function learnApproved(L, file, rows) {
   return n
 }
 
+// What's already logged in the last few weeks, for the duplicate guard: entries in the
+// import files Pocket Core made, and in other drafts.
+function recentLogged(file, base) {
+  const out = [],
+    since = Date.now() - 45 * 864e5
+  const folder = P("Exports")
+  if (fm.fileExists(folder))
+    for (const f of fm.listContents(folder).filter(x => x.endsWith(".tsv"))) {
+      const m = /^import-(\d{4}-\d\d-\d\d)/.exec(f)
+      if (!m || Date.parse(m[1]) < since) continue
+      try {
+        const [head, ...lines] = fm.readString(fm.joinPath(folder, f)).trim().split("\n")
+        const multi = head.split("\t").length > 9
+        for (const l of lines) {
+          const c = l.split("\t"),
+            [mm, dd, yy] = c[0].split("/")
+          const foreign = multi && c[10]
+          out.push({
+            date: yy + "-" + mm + "-" + dd,
+            note: c[4],
+            amount: foreign ? c[9] : c[5],
+            currency: foreign ? c[10] : base,
+            where: "imported"
+          })
+        }
+      } catch (e) {}
+    }
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json") && x !== file)) {
+    try {
+      for (const r of JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || [])
+        if (r.status === "Pending" && Date.parse(r.date) >= since)
+          out.push({ date: r.date, note: r.note, amount: r.amount, currency: r.currency || base, where: "draft" })
+    } catch (e) {}
+  }
+  return out
+}
+
 async function review(s, file, S, host) {
   delete s.fresh // opened, so its new payments have been seen
   const cfg = {
@@ -347,6 +384,7 @@ async function review(s, file, S, host) {
     income: catMap(S, "Income"),
     base: S.base,
     symbol: symbolFor(S.base),
+    logged: recentLogged(file, S.base),
     shareTip: true,
     home: !!host,
     snap: (host && host.snap) || "",

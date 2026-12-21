@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "0.1.89"
+const VERSION = "0.1.90"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 const SHORTCUT_URL = "https://www.icloud.com/shortcuts/8c14d034ceb34c6b88722e96866c4075"
 const APPLEPAY_URL = ""
@@ -918,6 +918,63 @@ function runUI(s, cfg, makeFile, classic = false) {
     if (x.subcategory && UNV.cat.includes(t + "|" + x.category + "|" + x.subcategory)) out.push(x.subcategory)
     return out
   }
+// The duplicate guard: does an entry look like one that's already logged? Same
+// currency and amount, dates at most a day apart, and (when both have a place)
+// a word of the place in common. Used by the review screen; tested on its own.
+function placeWords(note) {
+  let t = String(note || "").toLowerCase()
+  if (t.includes("@")) t = t.slice(t.lastIndexOf("@") + 1)
+  return t
+    .replace(/[^a-z0-9\u00c0-\u024f\s]/g, " ")
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !["the", "and", "ltd", "limited", "store", "shop"].includes(w))
+}
+function findDuplicate(row, others) {
+  const amount = Number(row.amount),
+    day = Date.parse(row.date)
+  if (!(amount > 0) || isNaN(day)) return null
+  const mine = placeWords(row.note)
+  let best = null
+  for (const o of others) {
+    if (o.currency !== row.currency || Math.abs(Number(o.amount) - amount) > 0.004) continue
+    const gap = Math.abs(Date.parse(o.date) - day) / 864e5
+    if (!(gap <= 1)) continue
+    const theirs = placeWords(o.note)
+    const samePlace = mine.some(w => theirs.includes(w))
+    if (mine.length && theirs.length && !samePlace) continue
+    const score = (samePlace ? 2 : 0) + (gap === 0 ? 1 : 0)
+    if (!best || score > best.score) best = Object.assign({ score }, o)
+  }
+  return best
+}
+  const LOGGED = cfg.logged || []
+  // Entries already in an import file or another draft, plus the rest of this review.
+  function dupOf(i) {
+    const r = rows[i]
+    if (!r || r.status === "Skipped") return null
+    const here = rows
+      .map((o, j) => Object.assign({ where: "batch" }, o, { j }))
+      .filter(o => o.j !== i && o.status !== "Skipped")
+    return findDuplicate(r, here.concat(LOGGED))
+  }
+  const WHERE = { imported: "already in an import file", draft: "also in another draft", batch: "also in this review" }
+  function updDup() {
+    const e = document.getElementById("dup")
+    if (!e || !rows[s.i]) return
+    const d = dupOf(s.i)
+    e.hidden = !d
+    e.textContent = d
+      ? "Possible duplicate: " +
+        (d.note || "an entry") +
+        ", " +
+        formatAmount(d) +
+        " on " +
+        new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+        ", " +
+        WHERE[d.where] +
+        ". Exclude this one if it's the same payment."
+      : ""
+  }
   function updNib() {
     const e = document.getElementById("nib")
     if (!e || !rows[s.i]) return
@@ -929,6 +986,7 @@ function runUI(s, cfg, makeFile, classic = false) {
   }
   function displayChoice() {
     setTimeout(updNib, 0)
+    setTimeout(updDup, 0)
     let r = rows[s.i]
     $("category").textContent = [r.category, r.subcategory].filter(Boolean).join(" / ") || "Select category"
     $("account").textContent = r.account || "Select account"
@@ -1609,6 +1667,7 @@ function curList(box, current, pick, list) {
         if (notInBackup(x).length) b.classList.add("nibRow")
         node(cat, "span", "", x.category || "Category")
         if (x.subcategory) node(cat, "span", "", x.subcategory)
+        if (dupOf(j)) node(cat, "small", "dupTag", "Duplicate?")
         let title = node(b, "span", "merchant", "")
         const nameEl = node(title, "span", "", name)
         if (x.payId) node(nameEl, "span", "autoTag", "AUTO")
@@ -3643,6 +3702,27 @@ html.sheet #curPage {
   vertical-align: 2px;
   color: var(--accent);
 }
+
+/* Duplicate guard */
+#dup {
+  margin: 10px 16px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff4e0;
+  color: #8a5a00;
+  font-size: 13px;
+  line-height: 1.35;
+}
+#dup[hidden] {
+  display: none;
+}
+.dupTag {
+  display: block;
+  margin-top: 2px;
+  color: #c27c00;
+  font-size: 11px;
+  font-style: normal;
+}
 #upright {
   display: none;
 }
@@ -3689,7 +3769,7 @@ html.sheet #curPage {
     transform: rotate(0);
   }
 }
-</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><main id="main"><div id="form"><header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1><button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header><div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div><div class="fields"><label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label><label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label><label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label><label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label><label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label></div><div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div><section id="picker" hidden><div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button><button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div><div id="grid"></div><div id="calendar" hidden><div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div><div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="days"></div></div><div id="calc" hidden><div id="currencies" hidden></div><div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div><div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div><div id="calcError" role="alert"></div><div id="keys"></div></div></div></section><div id="extra"><button id="toggleTag">＋ Tag</button><label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label><textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div><div id="actions"><p id="error" role="alert"></p><div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div><div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header><div class="totals" aria-label="Approved totals"><div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div><div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div><div><span>Total</span><strong id="total"></strong></div></div><section id="items" aria-label="Transactions by date"></section><footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer><div id="bottom"><p id="empty" hidden>Tap a transaction to include it again.</p><p id="countsLine"><small id="counts"></small></p><button class="primary" id="export">Share to Money Manager</button><p id="shareHint" role="status"></p></div></div></main><div id="tipWrap" hidden><div id="tip"><b class="tipTitle">Getting it into Money Manager</b><div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="primary" id="tipGo">Continue to Share</button></div></div></body></html>`
+</style></head><body><div id="upright" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><b>Turn your phone upright</b><small>Pocket Log works in portrait</small></div><main id="main"><div id="form"><header><button class="chevron" id="prev" aria-label="Back to transactions">Back</button><h1 id="position">Expense</h1><button id="batch" aria-hidden="true" tabindex="-1"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h.3M2 10h.3M2 15h.3M6 5h12M6 10h12M6 15h12"/></svg>List</button></header><div class="types" role="group" aria-label="Transaction type"><button id="Income">Income</button><button id="Expense">Expense</button></div><div class="fields"><label class="row"><span>Date</span><button class="field" id="date" aria-controls="picker"></button></label><label class="row"><span>Amount</span><button class="field" id="amount" aria-controls="picker"></button></label><label class="row"><span>Category</span><button class="field" id="category" aria-controls="picker"></button></label><label class="row"><span>Account</span><button class="field" id="account" aria-controls="picker"></button></label><label class="row"><span>Note</span><span class="field"><input id="note" type="text" aria-label="Note"></span></label></div><div id="why" hidden><span id="whyText"></span><button id="useRule" hidden></button></div><div id="nib" hidden></div><div id="dup" hidden></div><section id="picker" hidden><div class="toolbar"><button class="chevron" id="back" aria-label="Back to categories"></button><span id="pickerTitle"></span><button id="today">Today</button><button id="world" aria-label="Change currency"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22M4 6.5H20M4 17.5H20"/></svg></button><button id="close" aria-label="Close chooser">×</button></div><div id="grid"></div><div id="calendar" hidden><div class="monthbar"><button id="earlier" aria-label="Previous month">‹</button><span id="month"></span><button id="later" aria-label="Next month">›</button></div><div class="week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="days"></div></div><div id="calc" hidden><div id="currencies" hidden></div><div id="keyboard"><div class="currencyBar"><div id="quick"></div><output id="expression"></output></div><div id="fx" hidden><button id="fxMode" aria-label="Switch between amount paid and rate per unit"></button><input type="text" inputmode="decimal" aria-label="Amount or rate" id="fxInput"><small id="fxResult"></small></div><div id="calcError" role="alert"></div><div id="keys"></div></div></div></section><div id="extra"><button id="toggleTag">＋ Tag</button><label id="tagLine" class="row" hidden><span>Tag</span><span class="field"><input id="tag" type="text" aria-label="Tag"></span></label><textarea id="description" rows="2" placeholder="Description" aria-label="Description"></textarea></div><div id="actions"><p id="error" role="alert"></p><div id="decisions"><button id="exclude">Exclude</button><button id="yes" class="primary">Approve</button></div></div></div><div id="summary" hidden><header><span class="hdL"><button id="goHome" hidden>‹ Home</button></span><h1 id="listTitle">Transactions</h1><span></span></header><div class="totals" aria-label="Approved totals"><div id="inBox"><span>Income</span><strong class="income" id="incTotal"></strong></div><div><span>Exp.</span><strong class="expense" id="expTotal"></strong></div><div><span>Total</span><strong id="total"></strong></div></div><section id="items" aria-label="Transactions by date"></section><footer id="reviewActions"><span></span><button id="all">Approve all pending</button></footer><div id="bottom"><p id="empty" hidden>Tap a transaction to include it again.</p><p id="countsLine"><small id="counts"></small></p><button class="primary" id="export">Share to Money Manager</button><p id="shareHint" role="status"></p></div></div></main><div id="tipWrap" hidden><div id="tip"><b class="tipTitle">Getting it into Money Manager</b><div class="ex" data-ex="r"><div class="exTrack"><figure class="exS"><div class="exScr"><div class="exPh exDim"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exShare"><div class="exShHead"><span class="exDoc"><i></i></span><div><b>import-2026-12-20</b><small>Text Document · 387 bytes</small></div></div><div class="exShRow"><span><i class="g1"></i>Alex</span><span><i class="g2"></i>Sam</span><span><i class="g3"></i>Priya</span><span><i class="g4"></i>Jamie</span></div><div class="exShRow"><span><i class="ap air"></i>AirDrop</span><span class="hl"><i class="ap mm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></i>Money Mgr.</span><span><i class="ap msg"></i>Messages</span><span><i class="ap mail"></i>Mail</span></div><div class="exShRow acts"><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></i>Copy</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg></i>Quick Note</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></i>Save to Files</span><span><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg></i>More</span></div></div></div></div><figcaption><span class="exN">1</span><span class="exC">Tap <b>Money Mgr.</b> in the share menu</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh exMMs"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exMMSheet"><div class="exSvBar"><span class="exSvBtn">Close</span><span class="exSvBtn hl">Save</span></div><div class="exSvBody">import-2026-12-20_103346-885.tsv</div></div></div></div><figcaption><span class="exN">2</span><span class="exC">A small window opens. Tap <b>Save</b></span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav"><span class="exBack"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Settings</span><b>Backup</b><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></span></div><div class="exStrip">Export/Import</div><div class="exRow">iCloud</div><div class="exRow">Export backup files to e-mail</div><div class="exStrip">Backup File</div><div class="exRow">import-2026-12-18_091502.tsv</div><div class="exRow hl">import-2026-12-20_103346.tsv</div><div class="exTabs"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg>12/20</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg>Stats</span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></svg>Accounts</span><span class="on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>More</span></div></div></div><figcaption><span class="exN">3</span><span class="exC">Money Manager: More → Settings → Backup. Tap the <b>first file</b> under Backup File</span></figcaption></figure><figure class="exS"><div class="exScr"><div class="exPh"><div class="exSb"><b>9:41</b><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" /> <path d="M12 21V3" /> <path d="M19 21V9" /></svg><i class="exBat"></i></span></div><div class="exNav exEntN"><span class="exBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>Backup</span><b>Entry(2)</b><span class="exSvTop">Save</span></div><div class="exLn">12/20/2026 | Cash | Groceries | | Groceries @ Lidl | 23.50 | Expense | |</div><div class="exLn">12/20/2026 | Card | Food | | Coffee @ Corner Cafe | 3.40 | Expense | |</div></div></div><figcaption><span class="exN">4</span><span class="exC">Check the entries, tap <b>Save</b>. Done</span></figcaption></figure></div><p class="exCap"></p><div class="exDots"><i></i><i></i><i></i><i></i></div></div><button class="primary" id="tipGo">Continue to Share</button></div></div></body></html>`
 
 // The Home and Settings screens' page code, injected into a web view with
 // settings.html. It talks to the script through window.req (page to script) and
@@ -9063,6 +9143,43 @@ function learnApproved(L, file, rows) {
   return n
 }
 
+// What's already logged in the last few weeks, for the duplicate guard: entries in the
+// import files Pocket Core made, and in other drafts.
+function recentLogged(file, base) {
+  const out = [],
+    since = Date.now() - 45 * 864e5
+  const folder = P("Exports")
+  if (fm.fileExists(folder))
+    for (const f of fm.listContents(folder).filter(x => x.endsWith(".tsv"))) {
+      const m = /^import-(\d{4}-\d\d-\d\d)/.exec(f)
+      if (!m || Date.parse(m[1]) < since) continue
+      try {
+        const [head, ...lines] = fm.readString(fm.joinPath(folder, f)).trim().split("\n")
+        const multi = head.split("\t").length > 9
+        for (const l of lines) {
+          const c = l.split("\t"),
+            [mm, dd, yy] = c[0].split("/")
+          const foreign = multi && c[10]
+          out.push({
+            date: yy + "-" + mm + "-" + dd,
+            note: c[4],
+            amount: foreign ? c[9] : c[5],
+            currency: foreign ? c[10] : base,
+            where: "imported"
+          })
+        }
+      } catch (e) {}
+    }
+  for (const f of fm.listContents(draftsDir).filter(x => x.endsWith(".json") && x !== file)) {
+    try {
+      for (const r of JSON.parse(fm.readString(fm.joinPath(draftsDir, f))).rows || [])
+        if (r.status === "Pending" && Date.parse(r.date) >= since)
+          out.push({ date: r.date, note: r.note, amount: r.amount, currency: r.currency || base, where: "draft" })
+    } catch (e) {}
+  }
+  return out
+}
+
 async function review(s, file, S, host) {
   delete s.fresh // opened, so its new payments have been seen
   const cfg = {
@@ -9071,6 +9188,7 @@ async function review(s, file, S, host) {
     income: catMap(S, "Income"),
     base: S.base,
     symbol: symbolFor(S.base),
+    logged: recentLogged(file, S.base),
     shareTip: true,
     home: !!host,
     snap: (host && host.snap) || "",

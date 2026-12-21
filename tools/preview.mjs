@@ -36,7 +36,9 @@ export function pages() {
     base: S.base,
     symbol: pc.symbolFor(S.base),
     shareTip: true,
-    home: true
+    home: true,
+    // Shows the duplicate guard: Supermart £23 was already in an import file.
+    logged: [{ date: "2026-12-20", amount: "23.00", currency: "GBP", note: "Supermart", where: "imported" }]
   }
   const rules = pc.allRules(L)
   const state = {
