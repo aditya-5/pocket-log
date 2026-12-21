@@ -461,8 +461,10 @@ function settingsUI(state) {
       send("saveSettings", S)
       setTimeout(renderSetup, 400)
     }
-    if (k === "backup") show("fresh")
-    else if (k === "shortcut") getShortcut()
+    if (k === "backup") {
+      $("freshManual").hidden = false
+      $("pickWrap").hidden = false
+    } else if (k === "shortcut") getShortcut()
     else if (k === "tried") show("about")
     else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
@@ -492,6 +494,7 @@ function settingsUI(state) {
     send("openShortcuts")
   }
   $("refresh").onclick = () => {
+    $("freshManual").hidden = true
     $("pickWrap").hidden = false
   }
   $("pickGo").onclick = () => {
@@ -597,8 +600,10 @@ function settingsUI(state) {
       "Reset Everything",
       () => send("resetAll")
     )
-  $("freshPick").onclick = () => send("refresh")
-  $("freshManual").onclick = () => send("manualSetup")
+  $("freshManual").onclick = () => {
+    $("pickWrap").hidden = true
+    send("manualSetup")
+  }
   // Home lists the newest waiting reviews (three fit); the rest are one tap away.
   // Home doesn't scroll: the waiting list fills the space left and fades out at the
   // bottom when there's more (See all shows everything).

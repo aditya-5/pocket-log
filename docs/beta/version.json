@@ -1,13 +1,13 @@
 {
-  "version": "1.0.8",
+  "version": "1.0.9",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Import opens the same backup drawer as Settings, with Set up by hand",
     "Fixed: waiting reviews had a gap on the left",
     "Import is step 1 of the checklist: no separate first-time screen",
     "Once everything's set up it folds into one line, with Open Pocket Log and Use another AI below",
-    "The review you saved for later lights up on Home",
-    "Long waiting lists fade at the bottom: See all shows them all"
+    "The review you saved for later lights up on Home"
   ],
   "shortcut": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",
   "photo": "https://www.icloud.com/shortcuts/a7cb6f10d89448f9b1cd054f4be0b56b",

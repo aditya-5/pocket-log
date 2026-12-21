@@ -97,21 +97,6 @@
         </div>
       </div>
     </section>
-    <section id="fresh" class="g" hidden>
-      <header class="g-bar">
-        <button class="g-back" data-back>‹ Home</button>
-        <h1>Import</h1>
-        <span></span>
-      </header>
-      <div class="g-wrap">
-        <div class="g-tile g-pad">
-          <b>Import your Money Manager settings.</b> Nothing leaves your device.
-          <div class="ex" data-ex="0">{{include settings/export-guide.html}}</div>
-          <button class="g-btn wide fill" id="freshPick">Choose backup file (.mmbak)</button>
-          <button class="g-link freshManual" id="freshManual">No backup? Set up by hand</button>
-        </div>
-      </div>
-    </section>
     <section id="about" class="g" hidden>
       <header class="g-bar">
         <button class="g-back" data-back >‹ Home</button>
@@ -356,6 +341,7 @@
         <div class="ex" data-ex="1">{{include settings/export-guide.html}}</div>
         <p class="pickHow">Then tap below and pick <b>backfile.mmbak</b>.</p>
         <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button>
+        <button class="g-link freshManual" id="freshManual" hidden>No backup? Set up by hand</button>
         <button class="g-btn wide" id="pickNo">Cancel</button>
       </div>
     </div>
