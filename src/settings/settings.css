@@ -4312,11 +4312,25 @@ html.setupOn #draftsBox:has(.homeEmpty) {
 .g-sheet .ex .exCap {
   margin-top: 8px;
 }
-/* "Set up by hand" sits under the backup drawer's title as its subtitle. */
-#pickWrap .freshManual {
-  margin: -4px auto 2px;
-  font-size: 14px;
-  padding: 2px 6px;
+/* Backup drawer: "Set up by hand" on the left, "Choose backup" on the right. */
+.pickBtns {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.pickBtns .g-btn {
+  flex: 1;
+  margin: 0;
+  width: auto;
+}
+#pickWrap .pickBtns .freshManual {
+  margin: 0;
+  font-size: inherit;
+  color: var(--ink);
+  background: #f2f2f7;
+}
+.pickBtns .freshManual[hidden] {
+  display: none;
 }
 
 /* First-entry guide, step 5: what goes to ChatGPT flows down to it, entries flow back up. */
@@ -4434,4 +4448,22 @@ html.setupOn #draftsBox:has(.homeEmpty) {
   100% {
     background: var(--card, #fff);
   }
+}
+
+/* "Default" label in the corner of the no-account box. */
+#limWrap .opt {
+  position: relative;
+}
+.optTag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #eef9f1;
+  color: #1e8e3e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }

@@ -278,9 +278,11 @@
       <div class="g-sheet pick">
         <span class="pickIc">{{icon folder-open size=28}}</span>
         <b>Choose your Money Manager backup</b>
-        <button class="g-link freshManual" id="freshManual" hidden>No backup? Set up by hand</button>
         <div class="ex" data-ex="1">{{include settings/export-guide.html}}</div>
-        <button class="g-btn wide fill" id="pickGo">Choose backup file (.mmbak)</button>
+        <div class="pickBtns">
+          <button class="g-btn freshManual" id="freshManual" hidden>Set up by hand</button>
+          <button class="g-btn fill" id="pickGo">Choose backup</button>
+        </div>
         <button class="g-btn wide" id="pickNo">Cancel</button>
       </div>
     </div>
@@ -338,10 +340,11 @@
     <div id="limWrap" class="g-scrim" hidden>
       <div class="g-sheet pick">
         <b>Your ChatGPT limits</b>
-        <p class="pickHow">Pocket Log uses ChatGPT through Apple. Both ways work.</p>
+        <p class="pickHow">Pocket Log uses ChatGPT through Apple.</p>
         <div class="opts">
           <div class="opt">
             <div class="optH">
+              <span class="optTag">Default</span>
               <div><b>Without an account</b><small>Built into your iPhone. Nothing to set up.</small></div>
             </div>
             <ul>
