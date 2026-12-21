@@ -3956,13 +3956,16 @@ html.homeOpen #draftsBox {
 }
 
 /* Drawer guides: the step number and caption always start at the same left edge,
-   whether the caption takes one line or two. */
+   whether the caption takes one line or two, lined up with the drawer's buttons. */
+#apWrap .exCap,
+#wgWrap .exCap,
+#pickWrap .exCap,
 .g-sheet .exCap {
   justify-content: flex-start;
   text-align: left;
-  width: calc(100% - 16px);
-  margin-left: 8px;
-  margin-right: 8px;
+  width: calc(100% - 32px);
+  margin-left: 16px;
+  margin-right: 16px;
   box-sizing: border-box;
 }
 .g-sheet .exCap .exC {
@@ -3973,9 +3976,7 @@ html.homeOpen #draftsBox {
 .apMore {
   display: grid;
   grid-template-rows: 1fr;
-  /* Reaches the drawer's edges so the guide's slides aren't clipped while it opens. */
-  width: calc(100% + 40px);
-  margin: 0 -20px;
+  width: 100%;
   opacity: 1;
   transition:
     grid-template-rows 0.32s ease,
@@ -3984,14 +3985,12 @@ html.homeOpen #draftsBox {
 .apMore > div {
   overflow: hidden;
   min-width: 0;
-  padding: 0 20px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
 }
 .apMore .ex {
-  width: 100%;
   min-width: 0;
 }
 .apMore.shut {
