@@ -447,7 +447,12 @@ function settingsUI(state) {
         " done</small></div>" +
         list(core) +
         '<div class="setupSub">Optional</div>' +
-        list(extras) +
+        // Until Money Manager is imported the extras are only placeholders: real rows appear after.
+        (S.empty
+          ? '<div class="g-list setupList skel" aria-hidden="true">' +
+            extras.map(() => '<div class="skRow"><i></i><span><b></b><small></small></span></div>').join("") +
+            "</div>"
+          : list(extras)) +
         "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")

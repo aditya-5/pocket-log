@@ -2,7 +2,7 @@
 // Open source (MIT): https://github.com/aditya-5/pocket-log
 // Paste this whole script into Scriptable and name it "Pocket Core".
 // Your settings, rules and drafts live in Scriptable's "Pocket Core" folder on this phone.
-const VERSION = "1.0.20"
+const VERSION = "1.0.21"
 const UPDATE_URL = "https://aditya-5.github.io/pocket-log/version.json"
 // Test builds: phones with beta.txt in the Pocket Core folder update from here instead.
 const BETA_URL = "https://aditya-5.github.io/pocket-log/beta/version.json"
@@ -4317,7 +4317,12 @@ function initEx(root) {
         " done</small></div>" +
         list(core) +
         '<div class="setupSub">Optional</div>' +
-        list(extras) +
+        // Until Money Manager is imported the extras are only placeholders: real rows appear after.
+        (S.empty
+          ? '<div class="g-list setupList skel" aria-hidden="true">' +
+            extras.map(() => '<div class="skRow"><i></i><span><b></b><small></small></span></div>').join("") +
+            "</div>"
+          : list(extras)) +
         "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
@@ -9919,6 +9924,68 @@ html.homeOpen #draftsBox {
 }
 #settings .homeEmpty {
   padding-left: 16px;
+}
+
+/* Optional extras before Money Manager is imported: grey placeholder rows. */
+.setupCard .skel .skRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.setupCard .skel .skRow:last-child {
+  border-bottom: 0;
+}
+.skRow i,
+.skRow b,
+.skRow small {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ececf0 0%, #f6f6f8 50%, #ececf0 100%);
+  background-size: 200% 100%;
+  animation: skShine 1.6s ease-in-out infinite;
+}
+.skRow i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.skRow span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.skRow b {
+  width: 55%;
+  height: 13px;
+}
+.skRow small {
+  width: 38%;
+  height: 10px;
+}
+.skRow:nth-child(2) b {
+  width: 48%;
+}
+.skRow:nth-child(3) b {
+  width: 62%;
+}
+@keyframes skShine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .skRow i,
+  .skRow b,
+  .skRow small {
+    background-image: linear-gradient(90deg, #2c2c2e 0%, #3a3a3c 50%, #2c2c2e 100%);
+  }
 }
 #upright {
   display: none;
