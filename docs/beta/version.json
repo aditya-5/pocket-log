@@ -1,8 +1,10 @@
 {
-  "version": "1.0.5",
+  "version": "1.0.6",
   "url": "https://aditya-5.github.io/pocket-log/beta/pocket-core.js",
   "notes": "Test build on the beta channel.",
   "changes": [
+    "Log your first entry opens a walkthrough of the one Pocket Log menu",
+    "Walkthrough cut to 7 steps",
     "Home is one card: the setup checklist, then Open Pocket Log once you're set up",
     "Optional extras always stay on Home; reviews fill the rest",
     "Tap the ticked shortcut step to get it again"

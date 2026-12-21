@@ -1821,6 +1821,41 @@ body:has(#tabbar:not([hidden])) #toast {
 .exPanel .exStop {
   animation: exRing 1.6s ease-in-out infinite;
 }
+.exMenu {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 66px;
+  border-radius: 36px;
+  background: rgba(242, 242, 246, 0.97);
+  color: #111;
+  padding: 18px 0 8px;
+  font-size: 20px;
+  overflow: hidden;
+}
+.exMenu > b {
+  display: block;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #6d6d72;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+.exMenu span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 22px;
+  height: 52px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.exMenu span:last-child {
+  border-bottom: 0;
+}
+.exMenu span.gPress {
+  background: rgba(0, 0, 0, 0.08);
+}
 .exAlert {
   position: absolute;
   left: 10px;

@@ -78,10 +78,11 @@ function settingsUI(state) {
   // {{include shared/export-guide.js}}
   document.querySelectorAll(".ex").forEach(initEx)
   document.querySelectorAll(".gRun").forEach(g => {
-    const T = [2800, 2200, 2800, 2600, 2800, 3400, 3000, 3600],
-      N = 8
+    // Steps 0–3 are pop-ups over the home screen, 4–5 the ChatGPT screen, 6 the review list.
+    const T = [2800, 3000, 3000, 3000, 3400, 3000, 3600],
+      N = 7
     const ovs = [...g.querySelectorAll(".gO")],
-      a5 = g.querySelector('.gApp[data-k="5"]'),
+      a5 = g.querySelector('.gApp[data-k="4"]'),
       a6 = g.querySelector('.gApp[data-k="6"]')
     const segs = [...g.querySelectorAll(".gSeg i")],
       cap = g.querySelector(".exCap"),
@@ -92,14 +93,14 @@ function settingsUI(state) {
       timer = 0,
       auto = true,
       busy = false
-    const layer = k => (k < 5 ? ovs[k] : k < 7 ? a5 : a6)
+    const layer = k => (k < 4 ? ovs[k] : k < 6 ? a5 : a6)
     const render = () => {
-      ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 5))
-      a5.classList.toggle("on", k >= 5)
-      a5.classList.toggle("under", k === 7)
-      a6.classList.toggle("on", k === 7)
-      g.classList.toggle("send", k === 5)
-      g.classList.toggle("back", k === 6)
+      ovs.forEach((o, j) => o.classList.toggle("on", j === k && k < 4))
+      a5.classList.toggle("on", k >= 4)
+      a5.classList.toggle("under", k === 6)
+      a6.classList.toggle("on", k === 6)
+      g.classList.toggle("send", k === 4)
+      g.classList.toggle("back", k === 5)
       cap.innerHTML = capOf(k)
       g.querySelector(".gPrev").disabled = k === 0
       segs.forEach((sg, j) => {
@@ -322,7 +323,7 @@ function settingsUI(state) {
   const STEPS = [
     { k: "backup", t: "Import your Money Manager settings", d: "Accounts and categories are in" },
     { k: "shortcut", t: "Get the Pocket Log shortcut", d: "Adds it to the Shortcuts app" },
-    { k: "tried", t: "Log your first entry", d: "Say “Hey Siri, Pocket Log”" },
+    { k: "tried", t: "Log your first entry", d: "See how it works" },
     // Extras can't be checked from here: they tick once their guide has been opened
     // ("seen"), and stay tappable.
     { k: "applePay", t: "Apple Pay logging", d: "Each tap waits for review", extra: "apIc" },
@@ -362,7 +363,7 @@ function settingsUI(state) {
       '" data-setup="' +
       x.k +
       '"' +
-      (ok && x.k !== "shortcut" ? " disabled" : "") +
+      (ok && x.k === "backup" ? " disabled" : "") +
       '><span class="setupTick">' +
       (ok ? TICK : "") +
       '</span><div class="g-txt">' +
@@ -370,7 +371,7 @@ function settingsUI(state) {
       "<small>" +
       esc(x.d) +
       "</small></div>" +
-      (ok && x.k !== "shortcut" ? "" : '<span class="g-chev"></span>') +
+      (ok && x.k === "backup" ? "" : '<span class="g-chev"></span>') +
       "</button>"
     )
   }
@@ -401,12 +402,10 @@ function settingsUI(state) {
       '<div class="setupSub">Optional</div><div class="g-list setupList">' +
       extras.map(stepRow).join("") +
       "</div>" +
-      '<div class="setupFoot"><button class="g-link" id="setupGuide">Guide ›</button></div>' +
       "</div>"
     $("setupBox")
       .querySelectorAll("[data-setup]")
       .forEach(b => (b.onclick = () => setupStep(b.dataset.setup)))
-    $("setupGuide").onclick = () => show("about")
     if ($("cardRun")) $("cardRun").onclick = () => send("runShortcut")
     if ($("setupFold"))
       $("setupFold").onclick = () => {
@@ -425,7 +424,7 @@ function settingsUI(state) {
       setTimeout(renderSetup, 400)
     }
     if (k === "shortcut") getShortcut()
-    else if (k === "tried") send("runShortcut")
+    else if (k === "tried") show("about")
     else if (k === "applePay") $("apWrap").hidden = false
     else if (k === "widget") $("wgWrap").hidden = false
     else if (k === "ai") $("aiWrap").hidden = false
